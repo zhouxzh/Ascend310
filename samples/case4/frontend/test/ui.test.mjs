@@ -20,7 +20,7 @@ const compiledTypes = ts.transpileModule(types, {
 const typesModule = await import(`data:text/javascript;base64,${Buffer.from(compiledTypes).toString("base64")}`);
 
 test("four task pages and primary API actions are present", () => {
-  for (const label of ["实时识别", "掌纹注册", "模型状态", "系统状态"]) assert.match(app, new RegExp(label));
+  for (const label of ["实时识别", "掌纹注册", "模型测试", "系统状态"]) assert.match(app, new RegExp(label));
   for (const route of ["/api/bootstrap", "/api/candidates", "/api/model-inventory", "/api/test/candidate-runs", "/api/recognitions", "/api/enrollment-sessions", "/api/evaluations", "/api/system-status"]) assert.match(api, new RegExp(route.replaceAll("/", "\\/")));
 });
 
@@ -32,8 +32,7 @@ test("template deletion uses an in-page confirmation instead of a native dialog"
 });
 
 test("production UI is NPU-only and resolves only runnable admitted choices", () => {
-  assert.match(app, /生产服务固定使用 NPU/);
-  assert.match(app, /生产服务固定使用 NPU，不提供 CPU fallback/);
+  assert.doesNotMatch(app, /label="计算后端"/);
   assert.match(app, /currentProfile\(profile\) === "production"/);
   assert.match(app, /model\.productionEnabled === false \|\| model\.manualTestPending/);
   assert.match(app, /if \(model\.admissionStatus/);
@@ -177,14 +176,20 @@ test("identity success fixture matrix requires accepted true and matched outcome
 
 test("live toolbar shows four configuration cards in one row and one video status", () => {
   assert.match(app, /当前运行配置/);
+  assert.match(app, /className="live-config-controls"/);
+  assert.match(app, /className="live-recognition-surface"/);
+  assert.doesNotMatch(app, /title="输入画面"/);
+  assert.doesNotMatch(app, /摄像头已自动开启，无需手动拍照/);
   assert.match(app, /采集输入/);
   assert.match(app, /手掌检测/);
   assert.match(app, /掌纹特征/);
   assert.match(app, /掌心分类/);
   assert.doesNotMatch(app, /<small>识别状态<\/small>/);
   assert.match(app, /className="live-camera-status"/);
-  assert.match(styles, /\.live-readiness\s*\{[^}]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/);
-  assert.match(styles, /\.live-readiness__item\s*\{/);
+  assert.match(styles, /\.live-config-controls\s*\{[^}]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /\.live-config-control\s*\{[^}]*min-height:\s*72px/);
+  assert.match(styles, /\.page--live\s*\{[^}]*gap:\s*12px/);
+  assert.doesNotMatch(app, />识别配置</);
   assert.match(styles, /\.image-stage__status-layer\s*\{/);
 });
 
@@ -297,7 +302,7 @@ test("live detector polls serially and laptop camera view preserves the full ima
   assert.match(app, /resolutionPixelArea\(second\) - resolutionPixelArea\(first\)/);
   assert.match(app, /className="capture-input-row"/);
   assert.match(app, /onChange=\{\(event\) => selectCamera\(event\.target\.value\)\}/);
-  assert.match(styles, /\.capture-input-row\s*\{[^}]*grid-template-columns:\s*auto minmax\(220px, 1\.25fr\) minmax\(160px, \.7fr\) auto/);
+  assert.match(styles, /\.capture-input-row\s*\{[^}]*grid-template-columns:\s*auto minmax\(180px, \.8fr\) auto/);
   assert.match(app, /const frameUrl = liveDetection\?\.previewUrl/);
   assert.match(app, /useCameraLease\([\s\S]*?cameraRetryToken/);
   assert.match(app, /cameraActive \? liveDetection\?\.previewUrl \|\| frameUrl : preview/);
@@ -339,7 +344,8 @@ test("registration disables start until preview ownership settles, then releases
 test("camera, detector, and recognition failures use separate state", () => {
   assert.match(app, /摄像头服务未连接/);
   assert.match(app, /已发现节点，取流失败/);
-  assert.match(app, /模型服务未连接/);
+  assert.match(app, /暂无可用检测模型/);
+  assert.match(app, /暂无可用模型/);
   assert.match(app, /const cameraError = camera\.error/);
   assert.match(app, /const \[detectionError, setDetectionError\]/);
   assert.match(app, /const \[recognitionError, setRecognitionError\]/);
@@ -390,34 +396,30 @@ test("camera paths always use automatic ROI localization", () => {
   assert.match(api, /options\.file \? options\.assumeRoi : false/);
 });
 
-test("palm classifier is selectable and participates in request identity", () => {
-  assert.match(app, /掌心\/手背分类器/);
+test("palm classifier is directly selectable and participates in request identity", () => {
+  assert.match(app, /掌心分类/);
   assert.match(app, /palm_reject_/);
+  assert.match(app, /liveClassifierChoices/);
   assert.match(app, /config\.palmGateId/);
-  assert.match(app, /融合权重20%/);
   assert.match(app, /config\.palmGateId,/);
   assert.match(api, /palm_gate_id:\s*config\.palmGateId/);
   assert.match(api, /form\.append\("palm_gate_id", config\.palmGateId\)/);
 });
 
 test("palm detector selection is separate from the palmprint embedding model", () => {
-  assert.match(app, /手掌检测模型/);
-  assert.match(app, /掌纹特征模型/);
-  assert.match(app, /bootstrap\.detectors/);
+  assert.match(app, /手掌检测/);
+  assert.match(app, /掌纹特征/);
+  assert.match(app, /liveDetectorChoices/);
   assert.match(app, /config\.detectorId/);
-  assert.match(app, /居中LetterBox到方形输入/);
   assert.doesNotMatch(app, /直接拉伸到方形输入/);
-  assert.match(app, /detector\.notice \? <span>\{detector\.notice\}<\/span>/);
   assert.match(api, /form\.append\("detector_id", config\.detectorId\)/);
   assert.match(api, /detector_id: config\.detectorId/);
   assert.match(api, /defaults\.detector_id/);
 });
 
 test("live and enrollment selectors retain all returned models and detectors", () => {
-  assert.match(app, /const modelChoices = bootstrap\.models\.length/);
-  assert.match(app, /\.\.\.modelOptions\(bootstrap\.models, profile\)/);
-  assert.match(app, /const detectorChoices = bootstrap\.detectors\.length/);
-  assert.match(app, /\.\.\.detectorOptions\(bootstrap\.detectors\)/);
+  assert.match(app, /const liveModelChoices = modelOptions\(bootstrap\.models, profile\)/);
+  assert.match(app, /const liveDetectorChoices = detectorOptions\(bootstrap\.detectors\)/);
   assert.match(app, /const modelDisabledReason =/);
   assert.match(app, /disabled: Boolean\(reason\)/);
   assert.match(app, /bootstrap\.models\.length \? \[\{ value: "", label: enrollmentModel/);

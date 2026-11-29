@@ -25,13 +25,11 @@ import {
   ScanLine,
   Settings2,
   ShieldCheck,
-  SlidersHorizontal,
   Trash2,
   Upload,
   UserPlus,
   Wifi,
   X,
-  Zap,
 } from "lucide-react";
 import { api, ApiError } from "./lib/api";
 import type {
@@ -67,7 +65,6 @@ import {
   SelectField,
   StatusPill,
   TextField,
-  Toggle,
   toneForStatus,
 } from "./components/ui";
 
@@ -567,7 +564,7 @@ function App() {
   const [modelListReady, setModelListReady] = useState(false);
   const [cameraListReady, setCameraListReady] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [drawer, setDrawer] = useState<"config" | "templates" | "system" | null>(null);
+  const [drawer, setDrawer] = useState<"templates" | "system" | null>(null);
   const [config, setConfig] = useState<RecognitionConfig>({
     modelId: EMPTY_BOOTSTRAP.defaults.modelId,
     detectorId: EMPTY_BOOTSTRAP.defaults.detectorId,
@@ -686,76 +683,17 @@ function App() {
           <div className="mobile-nav">
             {NAV_ITEMS.map(({ key, label, icon: Icon }) => <button type="button" className={cx(page === key && "is-active")} key={key} onClick={() => openPage(key)}><Icon aria-hidden="true" /><span>{label}</span></button>)}
           </div>
-          {page === "live" ? <LivePage bootstrap={bootstrap} cameras={cameras} modelInventory={modelInventory} modelListReady={modelListReady} cameraListReady={cameraListReady} config={config} activeModel={activeModel} activeDetector={activeDetector} setConfigValue={setConfigValue} openConfig={() => setDrawer("config")} announce={announce} /> : null}
+          {page === "live" ? <LivePage bootstrap={bootstrap} cameras={cameras} modelInventory={modelInventory} modelListReady={modelListReady} cameraListReady={cameraListReady} config={config} activeModel={activeModel} activeDetector={activeDetector} setConfigValue={setConfigValue} announce={announce} /> : null}
           {page === "enrollment" ? <EnrollmentPage bootstrap={bootstrap} cameras={cameras} config={config} setConfigValue={setConfigValue} announce={announce} openTemplates={() => setDrawer("templates")} /> : null}
           {page === "evaluation" ? <EvaluationPage candidateInventory={candidateInventory} modelInventory={modelInventory} releaseProfile={bootstrap.releaseProfile || health.releaseProfile} manualTestModelIds={bootstrap.manualTestPendingModelIds} announce={announce} /> : null}
           {page === "system" ? <SystemPage onRefresh={refresh} loading={loading} announce={announce} /> : null}
         </main>
       </div>
-      <Drawer open={drawer === "config"} title="识别配置" description="配置只影响下一次识别，不会修改已保存模板。" onClose={() => setDrawer(null)} width="regular">
-        <ConfigForm bootstrap={bootstrap} modelInventory={modelInventory} modelListReady={modelListReady} config={config} setConfigValue={setConfigValue} />
-        {activeDetector?.notice ? <Notice tone="warning">{activeDetector.displayName}：{activeDetector.notice}</Notice> : null}
-        {activeModel?.conversionOnly || activeModel?.usableForRecognition === false ? <Notice tone="warning">{activeModel.displayName} 仅用于转换验证，不能用于正式识别。</Notice> : null}
-        {activeModel?.manualTestPending ? <Notice tone="warning">{activeModel.displayName} 处于人工测试阶段，尚未完成稳定性验收。</Notice> : null}
-      </Drawer>
       <Drawer open={drawer === "templates"} title="掌纹模板管理" description="按人员编号汇总手掌模板；删除会同时移除关联采集图像。" onClose={() => setDrawer(null)} width="wide"><TemplateDrawer announce={announce} config={config} /></Drawer>
       <Drawer open={drawer === "system"} title="系统与资产" description="查看完整模型、数据集和摄像头清单。" onClose={() => setDrawer(null)} width="wide"><SystemDrawer announce={announce} /></Drawer>
       {toast ? <div className="toast-region" role="status"><Notice tone={toast.tone}>{toast.message}</Notice></div> : null}
     </div>
   );
-}
-
-function ConfigForm({ bootstrap, modelInventory, modelListReady, config, setConfigValue }: { bootstrap: BootstrapData; modelInventory: ModelInventoryData; modelListReady: boolean; config: RecognitionConfig; setConfigValue: <K extends keyof RecognitionConfig>(key: K, value: RecognitionConfig[K]) => void }) {
-  const profile = bootstrap.releaseProfile;
-  const selectableModels = bootstrap.models.filter((item) => isModelSelectable(item, profile));
-  const selectableDetectors = bootstrap.detectors.filter((item) => isDetectorSelectable(item));
-  const detector = selectableDetectors.find((item) => item.id === config.detectorId);
-  const model = selectableModels.find((item) => item.id === config.modelId);
-  const palmClassifiers = modelInventory.items.filter((item) => item.id.startsWith("palm_reject_"));
-  const palmClassifier = palmClassifiers.find((item) => item.id === config.palmGateId);
-  const palmClassifierChoices = palmClassifiers.length
-    ? palmClassifiers.map((item) => ({
-      value: item.id,
-      label: item.runnable
-        ? item.displayName
-        : `${item.displayName}（不可运行：${item.reasons[0] || item.status}）`,
-      disabled: !item.runnable,
-    }))
-    : [{ value: config.palmGateId || "", label: modelListReady ? "暂无掌心/手背分类器" : "分类器清单未连接", disabled: true }];
-  const modelChoices = bootstrap.models.length
-    ? [
-      { value: "", label: selectableModels.length ? "请选择可运行模型" : "没有可运行模型", disabled: true },
-      ...modelOptions(bootstrap.models, profile),
-    ]
-    : [{ value: "", label: modelListReady ? "暂无模型记录" : "模型服务未连接", disabled: true }];
-  const detectorChoices = bootstrap.detectors.length
-    ? [
-      { value: "", label: selectableDetectors.length ? "请选择可运行检测模型" : "没有可运行检测模型", disabled: true },
-      ...detectorOptions(bootstrap.detectors),
-    ]
-    : [{ value: "", label: modelListReady ? "暂无检测模型记录" : "模型服务未连接", disabled: true }];
-  const changeModel = (modelId: string) => {
-    const next = bootstrap.models.find((item) => item.id === modelId);
-    setConfigValue("modelId", modelId);
-    setConfigValue("backend", "npu");
-    setConfigValue("precision", "mixed_fp16");
-    if (next?.threshold !== undefined) setConfigValue("threshold", next.threshold);
-  };
-  return <div className="config-form">
-    <SelectField label="手掌检测模型" value={detector?.id || ""} onChange={(event) => setConfigValue("detectorId", event.target.value)} options={detectorChoices} />
-    {detector ? <div className="detector-choice-meta"><span>{detector.family === "picodet" ? "PicoDet" : "NanoDet"} · {detector.inputShape[2] || "--"} × {detector.inputShape[3] || "--"}</span><span>居中LetterBox到方形输入</span>{detector.taskMap !== undefined ? <span>离线mAP {detector.taskMap.toFixed(4)}</span> : null}{detector.rawNumericalGateOk === false ? <span className="stage-error">原始数值门未通过</span> : null}{detector.notice ? <span>{detector.notice}</span> : null}</div> : <Notice tone="danger">{modelListReady ? "返回的检测模型均不可运行；完整原因已保留在模型状态页。" : "模型服务未连接，请检查板端服务。"}</Notice>}
-    <SelectField label="掌纹特征模型" value={model?.id || ""} onChange={(event) => changeModel(event.target.value)} options={modelChoices} />
-    {!selectableModels.length ? <Notice tone="danger">{modelListReady ? "返回的模型均未通过当前配置的可运行准入；模型仍保留在选择列表中并显示禁用原因。" : "模型服务未连接，请检查板端服务。"}</Notice> : null}
-    {model ? <div className="detector-choice-meta"><span>{model.admissionStatus || (model.manualTestPending ? "manual_test_pending" : "运行时准入字段已确认")}</span><span>{model.productionEnabled === false ? "非生产模型" : model.productionEnabled === true ? "生产准入" : "生产准入字段未声明"}</span>{model.revision ? <span>revision {model.revision.slice(0, 12)}</span> : null}</div> : null}
-    {profile === "manual_test" ? <>
-      <SelectField label="掌心/手背分类器" value={config.palmGateId} onChange={(event) => setConfigValue("palmGateId", event.target.value)} options={palmClassifierChoices} />
-      {palmClassifier ? <div className="detector-choice-meta"><span>{palmClassifier.taskType}</span><span>{palmClassifier.runnable ? "manual_test可运行" : "不可运行"}</span><span>融合权重20%</span></div> : <Notice tone="warning">请选择一个可运行的掌心/手背分类器；未运行的清单项仍会保留并显示原因。</Notice>}
-    </> : null}
-    <div className="npu-lock"><ScanSearch aria-hidden="true" /><div><strong>手掌检测、掌心分类与掌纹特征分离</strong><span>未运行的清单项不会从选择器中静默移除。</span></div></div>
-    <div className="npu-lock"><Zap aria-hidden="true" /><div><strong>Ascend NPU</strong><span>生产服务固定使用 NPU，不提供 CPU fallback。</span></div></div>
-    <div className="npu-lock"><Zap aria-hidden="true" /><div><strong>混合 FP16</strong><span>生产模型固定使用 NPU mixed-FP16 OM。</span></div></div>
-    <Toggle label="上传文件已是 ROI" description="仅对明确的 128 × 128 上传图像跳过手掌检测" checked={config.assumeRoi} onChange={(checked) => setConfigValue("assumeRoi", checked)} />
-  </div>;
 }
 
 function PageHeader({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: React.ReactNode }) {
@@ -817,7 +755,7 @@ interface ActiveRecognition {
   controller: AbortController;
 }
 
-function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraListReady, config, activeModel, activeDetector, setConfigValue, openConfig, announce }: { bootstrap: BootstrapData; cameras: CameraDevice[]; modelInventory: ModelInventoryData; modelListReady: boolean; cameraListReady: boolean; config: RecognitionConfig; activeModel?: ModelOption; activeDetector?: DetectorOption; setConfigValue: <K extends keyof RecognitionConfig>(key: K, value: RecognitionConfig[K]) => void; openConfig: () => void; announce: (message: string, tone?: "success" | "warning" | "danger" | "info") => void }) {
+function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraListReady, config, activeModel, activeDetector, setConfigValue, announce }: { bootstrap: BootstrapData; cameras: CameraDevice[]; modelInventory: ModelInventoryData; modelListReady: boolean; cameraListReady: boolean; config: RecognitionConfig; activeModel?: ModelOption; activeDetector?: DetectorOption; setConfigValue: <K extends keyof RecognitionConfig>(key: K, value: RecognitionConfig[K]) => void; announce: (message: string, tone?: "success" | "warning" | "danger" | "info") => void }) {
   const activePalmGate = modelInventory.items.find((item) => item.id === config.palmGateId);
   const [file, setFile] = useState<File>();
   const [fileUrl, setFileUrl] = useState<string>();
@@ -1136,6 +1074,25 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
     setCameraDevice(device);
     setResolution(preferredLiveResolution(nextCamera));
   };
+  const profile = bootstrap.releaseProfile;
+  const liveModelChoices = modelOptions(bootstrap.models, profile);
+  const liveDetectorChoices = detectorOptions(bootstrap.detectors);
+  const liveClassifierChoices = modelInventory.items
+    .filter((item) => item.id.startsWith("palm_reject_"))
+    .map((item) => ({
+      value: item.id,
+      label: item.runnable
+        ? item.displayName
+        : `${item.displayName}（不可运行：${item.reasons[0] || item.status}）`,
+      disabled: !item.runnable,
+    }));
+  const changeLiveModel = (modelId: string) => {
+    const next = bootstrap.models.find((item) => item.id === modelId);
+    setConfigValue("modelId", modelId);
+    setConfigValue("backend", "npu");
+    setConfigValue("precision", "mixed_fp16");
+    if (next?.threshold !== undefined) setConfigValue("threshold", next.threshold);
+  };
   const inputState = !cameraListReady
     ? "摄像头服务未连接"
     : cameraError
@@ -1176,32 +1133,57 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
   );
   const cameraStatusTone = cameraStatusWarning ? "warning" : liveHandPresent ? "active" : "waiting";
   return <div className="page page--live">
-    <PageHeader eyebrow="01 / 识别" title="实时识别" description="每次只识别一只手，识别状态和结果实时叠加在视频画面中。" action={<Button variant="secondary" icon={SlidersHorizontal} onClick={openConfig}>识别配置</Button>} />
-    <section className="live-readiness" aria-label="当前运行配置">
-      <div className="live-readiness__item" data-tone={inputTone}><Camera aria-hidden="true" /><span><small>采集输入</small><strong>{inputState}</strong></span></div>
-      <div className="live-readiness__item" data-tone={activeDetector ? "ready" : "blocked"}><ScanSearch aria-hidden="true" /><span><small>手掌检测</small><strong>{activeDetector?.displayName || (modelListReady ? "暂无可用检测模型" : "模型服务未连接")}</strong></span></div>
-      <div className="live-readiness__item" data-tone={activeModel ? "ready" : "blocked"}><Fingerprint aria-hidden="true" /><span><small>掌纹特征</small><strong>{activeModel?.displayName || (modelListReady ? "暂无可用模型" : "模型服务未连接")}</strong></span></div>
-      <div className="live-readiness__item" data-tone={activePalmGate?.runnable ? "ready" : "blocked"}><ShieldCheck aria-hidden="true" /><span><small>掌心分类</small><strong>{activePalmGate?.displayName || (modelListReady ? "暂无可用分类器" : "分类器清单未连接")}</strong></span></div>
+    <PageHeader eyebrow="01 / 识别" title="实时识别" description="每次只识别一只手，识别状态和结果实时叠加在视频画面中。" />
+    <section className="live-config-controls" aria-label="实时识别控制">
+      <input ref={inputRef} type="file" accept="image/*" className="visually-hidden" onChange={(event) => chooseFile(event.currentTarget.files?.[0])} />
+      <label className="live-config-control" data-tone={inputTone}>
+        <span><Camera aria-hidden="true" /><small>采集输入</small></span>
+        <select value={cameraDevice} title={inputState} disabled={!cameras.length} onChange={(event) => selectCamera(event.target.value)}>
+          {cameras.length ? cameras.map((camera) => <option key={camera.device} value={camera.device}>{camera.name} · {camera.device}</option>) : <option value="">未检测到摄像头</option>}
+        </select>
+      </label>
+      <label className="live-config-control" data-tone={cameraActive ? "ready" : "waiting"}>
+        <span><Monitor aria-hidden="true" /><small>分辨率</small></span>
+        <select value={resolution} disabled={!selectedCamera?.resolutions.length} onChange={(event) => setResolution(event.target.value)}>
+          {(selectedCamera?.resolutions || []).map((item) => <option key={item} value={item}>{item}</option>)}
+        </select>
+      </label>
+      <label className="live-config-control" data-tone={activeDetector ? "ready" : "blocked"}>
+        <span><ScanSearch aria-hidden="true" /><small>手掌检测</small></span>
+        <select value={config.detectorId} disabled={!bootstrap.detectors.length} onChange={(event) => setConfigValue("detectorId", event.target.value)}>
+          {bootstrap.detectors.length ? liveDetectorChoices.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>) : <option value="">暂无可用检测模型</option>}
+        </select>
+      </label>
+      <label className="live-config-control" data-tone={activeModel ? "ready" : "blocked"}>
+        <span><Fingerprint aria-hidden="true" /><small>掌纹特征</small></span>
+        <select value={config.modelId} disabled={!bootstrap.models.length} onChange={(event) => changeLiveModel(event.target.value)}>
+          {bootstrap.models.length ? liveModelChoices.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>) : <option value="">暂无可用模型</option>}
+        </select>
+      </label>
+      <label className="live-config-control" data-tone={activePalmGate?.runnable ? "ready" : "blocked"}>
+        <span><ShieldCheck aria-hidden="true" /><small>掌心分类</small></span>
+        <select value={config.palmGateId} disabled={!liveClassifierChoices.length} onChange={(event) => setConfigValue("palmGateId", event.target.value)}>
+          {liveClassifierChoices.length ? liveClassifierChoices.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>) : <option value="">暂无可用分类器</option>}
+        </select>
+      </label>
+      <div className="live-config-control live-config-control--upload" data-tone={file ? "ready" : "waiting"}>
+        <span><Upload aria-hidden="true" /><small>上传图像</small></span>
+        <Button variant={file ? "primary" : "secondary"} icon={file ? ScanLine : Upload} loading={busy && Boolean(file)} onClick={() => file ? void runUpload() : inputRef.current?.click()} disabled={file ? !activeModel : false}>{file ? "识别图像" : "选择图像"}</Button>
+      </div>
     </section>
+    {file ? <div className="live-upload-action">
+      <span className="file-chip"><FileImage aria-hidden="true" />{file.name}</span>
+      <Button variant="quiet" icon={Upload} onClick={() => inputRef.current?.click()}>重新选择</Button>
+    </div> : null}
     <div className="live-layout">
       <section className="live-main">
-        <Panel title="输入画面" eyebrow="CAPTURE" action={<span className="panel-note">支持上传与 V4L2 摄像头</span>}>
-          <div className="capture-input-row">
-            <input ref={inputRef} type="file" accept="image/*" className="visually-hidden" onChange={(event) => chooseFile(event.currentTarget.files?.[0])} />
-            <Button variant="secondary" icon={Upload} onClick={() => inputRef.current?.click()}>选择图像</Button>
-            <SelectField label="摄像头" value={cameraDevice} onChange={(event) => selectCamera(event.target.value)} options={cameras.length ? cameras.map((each) => ({ value: each.device, label: `${each.name} · ${each.device}` })) : [{ value: "", label: "未检测到摄像头", disabled: true }]} />
-            <SelectField label="分辨率" value={resolution} onChange={(event) => setResolution(event.target.value)} options={(selectedCamera?.resolutions || []).map((item) => ({ value: item, label: item }))} />
-            <span className="camera-effective-resolution">实际输入：{captureResolution || "等待首帧"}</span>
-          </div>
-          <div className="capture-strip capture-strip--secondary">
-            {file ? <><span className="file-chip"><FileImage aria-hidden="true" />{file.name}</span><Button variant="primary" icon={ScanLine} loading={busy} onClick={() => void runUpload()} disabled={!activeModel}>识别上传图像</Button></> : <span className="capture-hint">{cameraError ? "摄像头已发现，暂无可用画面" : cameraActive ? "摄像头已自动开启，无需手动拍照" : "可上传图像进行识别"}</span>}
-          </div>
+        <section className="live-recognition-surface" aria-label="实时识别输入与结果">
           {cameraError || detectionError || recognitionError ? <div className="camera-controls camera-controls--actions">
             {cameraError ? <Button variant="secondary" icon={RefreshCw} onClick={() => setCameraRetryToken((value) => value + 1)}>重试摄像头</Button> : null}
             {!cameraError && (detectionError || recognitionError) ? <Button variant="secondary" icon={RefreshCw} onClick={() => { setDetectionError(undefined); setRecognitionError(undefined); setDetectionRetryToken((value) => value + 1); }}>重试检测</Button> : null}
           </div> : null}
           <ImageStage imageUrl={cameraActive ? liveDetection?.previewUrl || frameUrl : preview} mirror={cameraActive} boxes={cameraActive ? annotatedCameraBoxes : annotatedResultBoxes} coordinateResolution={cameraActive ? liveDetection?.captureResolution : result?.captureResolution} statusOverlay={cameraActive ? <div className="live-camera-status" data-tone={cameraStatusTone}><span className="live-dot" aria-hidden="true" />{cameraStatusText}</div> : undefined} title={cameraError ? "摄像头会话失败" : detectionError ? "手掌检测失败" : "正在连接摄像头"} description={cameraError || detectionError || recognitionError || "检测到摄像头后会自动打开。"} active={cameraActive && !cameraError} error={Boolean(cameraError)} objectFit="contain" onUpload={() => inputRef.current?.click()} />
-        </Panel>
+        </section>
       </section>
     </div>
   </div>;
