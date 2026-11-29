@@ -15,10 +15,19 @@ import json
 import math
 from pathlib import Path
 import re
+import subprocess
 import threading
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
+from urllib.parse import urlparse
 
-from ..config import MANUAL_TEST_MODEL_IDS, MODEL_ASSET_ROOT, REGISTRY_PATH, ROOT
+from ..config import (
+    MANUAL_TEST_MODEL_IDS,
+    MODEL_ASSET_ROOT,
+    MODEL_DIR,
+    REGISTRY_PATH,
+    ROOT,
+)
+from .candidates import validate_candidate_manifest_payload
 
 
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
@@ -60,6 +69,106 @@ class CandidateAdmission:
     @property
     def reason(self) -> str | None:
         return self.reasons[0] if self.reasons else None
+
+
+@dataclass(frozen=True)
+class BoardEnvironment:
+    """Observed board identity, never merged from multiple evidence sources."""
+
+    npu_model: str | None
+    compute_tier: str | None
+    evidence: str
+    observed: bool
+
+
+_BOARD_MODEL_PREFIXES = {
+    "310B1": "Ascend 310B1",
+    "310B2": "Ascend 310B2",
+    "310B3": "Ascend 310B3",
+    "310B4": "Ascend 310B4",
+}
+_DOCUMENTED_TIER_BY_MODEL = {
+    "Ascend 310B1": "20T",
+    "Ascend 310B4": "8T",
+}
+
+
+def _normalize_board_environment(value: Any) -> BoardEnvironment:
+    if isinstance(value, BoardEnvironment):
+        model = value.npu_model
+        tier = value.compute_tier
+        evidence = value.evidence
+        observed = value.observed
+    elif isinstance(value, Mapping):
+        model = value.get("npu_model") or value.get("soc")
+        tier = value.get("compute_tier") or value.get("tier")
+        evidence = str(value.get("evidence") or "injected")
+        observed = value.get("observed", True)
+    elif value is None:
+        return BoardEnvironment(None, None, "unavailable", False)
+    else:
+        raise ValueError("board environment provider returned unsupported evidence")
+    model_text = str(model or "").strip()
+    if model_text in _BOARD_MODEL_PREFIXES:
+        model_text = _BOARD_MODEL_PREFIXES[model_text]
+    if model_text not in _SUPPORTED_NPU_MODELS:
+        model_text = ""
+    tier_text = str(tier or "").strip().upper()
+    if tier_text not in _SUPPORTED_COMPUTE_TIERS:
+        tier_text = ""
+    return BoardEnvironment(
+        npu_model=model_text or None,
+        compute_tier=tier_text or None,
+        evidence=str(evidence),
+        observed=bool(observed),
+    )
+
+
+def detect_board_environment(
+    *,
+    command_runner: Callable[..., Any] = subprocess.run,
+) -> BoardEnvironment:
+    """Read one SoC identity from this board's ``npu-smi info`` output.
+
+    The 310B tier mapping is only applied for documented model/tier pairs.
+    Mixed or missing output remains unknown and therefore fails production
+    admission instead of borrowing another board's evidence.
+    """
+
+    try:
+        result = command_runner(
+            ["npu-smi", "info"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return BoardEnvironment(None, None, "npu-smi unavailable", False)
+    output = "\n".join(
+        part for part in (getattr(result, "stdout", ""), getattr(result, "stderr", "")) if part
+    )
+    models = {
+        _BOARD_MODEL_PREFIXES[match]
+        for match in re.findall(r"(?<![A-Za-z0-9])(310B[1-4])(?![A-Za-z0-9])", output)
+    }
+    if len(models) != 1:
+        return BoardEnvironment(
+            None,
+            None,
+            "npu-smi output has no unique Ascend 310B model",
+            False,
+        )
+    model = next(iter(models))
+    tier = _DOCUMENTED_TIER_BY_MODEL.get(model)
+    if tier is None:
+        return BoardEnvironment(
+            model,
+            None,
+            "documented compute-tier mapping is unavailable",
+            False,
+        )
+    return BoardEnvironment(model, tier, "npu-smi info", True)
 
 
 def _non_empty_string(value: Any, field: str) -> str:
@@ -158,6 +267,84 @@ def _validate_optional_paths(item: Mapping[str, Any], label: str) -> None:
     for precision, value in om_models.items():
         _non_empty_string(precision, f"{label}.om_models key")
         _relative_asset_path(value, f"{label}.om_models.{precision}")
+
+
+def _validate_board_admission_entry(
+    admission: Any,
+    label: str,
+) -> dict[str, Any]:
+    """Validate one independently scoped board admission."""
+
+    if not isinstance(admission, Mapping):
+        raise ValueError(f"{label} must be an object")
+    npu_model = _non_empty_string(admission.get("npu_model"), f"{label}.npu_model")
+    compute_tier = _non_empty_string(
+        admission.get("compute_tier"), f"{label}.compute_tier"
+    ).upper()
+    documented_tier = _DOCUMENTED_TIER_BY_MODEL.get(npu_model)
+    if documented_tier is None or documented_tier != compute_tier:
+        raise ValueError(
+            f"{label} has unsupported SoC/tier pair: {npu_model}/{compute_tier}"
+        )
+    if admission.get("status", "admitted") != "admitted":
+        raise ValueError(f"{label}.status must be admitted")
+    if admission.get("precision", _PRODUCTION_PRECISION) != _PRODUCTION_PRECISION:
+        raise ValueError(f"{label}.precision must be {_PRODUCTION_PRECISION}")
+    evidence_status = _non_empty_string(
+        admission.get("evidence_status"), f"{label}.evidence_status"
+    )
+    return {
+        "npu_model": npu_model,
+        "compute_tier": compute_tier,
+        "evidence_status": evidence_status,
+    }
+
+
+def _production_board_admissions(
+    item: Mapping[str, Any],
+    label: str,
+) -> list[dict[str, Any]]:
+    """Return validated production admissions from list or legacy single form."""
+
+    admissions: list[dict[str, Any]] = []
+    list_value = item.get("production_admissions")
+    if list_value is not None:
+        if not isinstance(list_value, list) or not list_value:
+            raise ValueError(f"{label}.production_admissions must be a non-empty list")
+        admissions.extend(
+            _validate_board_admission_entry(
+                admission, f"{label}.production_admissions[{index}]"
+            )
+            for index, admission in enumerate(list_value)
+        )
+    single = item.get("admission")
+    if single is not None:
+        normalized_single = _validate_board_admission_entry(
+            single, f"{label}.admission"
+        )
+        existing_pairs = {
+            (admission["npu_model"], admission["compute_tier"])
+            for admission in admissions
+        }
+        if (
+            normalized_single["npu_model"],
+            normalized_single["compute_tier"],
+        ) not in existing_pairs:
+            admissions.append(normalized_single)
+    if not admissions:
+        raise ValueError(
+            f"{label} must declare admission or production_admissions"
+        )
+    seen: set[tuple[str, str]] = set()
+    for admission in admissions:
+        key = (admission["npu_model"], admission["compute_tier"])
+        if key in seen:
+            raise ValueError(
+                f"{label} contains duplicate SoC/tier admission: "
+                f"{admission['npu_model']}/{admission['compute_tier']}"
+            )
+        seen.add(key)
+    return admissions
 
 
 @dataclass(frozen=True)
@@ -487,6 +674,220 @@ def _parse_candidate(item: Mapping[str, Any], index: int) -> CandidateSpec:
     )
 
 
+_RUNTIME_CANDIDATE_REQUIRED = {
+    "id",
+    "display_name",
+    "task_type",
+    "modality",
+    "input_kind",
+    "input_shape",
+    "output_kind",
+    "om_path",
+    "bytes",
+    "sha256",
+    "provenance",
+    "license",
+    "audit",
+    "execution",
+}
+
+
+def _candidate_https_url(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    parsed = urlparse(value)
+    return parsed.scheme == "https" and bool(parsed.netloc)
+
+
+def _candidate_shape(value: Any) -> bool:
+    if isinstance(value, list) and value and all(
+        isinstance(item, list) for item in value
+    ):
+        return all(_candidate_shape(item) for item in value)
+    return bool(
+        isinstance(value, list)
+        and value
+        and all(
+            isinstance(item, int) and not isinstance(item, bool) and item > 0
+            for item in value
+        )
+    )
+
+
+def validate_runtime_candidate_manifest_payload(
+    payload: Mapping[str, Any],
+) -> list[str]:
+    """Validate entries before the board runtime may load an OM.
+
+    This is deliberately stricter than the inventory manifest: execution
+    requires reproducible provenance, explicit licence terms, completed audit
+    evidence, and a clean mixed-FP16 NPU run for the declared board tier.
+    """
+
+    errors: list[str] = []
+    if payload.get("schema_version") != 1:
+        errors.append("schema_version must be 1")
+    models = payload.get("models")
+    if not isinstance(models, list) or not models:
+        return errors + ["models must be a non-empty list"]
+    seen: set[str] = set()
+    for index, raw in enumerate(models):
+        label = f"models[{index}]"
+        if not isinstance(raw, Mapping):
+            errors.append(f"{label} must be an object")
+            continue
+        missing = sorted(_RUNTIME_CANDIDATE_REQUIRED - raw.keys())
+        if missing:
+            errors.append(f"{label} missing required keys: {', '.join(missing)}")
+            continue
+        candidate_id = raw.get("id")
+        if not isinstance(candidate_id, str) or not _ID_RE.fullmatch(candidate_id):
+            errors.append(f"{label}.id must be a safe model id")
+        elif candidate_id in seen:
+            errors.append(f"duplicate runtime candidate id: {candidate_id}")
+        else:
+            seen.add(candidate_id)
+        for key in ("display_name", "task_type", "modality", "input_kind", "output_kind"):
+            if not isinstance(raw.get(key), str) or not str(raw.get(key)).strip():
+                errors.append(f"{label}.{key} must be a non-empty string")
+        if not _candidate_shape(raw.get("input_shape")):
+            errors.append(f"{label}.input_shape must contain positive integer dimensions")
+        path = raw.get("om_path")
+        if not isinstance(path, str) or not _is_runtime_om_path(path):
+            errors.append(f"{label}.om_path must be a safe models/om project path")
+        size = raw.get("bytes")
+        if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+            errors.append(f"{label}.bytes must be a positive integer")
+        if not isinstance(raw.get("sha256"), str) or not _SHA256_RE.fullmatch(
+            raw["sha256"]
+        ):
+            errors.append(f"{label}.sha256 must be lowercase SHA-256")
+
+        provenance = raw.get("provenance")
+        if not isinstance(provenance, Mapping):
+            errors.append(f"{label}.provenance must be an object")
+        else:
+            if not _candidate_https_url(provenance.get("source_url")):
+                errors.append(f"{label}.provenance.source_url must be an HTTPS URL")
+            revision = str(provenance.get("revision") or "").strip().lower()
+            if not _IMMUTABLE_REVISION_RE.fullmatch(revision):
+                errors.append(
+                    f"{label}.provenance.revision must be an immutable commit hash"
+                )
+            if provenance.get("artifact_sha256") != raw.get("sha256"):
+                errors.append(
+                    f"{label}.provenance.artifact_sha256 must match the OM SHA-256"
+                )
+
+        license_info = raw.get("license")
+        if not isinstance(license_info, Mapping):
+            errors.append(f"{label}.license must be an object")
+        else:
+            for key in ("spdx", "usage", "redistribution"):
+                if not isinstance(license_info.get(key), str) or not license_info[
+                    key
+                ].strip():
+                    errors.append(f"{label}.license.{key} must be a non-empty string")
+
+        audit = raw.get("audit")
+        if not isinstance(audit, Mapping):
+            errors.append(f"{label}.audit must be an object")
+        else:
+            if audit.get("status") != "passed":
+                errors.append(f"{label}.audit.status must be passed")
+            if audit.get("artifact_verified") is not True:
+                errors.append(f"{label}.audit.artifact_verified must be true")
+            if audit.get("contract_verified") is not True:
+                errors.append(f"{label}.audit.contract_verified must be true")
+            if not isinstance(audit.get("evidence_sha256"), str) or not _SHA256_RE.fullmatch(
+                audit["evidence_sha256"]
+            ):
+                errors.append(f"{label}.audit.evidence_sha256 must be lowercase SHA-256")
+
+        execution = raw.get("execution")
+        if not isinstance(execution, Mapping):
+            errors.append(f"{label}.execution must be an object")
+        else:
+            if execution.get("status") != "passed":
+                errors.append(f"{label}.execution.status must be passed")
+            if execution.get("backend") != "npu":
+                errors.append(f"{label}.execution.backend must be npu")
+            if execution.get("precision") != "mixed_fp16":
+                errors.append(f"{label}.execution.precision must be mixed_fp16")
+            if execution.get("return_code") != 0:
+                errors.append(f"{label}.execution.return_code must be 0")
+            if execution.get("clean_exit") is not True:
+                errors.append(f"{label}.execution.clean_exit must be true")
+            if execution.get("npu_model") not in _SUPPORTED_NPU_MODELS:
+                errors.append(f"{label}.execution.npu_model must be an Ascend 310B model")
+            if execution.get("compute_tier") not in _SUPPORTED_COMPUTE_TIERS:
+                errors.append(f"{label}.execution.compute_tier must be 8T or 20T")
+    return errors
+
+
+def _is_runtime_om_path(value: str) -> bool:
+    normalized = value.replace("\\", "/")
+    if normalized.startswith("/") or re.match(r"^[A-Za-z]:/", normalized):
+        return False
+    if not normalized.startswith("models/om/"):
+        return False
+    return all(part not in {"", ".", ".."} for part in normalized.split("/"))
+
+
+def load_runtime_candidate_manifest(
+    path: Path = ROOT / "candidate_runtime_manifest.json",
+) -> dict[str, Any]:
+    """Load a strictly admitted runtime-candidate manifest or fail closed."""
+
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Unable to read runtime candidate manifest {path}: {exc}") from exc
+    if not isinstance(payload, Mapping):
+        raise ValueError("Runtime candidate manifest must be an object")
+    errors = validate_runtime_candidate_manifest_payload(payload)
+    if errors:
+        raise ValueError(
+            "Invalid runtime candidate manifest:\n- " + "\n- ".join(errors)
+        )
+    return dict(payload)
+
+
+def runtime_candidate_entry(
+    payload: Mapping[str, Any],
+    candidate_id: str,
+    *,
+    board_environment: BoardEnvironment | Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return one runtime-ready entry after optional exact board comparison."""
+
+    errors = validate_runtime_candidate_manifest_payload(payload)
+    if errors:
+        raise ValueError(
+            "Invalid runtime candidate manifest:\n- " + "\n- ".join(errors)
+        )
+    selected = next(
+        (dict(item) for item in payload["models"] if item.get("id") == candidate_id),
+        None,
+    )
+    if selected is None:
+        raise KeyError(f"Unknown runtime candidate: {candidate_id}")
+    if board_environment is not None:
+        observed = _normalize_board_environment(board_environment)
+        execution = selected["execution"]
+        if (
+            not observed.observed
+            or observed.npu_model != execution["npu_model"]
+            or observed.compute_tier != execution["compute_tier"]
+        ):
+            raise PermissionError(
+                f"Runtime candidate {candidate_id} board evidence mismatch: "
+                f"declared={execution['npu_model']}/{execution['compute_tier']}, "
+                f"observed={observed.npu_model}/{observed.compute_tier}"
+            )
+    return selected
+
+
 def _runtime_asset_metadata(
     item: Mapping[str, Any],
     name: str,
@@ -526,6 +927,7 @@ def _validate_production_model(item: Mapping[str, Any], label: str) -> None:
         raise ValueError(f"{label}.precision must be {_PRODUCTION_PRECISION}")
     if item.get("metric") != "cosine":
         raise ValueError(f"{label}.metric must be cosine for production")
+    _production_board_admissions(item, label)
 
     om_models = item.get("om_models")
     if not isinstance(om_models, Mapping) or set(om_models) != {_PRODUCTION_PRECISION}:
@@ -614,8 +1016,16 @@ class ModelRegistry:
         self,
         path: Path = REGISTRY_PATH,
         candidate_path: Path | None = None,
+        *,
+        board_environment_provider: Callable[[], BoardEnvironment | Mapping[str, Any] | None]
+        | None = None,
     ) -> None:
         path = Path(path)
+        self._board_environment_provider = (
+            board_environment_provider or detect_board_environment
+        )
+        self._board_environment_cache: BoardEnvironment | None = None
+        self._board_environment_lock = threading.RLock()
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
@@ -667,6 +1077,7 @@ class ModelRegistry:
             candidate_items = payload.get("candidates")
             if not isinstance(candidate_items, list):
                 raise ValueError("candidates must be a list")
+            self._validate_candidate_payload(candidate_items)
         else:
             candidate_items = self._load_external_candidates(payload, path, candidate_path)
         for index, item in enumerate(candidate_items):
@@ -707,15 +1118,36 @@ class ModelRegistry:
                 )
 
     @staticmethod
+    def _validate_candidate_payload(candidates: list[Any]) -> None:
+        errors = validate_candidate_manifest_payload(
+            {"schema_version": 1, "candidates": candidates}
+        )
+        if errors:
+            raise ValueError(
+                "Invalid candidate manifest:\n- " + "\n- ".join(errors)
+            )
+
+    @staticmethod
     def _load_external_candidates(
         payload: Mapping[str, Any], registry_path: Path, candidate_path: Path | None
     ) -> list[Mapping[str, Any]]:
         if candidate_path is None:
             declared = payload.get("candidate_registry", payload.get("candidate_manifest"))
             if declared:
-                # Registry references are always project-relative. This is
-                # intentionally separate from the explicit test/tool path.
+                # Registry references are always project-relative. External
+                # model bundles may put metadata beside the repository
+                # candidate manifest instead of at the asset-root top level.
                 candidate_path = _relative_asset_path(declared, "candidate_registry")
+                if not candidate_path.exists():
+                    normalized = str(declared).replace("\\", "/")
+                    nested = (MODEL_DIR / normalized).resolve()
+                    try:
+                        nested.relative_to(MODEL_ASSET_ROOT.resolve())
+                    except ValueError as exc:
+                        raise ValueError(
+                            "candidate_registry must remain inside MODEL_ASSET_ROOT"
+                        ) from exc
+                    candidate_path = nested
             elif registry_path.resolve() == REGISTRY_PATH.resolve():
                 candidate_path = ROOT / "candidate_manifest.json"
         if candidate_path is None or not Path(candidate_path).exists():
@@ -730,6 +1162,12 @@ class ModelRegistry:
         candidates = candidate_payload.get("candidates", [])
         if not isinstance(candidates, list):
             raise ValueError("Candidate registry candidates must be a list")
+        errors = validate_candidate_manifest_payload(candidate_payload)
+        if errors:
+            raise ValueError(
+                f"Invalid candidate manifest {candidate_file}:\n- "
+                + "\n- ".join(errors)
+            )
         return candidates
 
     def get_runtime(self, model_id: str, *, include_manual_test: bool = False) -> ModelSpec:
@@ -806,6 +1244,144 @@ class ModelRegistry:
 
         return list(self._runtime_candidate_ids)
 
+    def board_environment(self) -> BoardEnvironment:
+        """Return one immutable observation from the injected/default provider."""
+
+        with self._board_environment_lock:
+            if self._board_environment_cache is not None:
+                return self._board_environment_cache
+            try:
+                observed = self._board_environment_provider()
+                normalized = _normalize_board_environment(observed)
+            except Exception as exc:
+                normalized = BoardEnvironment(
+                    None,
+                    None,
+                    f"board environment provider failed: {type(exc).__name__}: {exc}",
+                    False,
+                )
+            self._board_environment_cache = normalized
+            return normalized
+
+    @staticmethod
+    def _expected_board_admissions(spec: ModelSpec) -> list[dict[str, Any]]:
+        entries = spec.raw.get("production_admissions")
+        if isinstance(entries, list):
+            result: list[dict[str, Any]] = []
+            for entry in entries:
+                if not isinstance(entry, Mapping):
+                    continue
+                model = str(entry.get("npu_model") or "").strip()
+                tier = str(entry.get("compute_tier") or "").strip().upper()
+                if not model or not tier:
+                    continue
+                result.append(
+                    {
+                        "npu_model": model,
+                        "compute_tier": tier,
+                        "evidence_status": str(
+                            entry.get("evidence_status") or "unspecified"
+                        ),
+                        "evidence_source": "production_admissions",
+                    }
+                )
+            if result:
+                return result
+        admission = spec.raw.get("production_admission")
+        evidence_source = "production_admission evidence"
+        if not isinstance(admission, Mapping):
+            admission = spec.raw.get("admission")
+            evidence_source = "admission evidence"
+        if isinstance(admission, Mapping):
+            model = str(admission.get("npu_model") or "").strip()
+            tier = str(admission.get("compute_tier") or "").strip().upper()
+            if model and tier:
+                return [
+                    {
+                        "npu_model": model,
+                        "compute_tier": tier,
+                        "evidence_status": str(
+                            admission.get("evidence_status") or "unspecified"
+                        ),
+                        "evidence_source": evidence_source,
+                    }
+                ]
+        formal = spec.raw.get("formal_validation")
+        hardware = formal.get("hardware") if isinstance(formal, Mapping) else None
+        if isinstance(hardware, str):
+            model_match = re.search(r"Ascend\s*(310B[1-4])", hardware)
+            tier_match = re.search(r"\b(8T|20T)\b", hardware, flags=re.IGNORECASE)
+            if model_match and tier_match:
+                return [
+                    {
+                        "npu_model": f"Ascend {model_match.group(1)}",
+                        "compute_tier": tier_match.group(1).upper(),
+                        "evidence_status": "formal_validation hardware record",
+                        "evidence_source": "formal_validation evidence",
+                    }
+                ]
+        return []
+
+    def board_admission_status(self, spec: ModelSpec) -> dict[str, Any]:
+        """Accept exactly one declared admission matching the observed board."""
+
+        expected = self._expected_board_admissions(spec)
+        observed = self.board_environment()
+        reasons: list[str] = []
+        matching: list[dict[str, Any]] = []
+        if not expected:
+            reasons.append("生产准入缺少明确的 SoC/算力档证据")
+        if not observed.observed or not observed.npu_model or not observed.compute_tier:
+            reasons.append(
+                "无法建立当前板卡 SoC/算力档证据: "
+                f"{observed.evidence or 'unknown'}"
+            )
+        elif expected:
+            matching = [
+                entry
+                for entry in expected
+                if entry["npu_model"] == observed.npu_model
+                and entry["compute_tier"] == observed.compute_tier
+            ]
+            if not matching:
+                admitted = ", ".join(
+                    f"{entry['npu_model']}/{entry['compute_tier']}"
+                    for entry in expected
+                )
+                reasons.append(
+                    "生产准入不匹配: "
+                    f"admitted=[{admitted}], "
+                    f"observed={observed.npu_model}/{observed.compute_tier}"
+                )
+            elif len(matching) > 1:
+                reasons.append(
+                    "同一 SoC/算力档存在重复生产准入: "
+                    f"{observed.npu_model}/{observed.compute_tier}"
+                )
+        primary = matching[0] if len(matching) == 1 else (
+            expected[0] if len(expected) == 1 else {}
+        )
+        return {
+            "ok": not reasons,
+            "status": "ready" if not reasons else "blocked",
+            "model_id": spec.id,
+            "expected": {
+                "admissions": expected,
+                "npu_model": primary.get("npu_model"),
+                "compute_tier": primary.get("compute_tier"),
+                "evidence_source": primary.get("evidence_source"),
+                "evidence_status": primary.get("evidence_status"),
+            },
+            "matched_admission": matching[0] if len(matching) == 1 else None,
+            "observed": {
+                "npu_model": observed.npu_model,
+                "compute_tier": observed.compute_tier,
+                "evidence": observed.evidence,
+                "observed": observed.observed,
+            },
+            "reasons": reasons,
+        }
+
     def candidates_for(self, family: str) -> list[CandidateSpec]:
         family_name = _non_empty_string(family, "family")
         return [item for item in self._candidates.values() if item.family == family_name]
@@ -867,6 +1443,7 @@ class ModelRegistry:
                 "reasons": ["模型未列入生产 registry"],
             }
 
+        board_status = self.board_admission_status(spec)
         assets = spec.raw.get("assets")
         if is_manual_candidate and not isinstance(assets, Mapping):
             # Manual-test specs are resolved from candidate_manifest rather
@@ -922,7 +1499,7 @@ class ModelRegistry:
             ),
         )
         rows: dict[str, Any] = {}
-        reasons: list[str] = []
+        reasons: list[str] = list(board_status["reasons"])
         for name, path, metadata, required in declarations:
             expected_bytes = metadata.get("bytes") if metadata else None
             expected_sha = metadata.get("sha256") if metadata else None
@@ -992,6 +1569,7 @@ class ModelRegistry:
             "model_id": spec.id,
             "backend": _PRODUCTION_BACKEND,
             "precision": _PRODUCTION_PRECISION,
+            "board": board_status,
             "assets": rows,
             "reasons": reasons,
         }
@@ -1099,9 +1677,9 @@ class ModelRegistry:
             )
         marker_path = candidate.path("conversion_marker")
         raw: dict[str, Any] = {
-            "reference_onnx": str(onnx_path.relative_to(ROOT)),
+            "reference_onnx": _asset_display_path(onnx_path),
             "om_models": {
-                _PRODUCTION_PRECISION: str(mixed_path.relative_to(ROOT)),
+                _PRODUCTION_PRECISION: _asset_display_path(mixed_path),
             },
             "offline_candidate": not production,
             "production_candidate": production,
@@ -1116,6 +1694,7 @@ class ModelRegistry:
             "mixed_fp16_bytes": conversion.get("mixed_fp16_bytes"),
             "mixed_fp16_sha256": conversion.get("mixed_fp16_sha256"),
             "production_admission": candidate.raw.get("production_admission"),
+            "formal_validation": candidate.raw.get("formal_validation"),
         }
         admission = candidate.raw.get("production_admission")
         if production and isinstance(admission, Mapping):
@@ -1123,9 +1702,9 @@ class ModelRegistry:
             if isinstance(calibration, Mapping):
                 raw["calibration"] = dict(calibration)
         if not production and origin_path is not None:
-            raw["om_models"]["origin"] = str(origin_path.relative_to(ROOT))
+            raw["om_models"]["origin"] = _asset_display_path(origin_path)
         if marker_path is not None:
-            raw["conversion_only_marker"] = str(marker_path.relative_to(ROOT))
+            raw["conversion_only_marker"] = _asset_display_path(marker_path)
         _validate_optional_paths(raw, f"candidates[{candidate.id}].adapter")
         return ModelSpec(
             id=candidate.id,

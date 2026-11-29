@@ -69,8 +69,10 @@ else:
     _benchmark_model_choices = _build_adapter = _domain_relation = _marker_accuracy_allowed = None
 
 if HAS_CV2 and HAS_PANDAS:
+    from palmprint_workbench.services import workbench as workbench_service
     from palmprint_workbench.services.workbench import Workbench
 else:
+    workbench_service = None
     Workbench = None
 
 
@@ -144,9 +146,33 @@ class WorkbenchProductionBoundaryTests(unittest.TestCase):
         create_adapter.return_value = adapter
         workbench = Workbench()
         try:
-            with self.assertRaises(PermissionError):
-                workbench.adapter("compnet_tongji_600", "npu", "mixed_fp16")
+            with patch.object(workbench_service, "RELEASE_PROFILE", "production"):
+                with self.assertRaises(PermissionError):
+                    workbench.adapter("compnet_tongji_600", "npu", "mixed_fp16")
             create_adapter.assert_not_called()
+        finally:
+            workbench.close()
+
+    @patch("palmprint_workbench.services.workbench.create_adapter")
+    def test_candidate_is_resolvable_only_in_manual_test_profile(
+        self, create_adapter
+    ):
+        adapter = MagicMock()
+        create_adapter.return_value = adapter
+        workbench = Workbench()
+        try:
+            with patch.object(
+                workbench_service,
+                "RELEASE_PROFILE",
+                workbench_service.MANUAL_TEST_PROFILE,
+            ):
+                self.assertIs(
+                    workbench.adapter(
+                        "compnet_tongji_600", "npu", "mixed_fp16"
+                    ),
+                    adapter,
+                )
+            create_adapter.assert_called_once()
         finally:
             workbench.close()
 

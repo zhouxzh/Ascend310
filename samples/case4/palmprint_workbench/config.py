@@ -39,7 +39,7 @@ ROI_PIPELINE_ID = "nanodet_palm_bbox_v1"
 FIXED_ROI_SIDE_RATIO = 0.90
 FIXED_ROI_CENTER_X = 0.50
 FIXED_ROI_CENTER_Y = 0.50
-MIN_SHARPNESS = 40.0
+MIN_SHARPNESS = 30.0
 MIN_ROI_BRIGHTNESS = 12.0
 MAX_ROI_BRIGHTNESS = 245.0
 MAX_CLIPPED_RATIO = 0.35
@@ -47,6 +47,14 @@ MIN_ENROLL_SAMPLES = 3
 MAX_ENROLL_SAMPLES = 5
 TOP_K = 5
 DEFAULT_THRESHOLD = 0.75
+MANUAL_TEST_DEFAULT_THRESHOLD = 0.60
+PALM_REJECT_GATE_ID = "palm_reject_efficientnet_b0"
+PALM_REJECT_GATE_IDS = (
+    "palm_reject_efficientnet_b0",
+    "palm_reject_lcnet_100",
+    "palm_reject_nanodet_shufflenetv2_x1",
+)
+PALM_REJECT_SAFETY_THRESHOLD = 0.20
 
 # The automatic registration worker owns the V4L2 session.  These are
 # deliberately conservative defaults for a USB visible-light camera and can

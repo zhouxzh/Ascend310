@@ -2,6 +2,21 @@ export type PageKey = "live" | "enrollment" | "evaluation" | "system";
 /** Production UI is deliberately NPU-only. CPU remains an offline CLI concern. */
 export type BackendId = "npu";
 export type PrecisionId = "mixed_fp16";
+export type ReleaseProfile = "production" | "manual_test" | string;
+
+export interface ModelArtifact {
+  label: string;
+  fields: Record<string, unknown>;
+}
+
+export interface CandidateInventoryData {
+  items: CandidateOption[];
+  activeCandidateIds: string[];
+  archivedCandidateIds: string[];
+  archivedCount: number;
+  releaseProfile?: ReleaseProfile;
+  manualTestModelIds: string[];
+}
 
 export type CandidateTaskType =
   | "embedding"
@@ -22,6 +37,8 @@ export interface ModelOption {
   id: string;
   displayName: string;
   license?: string;
+  source?: string;
+  revision?: string;
   availableBackends: BackendId[];
   precisionOptions: PrecisionId[];
   conversionOnly?: boolean;
@@ -36,15 +53,30 @@ export interface ModelOption {
   eligibilityReason?: string;
   threshold?: number;
   manualTestPending?: boolean;
+  admissionStatus?: string;
+  admissionReasons: string[];
+  productionEnabled?: boolean;
+  productionListed?: boolean;
+  comparisonScope?: string;
+  conversion: Record<string, unknown>;
+  artifacts: ModelArtifact[];
+  assetStatus?: Record<string, unknown>;
 }
 
 export interface DetectorOption {
   id: string;
   displayName: string;
   family: "nanodet" | "picodet" | string;
+  geometry: "palm_letterbox";
   status: string;
+  catalogStatus?: string;
   available: boolean;
+  runnable?: boolean;
   reason?: string;
+  source?: string;
+  revision?: string;
+  license?: string;
+  artifacts?: ModelArtifact[];
   inputShape: number[];
   scoreThreshold?: number;
   notice?: string;
@@ -72,13 +104,18 @@ export interface CameraDevice {
 
 export interface BootstrapData {
   appVersion?: string;
+  releaseId?: string;
+  releaseProfile?: ReleaseProfile;
   models: ModelOption[];
   detectors: DetectorOption[];
   datasets: DatasetOption[];
   candidates?: CandidateOption[];
+  manualTestPendingModelIds: string[];
+  modelInventory?: ModelInventoryItem[];
   defaults: {
     modelId: string;
     detectorId: string;
+    palmGateId: string;
     backend: BackendId;
     precision: PrecisionId;
     threshold: number;
@@ -94,6 +131,13 @@ export interface CandidateOption {
   taskType: CandidateTaskType;
   modality?: string;
   license?: string;
+  comparisonScope?: string;
+  admissionStatus?: string;
+  admissionReasons: string[];
+  productionEnabled?: boolean;
+  productionListed?: boolean;
+  conversion: Record<string, unknown>;
+  artifacts: ModelArtifact[];
   weightStatus?: string;
   weightSha256?: string;
   exportStatus?: string;
@@ -122,6 +166,7 @@ export interface CandidateRuntimeOption {
   taskType: CandidateTaskType | string;
   modality?: string;
   inputKind: string;
+  inputContract?: string;
   inputShape: number[] | number[][];
   outputKind: string;
   omPath: string;
@@ -129,6 +174,57 @@ export interface CandidateRuntimeOption {
   sha256: string;
   available: boolean;
   reason?: string;
+  artifacts?: ModelArtifact[];
+}
+
+export interface ModelInventoryItem {
+  id: string;
+  displayName: string;
+  category: string;
+  taskType: string;
+  modality?: string;
+  inputKind?: string;
+  inputContract?: string;
+  outputKind?: string;
+  backend?: string;
+  precision?: string;
+  source?: string;
+  revision?: string;
+  license?: string;
+  productionAdmitted: boolean;
+  manualTestPending: boolean;
+  executionScope: string;
+  available: boolean;
+  runnable: boolean;
+  reasons: string[];
+  artifacts: ModelArtifact[];
+  manifestMembership: string[];
+  status: string;
+  admissionStatus?: string;
+  comparisonScope?: string;
+  conversion: Record<string, unknown>;
+}
+
+export interface ModelInventoryCounts {
+  total: number;
+  categories: Record<string, number>;
+  manifestMembership: Record<string, number>;
+  executionScope: Record<string, number>;
+  taskTypes: Record<string, number>;
+  available: number;
+  runnable: number;
+}
+
+export interface ModelInventoryData {
+  items: ModelInventoryItem[];
+  releaseProfile?: ReleaseProfile;
+  releaseId?: string;
+  manualTestModelIds: string[];
+  archivedCandidateIds: string[];
+  archivedCount: number;
+  counts?: ModelInventoryCounts;
+  testExecutionEnabled?: boolean;
+  testEndpoint?: string;
 }
 
 export interface CandidateRunResult {
@@ -138,6 +234,7 @@ export interface CandidateRunResult {
   modality?: string;
   backend: BackendId;
   precision: PrecisionId;
+  tier?: string;
   omPath: string;
   omBytes: number;
   omSha256: string;
@@ -153,11 +250,13 @@ export interface CandidateRunResult {
   embeddingL2Norm?: number;
   embeddingDims?: number[];
   cosineSimilarity?: number;
+  additionalFields: Record<string, unknown>;
 }
 
 export interface RecognitionConfig {
   modelId: string;
   detectorId: string;
+  palmGateId: string;
   backend: BackendId;
   precision: PrecisionId;
   threshold: number;
@@ -170,7 +269,7 @@ export interface MatchItem {
   displayName?: string;
   userId?: string;
   userName: string;
-  palmSide?: string;
+  palmSide?: "palm" | "left" | "right" | string;
   score: number;
   samples?: number;
 }
@@ -179,7 +278,6 @@ export interface RecognitionHand {
   index: number;
   bboxXyxy?: [number, number, number, number];
   detectionScore?: number;
-  detectedPalmSide?: string;
   accepted?: boolean | null;
   outcome?: "roi_rejected" | "no_templates" | "candidates_only" | "below_threshold" | "matched" | string;
   score?: number;
@@ -187,7 +285,7 @@ export interface RecognitionHand {
   personId?: string;
   displayName?: string;
   userName?: string;
-  palmSide?: string;
+  palmSide?: "palm" | "left" | "right" | string;
   status: string;
   previewUrl?: string;
   roiUrl?: string;
@@ -198,6 +296,23 @@ export interface RecognitionHand {
   roiPipelineId?: string;
   templateSummary?: { palmCount: number; personCount: number; sampleCount: number; roiPipelineId?: string };
   calibrationReady?: boolean;
+  calibrationMode?: string;
+  calibrationThreshold?: number;
+  palmGate?: {
+    modelId: string;
+    palmProbability: number;
+    rejectProbability: number;
+    threshold: number;
+    passed: boolean;
+  };
+  decision?: {
+    identityScore: number;
+    palmProbability?: number;
+    fusedScore?: number;
+    threshold: number;
+    identityWeight: number;
+    palmWeight: number;
+  };
 }
 
 export interface RecognitionResult {
@@ -210,6 +325,13 @@ export interface RecognitionResult {
   previewUrl?: string;
   timing: Record<string, number>;
   roiPipelineId?: string;
+}
+
+export type IdentityVerdict = Pick<RecognitionHand, "accepted" | "outcome">;
+
+/** A positive identity requires both server signals; either one alone is not enough. */
+export function isAcceptedIdentity(hand?: IdentityVerdict | null): boolean {
+  return hand?.accepted === true && hand.outcome === "matched";
 }
 
 export interface EnrollmentSample {
@@ -231,10 +353,10 @@ export interface EnrollmentSession {
   reviewActionsEnabled?: boolean;
   personId?: string;
   displayName?: string;
-  palmSide?: string;
-  palmSideVerification?: string;
+  palmId?: string;
+  palmSide?: "palm" | "left" | "right" | string;
   countdownRemaining?: number;
-  detectionBoxes?: Array<{index: number; bboxXyxy?: [number, number, number, number]; detectedPalmSide?: string}>;
+  detectionBoxes?: Array<{index: number; bboxXyxy?: [number, number, number, number]}>;
   samples: EnrollmentSample[];
   maxSamples: number;
   minSamples: number;
@@ -253,7 +375,7 @@ export interface TemplateItem {
   personId?: string;
   displayName?: string;
   userName: string;
-  palmSide?: string;
+  palmSide?: "palm" | "left" | "right" | string;
   samples?: number;
   modelId?: string;
   updatedAt?: string;
@@ -282,6 +404,7 @@ export interface EvaluationTask {
 export interface HealthStatus {
   status: "ok" | "warning" | "error" | "unknown" | string;
   message?: string;
+  releaseProfile?: ReleaseProfile;
   transportReady?: boolean;
   runtimeImportable?: boolean;
   modelReady?: boolean;

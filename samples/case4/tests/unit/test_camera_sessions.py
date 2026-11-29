@@ -58,25 +58,26 @@ class CameraSessionTests(unittest.TestCase):
         _FakeCamera.created = []
         _FakeCamera.fail_once = False
 
-    def test_stale_session_cannot_close_or_capture_current_camera(self):
+    def test_stale_session_cannot_close_or_capture_reused_camera(self):
         workbench = self.make_workbench()
         with patch("palmprint_workbench.services.workbench.CameraCapture", _FakeCamera):
             workbench.open_camera_session("/dev/video0", 1280, 720, "old")
             workbench.capture_camera_frame("/dev/video0", 1280, 720, session="old")
-            old_camera = _FakeCamera.created[-1]
+            camera = _FakeCamera.created[-1]
 
             workbench.open_camera_session("/dev/video0", 1280, 720, "new")
             workbench.capture_camera_frame("/dev/video0", 1280, 720, session="new")
-            new_camera = _FakeCamera.created[-1]
 
-            self.assertTrue(old_camera.closed)
-            self.assertIsNot(old_camera, new_camera)
+            # Same device/resolution keeps one physical UVC handle. Token
+            # ownership prevents stale requests without causing USB churn.
+            self.assertFalse(camera.closed)
+            self.assertEqual(len(_FakeCamera.created), 1)
             with self.assertRaisesRegex(CameraError, "会话已切换"):
                 workbench.capture_camera_frame("/dev/video0", 1280, 720, session="old")
             workbench.close_cameras(device="/dev/video0", session="old")
-            self.assertFalse(new_camera.closed)
+            self.assertFalse(camera.closed)
             workbench.close_cameras(device="/dev/video0", session="new")
-            self.assertTrue(new_camera.closed)
+            self.assertTrue(camera.closed)
 
     def test_failed_read_reopens_one_fresh_handle(self):
         workbench = self.make_workbench()

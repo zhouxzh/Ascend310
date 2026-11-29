@@ -1,6 +1,6 @@
 # 03 - 全候选模型审计与测试状态
 
-本文件对应 `candidate_manifest.json` 的 28 项完整清单。当前运行时 active candidate 只有 CCNet 和五个 CompNet；其余 22 项从 API/UI 候选矩阵归档，不参与部署。测试按任务类型分轨：embedding、分类器、ROI、掌静脉和 SDK/代码不共享输入输出契约。状态由
+本文件对应`candidate_manifest.json`的31项完整清单。2026-09-11原始审计覆盖前28项；2026-11-27新增3个掌心/拒绝分类器。当前生产运行时active candidate只有CCNet和五个manual-test CompNet；其余候选不进入生产模板通道。测试按任务类型分轨：embedding、分类器、ROI、掌静脉和SDK/代码不共享输入输出契约。状态由
 `python -m tools.offline.candidate_campaign local --all` 生成的脱敏索引补充；它不修改
 `models/registry.json`，也不把候选加入生产或 `manual_test` 模型选择。
 
@@ -18,7 +18,7 @@
 
 缺失资产、许可证或板端前置条件必须保持阻断状态，不能写成模型不支持或测试通过。
 
-## 28 项候选矩阵
+## 31项候选矩阵
 
 | ID | 任务 | 模态 | 当前范围 | 静态状态 | 下一门禁 |
 | --- | --- | --- | --- | --- | --- |
@@ -35,6 +35,9 @@
 | `ee_prnet` | embedding | palmprint | conversion_candidate | `blocked_license` | 获得 MatConvNet 权重和许可 |
 | `alignnet_roi_lanet` | ROI | palmprint | audit_only | `blocked_license` | 获得权重许可和 ROI 契约 |
 | `kenan_cnn_palmar_veins` | vein_embedding | palm_vein | separate_modality | `blocked_license` | 核验 Keras LFS 权重及 NIR 数据许可 |
+| `palm_reject_efficientnet_b0` | classifier | palm_roi | audit_only | `audit_pass` | 真实C922、完整链路与再分发许可复核 |
+| `palm_reject_lcnet_100` | classifier | palm_roi | audit_only | `audit_pass` | 真实C922、完整链路与再分发许可复核 |
+| `palm_reject_nanodet_shufflenetv2_x1` | classifier | palm_roi | audit_only | `audit_pass` | 真实C922、完整链路与再分发许可复核 |
 | `edcc` | code | palmprint | active | `not_applicable` | 仅 CPU 离线基线 |
 | `mpsnet` | vein_embedding | palm_vein | audit_only | `blocked_source` | 固定 commit、NTUST 数据协议和权重 |
 | `pklnet` | ROI | palmprint | audit_only | `blocked_source` | 固定 commit、可用 checkpoint 和 adapter |
@@ -51,11 +54,11 @@
 | `kby_palmvein_sdk` | SDK | palm_vein | audit_only | `not_applicable` | 只做授权 SDK API smoke |
 | `tencent_palm_ai` | SDK | palmprint_plus_palm_vein | audit_only | `not_applicable` | 仅云服务适用性记录 |
 
-上述是完整源码资产审计基线；运行时只保留 6 个 active candidate，22 个 blocked/not-applicable 项目不会被服务加载。板端运行结果必须通过候选专属报告覆盖，不能用表中静态状态替代。
+上述31项是当前完整候选清单。生产/模板通道只保留CCNet及五个manual-test CompNet；9个人工审核候选由独立候选清单展示且不会自动加载为生产模型。板端结果必须通过候选专属报告覆盖，不能用表中静态状态替代。
 
 ## 板端候选测试终态
 
-截至 2026-09-11，28 项均有独立报告目录和完整的报告文件契约。六个具备实际 OM 的 embedding 候选已在 Ascend 310B4 / 8T、正确 conda/CANN 环境中完成 10 次独立 ACL load/run/close；输出维度、有限性和 `acl_reset_device`/`acl_finalize` 均通过。该结果是 `ACL smoke` 证据，不是完整质量或生产准入结果。随后六项独立诊断 trace 均观察到同一类 `err_ret=-512`/driver cleanup 事件，因此六项最终诊断状态为 `acl_failed`（设备运行时阻断），而非模型质量失败。
+截至2026-09-11的28项历史基线均有独立报告目录和完整报告契约。六个具备实际OM的embedding候选已在Ascend 310B4 / 8T、正确conda/CANN环境中完成10次独立ACL load/run/close；输出维度、有限性和`acl_reset_device`/`acl_finalize`均通过。该结果是ACL smoke证据，不是完整质量或生产准入结果。随后六项独立诊断trace均观察到同一类`err_ret=-512`/driver cleanup事件，因此六项最终诊断状态为`acl_failed`，而非模型质量失败。2026-11-27新增的三个掌心/拒绝分类器不在该历史ACL批次中，其20T同图测试见[39号记录](archive/39-palm-reject-classifier-ace1-20t-comparison-20261126.md)。
 
 其余 22 项已经完成适用性测试：8 项因来源 revision 未固定为 `blocked_source`，10 项因代码/权重/数据许可未明确为 `blocked_license`，4 项（EDCC、两个授权 SDK、Tencent 云服务）没有可转换的 NPU 模型契约而为 `not_applicable`。这些状态是可复现的测试终态，不是“尚未查看”的审计占位；只有补齐对应前置条件后才会创建下一版本测试任务。
 

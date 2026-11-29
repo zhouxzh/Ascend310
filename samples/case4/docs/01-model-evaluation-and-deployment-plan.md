@@ -64,7 +64,7 @@
 
 ## 全候选分任务测试
 
-`candidate_manifest.json` 中的 28 项候选必须全部有一条可追溯结论，但不强制使用同一个 embedding 适配器：
+`candidate_manifest.json` 中的31项候选必须全部有一条可追溯结论，但不强制使用同一个embedding适配器：
 
 - embedding 采用输入契约、ONNX/OM、100 样本数值一致性、适用数据集质量、性能和 10 次 ACL 生命周期门禁；
 - classifier 保留单输入或双输入 logits/类别契约，记录 accuracy、macro-F1 和混淆矩阵；

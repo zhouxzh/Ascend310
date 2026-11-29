@@ -10,9 +10,45 @@ import sys
 import tempfile
 import unittest
 
-from palmprint_workbench.config import REGISTRY_PATH, ROOT
+from palmprint_workbench.config import MODEL_ASSET_ROOT, REGISTRY_PATH, ROOT
 from palmprint_workbench.domain.admission import resolve_runtime_model
-from palmprint_workbench.domain.registry import ModelRegistry
+from palmprint_workbench.domain.registry import (
+    BoardEnvironment,
+    ModelRegistry,
+    detect_board_environment,
+    load_runtime_candidate_manifest,
+    runtime_candidate_entry,
+    validate_runtime_candidate_manifest_payload,
+)
+
+
+def registry_for_board(
+    npu_model: str,
+    compute_tier: str,
+    path: Path = REGISTRY_PATH,
+    candidate_path: Path | None = None,
+) -> ModelRegistry:
+    return ModelRegistry(
+        path,
+        candidate_path,
+        board_environment_provider=lambda: BoardEnvironment(
+            npu_model, compute_tier, "unit-test injection", True
+        ),
+    )
+
+
+def registry_8t(
+    path: Path = REGISTRY_PATH,
+    candidate_path: Path | None = None,
+) -> ModelRegistry:
+    return registry_for_board("Ascend 310B4", "8T", path, candidate_path)
+
+
+def registry_20t(
+    path: Path = REGISTRY_PATH,
+    candidate_path: Path | None = None,
+) -> ModelRegistry:
+    return registry_for_board("Ascend 310B1", "20T", path, candidate_path)
 
 
 class ModelRegistryCandidateTests(unittest.TestCase):
@@ -27,15 +63,26 @@ class ModelRegistryCandidateTests(unittest.TestCase):
             (model_dir / "registry.json").write_text(
                 json.dumps(payload), encoding="utf-8"
             )
+            (asset_root / "candidate_manifest.json").write_text(
+                (ROOT / "candidate_manifest.json").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
             environment = os.environ.copy()
             environment["PALMPRINT_ROOT"] = str(ROOT)
             environment["PALMPRINT_MODEL_ASSET_ROOT"] = str(asset_root)
             command = (
                 "import json; from palmprint_workbench.config import REGISTRY_PATH; "
                 "from palmprint_workbench.domain.registry import ModelRegistry; "
-                "spec = ModelRegistry().get_runtime('ccnet'); "
+                "registry = ModelRegistry(board_environment_provider=lambda: "
+                "{'npu_model':'Ascend 310B4','compute_tier':'8T',"
+                "'evidence':'unit-test','observed':True}); "
+                "spec = registry.get_runtime('ccnet'); "
+                "candidate = registry._candidate_embedding_spec("
+                "'compnet_tongji_600', production=True); "
                 "print(json.dumps({'registry': str(REGISTRY_PATH), "
-                "'om': str(spec.om_path('mixed_fp16'))}))"
+                "'om': str(spec.om_path('mixed_fp16')), "
+                "'candidate_onnx': str(candidate.path('reference_onnx')), "
+                "'candidate_om': str(candidate.om_path('mixed_fp16'))}))"
             )
             result = subprocess.run(
                 [sys.executable, "-c", command],
@@ -51,9 +98,17 @@ class ModelRegistryCandidateTests(unittest.TestCase):
                 Path(resolved["om"]),
                 model_dir / "om" / "palm_ccnet_mixed_fp16.om",
             )
+            self.assertEqual(
+                Path(resolved["candidate_onnx"]),
+                model_dir / "onnx" / "compnet_tongji_600.onnx",
+            )
+            self.assertEqual(
+                Path(resolved["candidate_om"]),
+                model_dir / "om" / "compnet_tongji_600_mixed_fp16.om",
+            )
 
     def test_runtime_models_remain_separate_from_candidates(self):
-        registry = ModelRegistry()
+        registry = registry_8t()
         # The production registry is NPU-only.  Legacy CompNet/EDCC entries
         # live in the offline inventory and must not appear in bootstrap data.
         self.assertEqual({spec.id for spec in registry.all()}, {"ccnet"})
@@ -62,7 +117,7 @@ class ModelRegistryCandidateTests(unittest.TestCase):
         self.assertNotIn("compnet_tongji_600", {spec.id for spec in registry.all()})
 
     def test_runtime_candidate_visibility_excludes_archived_research_entries(self):
-        registry = ModelRegistry()
+        registry = registry_8t()
         self.assertEqual(
             registry.runtime_candidate_ids(),
             [
@@ -81,7 +136,7 @@ class ModelRegistryCandidateTests(unittest.TestCase):
         self.assertNotIn("ppnet", registry.runtime_candidate_ids())
 
     def test_manual_test_profile_exposes_only_hash_verified_compnet(self):
-        registry = ModelRegistry()
+        registry = registry_8t()
         specs = registry.all(include_manual_test=True)
         ids = {spec.id for spec in specs}
         self.assertEqual(
@@ -102,7 +157,7 @@ class ModelRegistryCandidateTests(unittest.TestCase):
                 self.assertEqual(spec.raw["om_models"].keys(), {"mixed_fp16"})
 
     def test_manual_test_runtime_asset_gate_keeps_candidate_spec_context(self):
-        registry = ModelRegistry()
+        registry = registry_8t()
         spec = resolve_runtime_model(
             "compnet_tongji_600",
             registry=registry,
@@ -113,16 +168,197 @@ class ModelRegistryCandidateTests(unittest.TestCase):
         self.assertTrue(status["ok"], status)
         self.assertEqual(status["assets"]["mixed_fp16_om"]["status"], "ready")
 
-    def test_ccnet_runtime_assets_are_pinned_and_verified(self):
-        registry = ModelRegistry()
-        status = registry.runtime_asset_status("ccnet")
-        self.assertTrue(status["ok"], status)
-        self.assertEqual(status["precision"], "mixed_fp16")
-        self.assertEqual(status["assets"]["mixed_fp16_om"]["status"], "ready")
-        self.assertEqual(registry.model_threshold("ccnet"), 0.75)
+    def test_ccnet_runtime_assets_are_pinned_and_verified_on_both_admitted_boards(self):
+        registry_8t_instance = registry_8t()
+        status_8t = registry_8t_instance.runtime_asset_status("ccnet")
+        self.assertTrue(status_8t["ok"], status_8t)
+        self.assertEqual(status_8t["precision"], "mixed_fp16")
+        self.assertEqual(status_8t["assets"]["mixed_fp16_om"]["status"], "ready")
+        self.assertEqual(status_8t["board"]["matched_admission"]["npu_model"], "Ascend 310B4")
+        self.assertEqual(status_8t["board"]["matched_admission"]["compute_tier"], "8T")
+        self.assertEqual(registry_8t_instance.model_threshold("ccnet"), 0.75)
+
+        registry_20t_instance = registry_20t()
+        status_20t = registry_20t_instance.runtime_asset_status("ccnet")
+        self.assertTrue(status_20t["ok"], status_20t)
+        self.assertEqual(status_20t["assets"]["mixed_fp16_om"]["status"], "ready")
+        self.assertEqual(status_20t["board"]["matched_admission"]["npu_model"], "Ascend 310B1")
+        self.assertEqual(status_20t["board"]["matched_admission"]["compute_tier"], "20T")
+        self.assertIn(
+            "runtime_asset_hashes_verified",
+            status_20t["board"]["matched_admission"]["evidence_status"],
+        )
+        self.assertEqual(
+            len(status_20t["board"]["expected"]["admissions"]),
+            2,
+        )
+
+    def test_board_detection_uses_one_model_and_does_not_merge_tiers(self):
+        class Result:
+            def __init__(self, stdout: str) -> None:
+                self.stdout = stdout
+                self.stderr = ""
+
+        isolated = detect_board_environment(
+            command_runner=lambda *args, **kwargs: Result("0 310B4 ...")
+        )
+        self.assertTrue(isolated.observed)
+        self.assertEqual((isolated.npu_model, isolated.compute_tier), ("Ascend 310B4", "8T"))
+
+        mixed = detect_board_environment(
+            command_runner=lambda *args, **kwargs: Result("0 310B4 ...\n1 310B1 ...")
+        )
+        self.assertFalse(mixed.observed)
+        self.assertIsNone(mixed.npu_model)
+        self.assertIsNone(mixed.compute_tier)
+
+    def test_20t_admission_passes_and_unlisted_or_unknown_board_fails_closed(self):
+        board_20t = registry_20t()
+        status_20t = board_20t.runtime_asset_status("ccnet")
+        self.assertTrue(status_20t["ok"], status_20t)
+        self.assertTrue(status_20t["board"]["ok"])
+        self.assertEqual(status_20t["board"]["matched_admission"]["npu_model"], "Ascend 310B1")
+        self.assertEqual(status_20t["board"]["matched_admission"]["compute_tier"], "20T")
+        self.assertEqual(resolve_runtime_model("ccnet", registry=board_20t).id, "ccnet")
+
+        unlisted_board = registry_for_board("Ascend 310B2", "8T")
+        status = unlisted_board.runtime_asset_status("ccnet")
+        self.assertFalse(status["ok"])
+        self.assertIn("生产准入不匹配", " ".join(status["reasons"]))
+        self.assertIn("Ascend 310B2/8T", " ".join(status["reasons"]))
+        with self.assertRaises(RuntimeError):
+            resolve_runtime_model("ccnet", registry=unlisted_board)
+
+        unknown_board = ModelRegistry(board_environment_provider=lambda: None)
+        status = unknown_board.runtime_asset_status("ccnet")
+        self.assertFalse(status["ok"])
+        self.assertIn("无法建立当前板卡", " ".join(status["reasons"]))
+
+    def test_legacy_single_admission_remains_supported(self):
+        payload = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+        payload["models"][0].pop("production_admissions")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "registry.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            status_8t = registry_8t(path).runtime_asset_status("ccnet")
+            status_20t = registry_20t(path).runtime_asset_status("ccnet")
+        self.assertTrue(status_8t["ok"], status_8t)
+        self.assertFalse(status_20t["ok"])
+        self.assertIn("生产准入不匹配", " ".join(status_20t["reasons"]))
+
+    def test_production_admissions_reject_duplicate_and_unsupported_pairs(self):
+        payload = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+        original = payload["models"][0]["production_admissions"]
+        mutations = {
+            "duplicate": original + [copy.deepcopy(original[0])],
+            "unsupported_pair": [dict(original[0], compute_tier="20T")],
+            "unknown_tier": [dict(original[1], compute_tier="12T")],
+            "missing_evidence": [
+                {key: value for key, value in original[0].items() if key != "evidence_status"}
+            ],
+            "empty": [],
+        }
+        for name, admissions in mutations.items():
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                mutated = copy.deepcopy(payload)
+                mutated["models"][0]["production_admissions"] = admissions
+                path = Path(directory) / "registry.json"
+                path.write_text(json.dumps(mutated), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    ModelRegistry(path, board_environment_provider=lambda: None)
+
+    def test_dataset_manifest_exposes_archive_and_extract_fields_for_every_entry(self):
+        payload = json.loads(
+            (ROOT / "dataset_manifest.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(payload["schema_version"], 1)
+        for item in payload["datasets"]:
+            self.assertIsInstance(item.get("archive"), str)
+            self.assertTrue(item["archive"])
+            self.assertIsInstance(item.get("extract_dir"), str)
+            self.assertTrue(item["extract_dir"])
+            if "local_dir" in item:
+                self.assertIsInstance(item["local_dir"], str)
+
+    def test_strict_candidate_manifest_uses_shared_validator(self):
+        manifest = json.loads(
+            (ROOT / "candidate_manifest.json").read_text(encoding="utf-8")
+        )
+        manifest["candidates"][0].pop("license")
+        with tempfile.TemporaryDirectory() as directory:
+            candidate_path = Path(directory) / "candidates.json"
+            candidate_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "missing required keys: license"):
+                ModelRegistry(candidate_path=candidate_path)
+
+    def test_runtime_candidate_manifest_requires_provenance_license_audit_and_execution(self):
+        payload = {
+            "schema_version": 1,
+            "models": [
+                {
+                    "id": "runtime-candidate",
+                    "display_name": "Runtime Candidate",
+                    "task_type": "embedding",
+                    "modality": "palmprint",
+                    "input_kind": "gray",
+                    "input_shape": [1, 1, 128, 128],
+                    "output_kind": "embedding",
+                    "om_path": "models/om/runtime_candidate.om",
+                    "bytes": 1024,
+                    "sha256": "a" * 64,
+                    "provenance": {
+                        "source_url": "https://example.com/source",
+                        "revision": "b" * 40,
+                        "artifact_sha256": "a" * 64,
+                    },
+                    "license": {
+                        "spdx": "Apache-2.0",
+                        "usage": "runtime evaluation",
+                        "redistribution": "not redistributed",
+                    },
+                    "audit": {
+                        "status": "passed",
+                        "artifact_verified": True,
+                        "contract_verified": True,
+                        "evidence_sha256": "c" * 64,
+                    },
+                    "execution": {
+                        "status": "passed",
+                        "backend": "npu",
+                        "precision": "mixed_fp16",
+                        "return_code": 0,
+                        "clean_exit": True,
+                        "npu_model": "Ascend 310B4",
+                        "compute_tier": "8T",
+                    },
+                }
+            ],
+        }
+        self.assertEqual(validate_runtime_candidate_manifest_payload(payload), [])
+        selected = runtime_candidate_entry(
+            payload,
+            "runtime-candidate",
+            board_environment=BoardEnvironment(
+                "Ascend 310B4", "8T", "unit-test", True
+            ),
+        )
+        self.assertEqual(selected["execution"]["precision"], "mixed_fp16")
+        with self.assertRaises(PermissionError):
+            runtime_candidate_entry(
+                payload,
+                "runtime-candidate",
+                board_environment=BoardEnvironment(
+                    "Ascend 310B1", "20T", "unit-test", True
+                ),
+            )
+        payload["models"][0].pop("provenance")
+        errors = validate_runtime_candidate_manifest_payload(payload)
+        self.assertTrue(any("provenance" in error for error in errors))
+        with self.assertRaisesRegex(ValueError, "Invalid runtime candidate manifest"):
+            load_runtime_candidate_manifest()
 
     def test_reference_onnx_is_optional_for_om_only_runtime_assets(self):
-        registry = ModelRegistry()
+        registry = registry_8t()
         spec = registry.get_runtime("ccnet")
         raw = copy.deepcopy(dict(spec.raw))
         raw["reference_onnx"] = "models/onnx/not-shipped-with-om-package.onnx"
@@ -134,7 +370,7 @@ class ModelRegistryCandidateTests(unittest.TestCase):
         self.assertEqual(status["assets"]["mixed_fp16_om"]["status"], "ready")
 
     def test_all_compnet_checkpoints_have_verified_metadata(self):
-        registry = ModelRegistry()
+        registry = registry_8t()
         expected = {
             "compnet_tongji_600": (
                 "net_params_tongji_600.pth",
@@ -180,7 +416,9 @@ class ModelRegistryCandidateTests(unittest.TestCase):
             self.assertEqual(spec.checkpoint_sha256, sha256)
             self.assertTrue(spec.checkpoint_verified)
             self.assertEqual(Path(spec.checkpoint).name, filename)
-            self.assertTrue(spec.path("checkpoint").is_relative_to(ROOT))
+            self.assertTrue(
+                spec.path("checkpoint").is_relative_to(MODEL_ASSET_ROOT)
+            )
             self.assertEqual(spec.path("onnx_model").name, f"{spec.id}.onnx")
             self.assertEqual(spec.om_path("mixed_fp16").name, f"{spec.id}_mixed_fp16.om")
 
@@ -201,7 +439,7 @@ class ModelRegistryCandidateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "registry.json"
             path.write_text(json.dumps(payload), encoding="utf-8")
-            registry = ModelRegistry(path)
+            registry = registry_8t(path)
         self.assertEqual(registry.candidates(), [])
 
     def test_candidate_fields_reject_bad_sha_path_shape_backend_and_duplicates(self):
@@ -239,7 +477,7 @@ class ModelRegistryCandidateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "registry.json"
             path.write_text(json.dumps(payload), encoding="utf-8")
-            registry = ModelRegistry(path)
+            registry = registry_8t(path)
             decision = registry.candidate_admission("compnet_tongji_600", verify_assets=False)
             self.assertFalse(decision.admitted)
             self.assertIn("candidate_manifest 未设置 production_enabled=true", decision.reasons)
@@ -258,7 +496,7 @@ class ModelRegistryCandidateTests(unittest.TestCase):
     def test_formal_admission_rejects_missing_two_clean_polyu_runs(self):
         """A clean Tongji report cannot substitute for the PolyU stability gate."""
 
-        registry = ModelRegistry()
+        registry = registry_8t()
         candidate = registry.get_candidate("compnet_tongji_600")
         checkpoint = candidate.raw["weights"]["artifacts"][0]
         conversion = candidate.raw["conversion"]

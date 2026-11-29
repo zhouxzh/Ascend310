@@ -55,7 +55,23 @@
         "compute_tier": "8T",
         "precision": "mixed_fp16",
         "evidence_status": "runtime_asset_hashes_verified; board acceptance records external"
-      }
+      },
+      "production_admissions": [
+        {
+          "status": "admitted",
+          "npu_model": "Ascend 310B4",
+          "compute_tier": "8T",
+          "precision": "mixed_fp16",
+          "evidence_status": "runtime_asset_hashes_verified; board acceptance records external"
+        },
+        {
+          "status": "admitted",
+          "npu_model": "Ascend 310B1",
+          "compute_tier": "20T",
+          "precision": "mixed_fp16",
+          "evidence_status": "runtime_asset_hashes_verified on actual Ascend 310B1 / 20T manual-test board; no numerical or task evidence inherited from 8T"
+        }
+      ]
     }
   ],
   "offline_models": [

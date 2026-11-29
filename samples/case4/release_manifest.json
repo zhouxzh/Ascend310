@@ -1,19 +1,18 @@
 {
   "schema_version": 1,
-  "release_id": "1.0.0",
-  "status": "manual_test_frozen",
-  "created_at": null,
+  "release_id": "single-palm-audit-fixes-20261123",
+  "status": "manual_review_required",
+  "created_at": "2026-11-23T23:34:00+08:00",
   "git_revision": null,
   "source_archive": {
-    "filename": null,
-    "bytes": null,
-    "sha256": null
+    "status": "pending",
+    "reason": "regenerate from the approved final commit after human model review"
   },
   "runtime": {
-    "python": "3.9.x",
+    "python": "3.9.25",
     "cann": "8.0.0",
-    "soc_version": "Ascend310B4",
-    "compute_tier": "8T",
+    "soc_version": "Ascend310B1",
+    "compute_tier": "20T",
     "npu_device_id": 0
   },
   "template_policy": {
@@ -32,57 +31,125 @@
     "original_format": "jpeg",
     "roi_format": "png",
     "continuous_preview_archived": false,
-    "template_delete_keeps_captures": true,
+    "template_delete_keeps_captures": false,
+    "retention": {
+      "max_age_days": 30,
+      "max_entries": 1000,
+      "max_bytes": 2147483648
+    },
     "excluded_from_source_and_asset_sync": true
   },
   "frontend": {
     "version": "1.0.0",
-    "dist_index_sha256": "1501be05152135c1d96b1220d36d8f2c73f3e9f72739b6bb527fc07167a87bc8",
-    "bundle_sha256": "772e896984b6e96ba8b2ca116b1b46961d11a27b4caaa86431421330caf9f1aa",
+    "dist_index_sha256": "ad4f6a8acc1f61c398efc4744714e5c661dc88b11bf35c08a4e3c3ea803e6eee",
+    "bundle_sha256": "31acbc1c8e2c2ef5e8c880008a095d6f3a9d07237fc48a628581136180a663d2",
     "bundle_definition": "sha256 over sorted frontend/dist records: relative POSIX path, NUL, per-file SHA-256, LF; use tools.board.verify_frontend_assets"
   },
   "asset_package": {
     "kind": "external-board-assets",
     "models_directory": "models/om",
     "source_package_contains_binaries": false,
-    "local_sync_status": "six_om_files_locally_staged_and_sha256_verified",
+    "local_sync_status": "13 detector OMs, CCNet assets, 9 runtime-review candidates and 3 palm/reject models restored and hash-verified",
     "manifest_path": "om_manifest.json",
     "manifest_sha256": "999d8298891ed36329cd25ec8f88e654d83c92733c359da43997ac0f0fdcf540",
     "assets": [
-      {"model_id": "ccnet", "filename": "palm_ccnet_mixed_fp16.om", "bytes": 131904474, "sha256": "8465fbf483524a1b373618e5e67b2903c522a32f0fc3b3ee6a4b40881295b7f1", "redistribution_status": "review_required"},
-      {"model_id": "compnet_tongji_600", "filename": "compnet_tongji_600_mixed_fp16.om", "bytes": 11130543, "sha256": "b412804c403d4dc30e251a7382e1d27efe666a7595954187c762c8c3b9400d8d", "redistribution_status": "review_required"},
-      {"model_id": "compnet_iitd_460", "filename": "compnet_iitd_460_mixed_fp16.om", "bytes": 11130535, "sha256": "64737e66b226c4b77a561d82c7af840c09488a63cff289c6af0ccf7d92d4e2da", "redistribution_status": "review_required"},
-      {"model_id": "compnet_rest_358", "filename": "compnet_rest_358_mixed_fp16.om", "bytes": 11130535, "sha256": "e197b884cd0c22942ace51727743d287d544fb98b82b895a81edcef146c41844", "redistribution_status": "review_required"},
-      {"model_id": "compnet_xjtu_flash_200", "filename": "compnet_xjtu_flash_200_mixed_fp16.om", "bytes": 11130559, "sha256": "764d9d81c7844bf41ba2054f577a1e465d6b9139134fee4ded352ff64959052c", "redistribution_status": "review_required"},
-      {"model_id": "compnet_xjtu_natural_200", "filename": "compnet_xjtu_natural_200_mixed_fp16.om", "bytes": 11130567, "sha256": "54b4a5f102b6914591d8901ee2c2b6deed44b05e33145b8e5052fd5c41ab797a", "redistribution_status": "review_required"}
+      {
+        "model_id": "ccnet",
+        "filename": "palm_ccnet_mixed_fp16.om",
+        "bytes": 131904474,
+        "sha256": "8465fbf483524a1b373618e5e67b2903c522a32f0fc3b3ee6a4b40881295b7f1",
+        "redistribution_status": "review_required"
+      },
+      {
+        "model_id": "compnet_tongji_600",
+        "filename": "compnet_tongji_600_mixed_fp16.om",
+        "bytes": 11130543,
+        "sha256": "b412804c403d4dc30e251a7382e1d27efe666a7595954187c762c8c3b9400d8d",
+        "redistribution_status": "review_required"
+      },
+      {
+        "model_id": "compnet_iitd_460",
+        "filename": "compnet_iitd_460_mixed_fp16.om",
+        "bytes": 11130535,
+        "sha256": "64737e66b226c4b77a561d82c7af840c09488a63cff289c6af0ccf7d92d4e2da",
+        "redistribution_status": "review_required"
+      },
+      {
+        "model_id": "compnet_rest_358",
+        "filename": "compnet_rest_358_mixed_fp16.om",
+        "bytes": 11130535,
+        "sha256": "e197b884cd0c22942ace51727743d287d544fb98b82b895a81edcef146c41844",
+        "redistribution_status": "review_required"
+      },
+      {
+        "model_id": "compnet_xjtu_flash_200",
+        "filename": "compnet_xjtu_flash_200_mixed_fp16.om",
+        "bytes": 11130559,
+        "sha256": "764d9d81c7844bf41ba2054f577a1e465d6b9139134fee4ded352ff64959052c",
+        "redistribution_status": "review_required"
+      },
+      {
+        "model_id": "compnet_xjtu_natural_200",
+        "filename": "compnet_xjtu_natural_200_mixed_fp16.om",
+        "bytes": 11130567,
+        "sha256": "54b4a5f102b6914591d8901ee2c2b6deed44b05e33145b8e5052fd5c41ab797a",
+        "redistribution_status": "review_required"
+      }
     ],
     "huggingface": {
       "repo_id": "zhouxzh/ascend310-palmprint",
-      "revision": null,
+      "revision": "851fcb862e61970838fda639503c772a962910ff",
+      "tag": "case4-single-palm-v001-20261123",
+      "path": "models/single-palm-v001",
       "visibility": "public",
       "download_policy": "pin_commit_and_verify_sha256",
-      "license_review": "pending",
-      "upload_status": "blocked_pending_explicit_user_upload_and_redistribution_review"
+      "license_review": "candidate-specific; local evaluation only",
+      "upload_status": "observed-pass"
     }
   },
   "registry": {
     "path": "models/registry.json",
-    "sha256": "d3d836ec71c5abf3728f1aded0d654e8e0e77be87ca96a9b4ef787b06752edd4",
-    "admitted_model_ids": ["ccnet"],
-    "manual_test_model_ids": ["ccnet", "compnet_tongji_600", "compnet_iitd_460", "compnet_rest_358", "compnet_xjtu_flash_200", "compnet_xjtu_natural_200"],
-    "profile": "production defaults to ccnet; manual_test enables six models",
-    "runtime_candidate_ids": ["ccnet", "compnet_tongji_600", "compnet_iitd_460", "compnet_rest_358", "compnet_xjtu_flash_200", "compnet_xjtu_natural_200"],
-    "archived_candidate_count": 22,
-    "manual_test_pending": ["compnet_tongji_600", "compnet_iitd_460", "compnet_rest_358", "compnet_xjtu_flash_200", "compnet_xjtu_natural_200"]
+    "sha256": "1ca1d69fec5df15ccfcb9c66b72dc57730b254d25c1dc48d81020c2188cd2188",
+    "admitted_model_ids": [
+      "ccnet"
+    ],
+    "manual_test_model_ids": [
+      "ccnet",
+      "compnet_tongji_600",
+      "compnet_iitd_460",
+      "compnet_rest_358",
+      "compnet_xjtu_flash_200",
+      "compnet_xjtu_natural_200"
+    ],
+    "profile": "HTTP exposes only production-admitted ccnet; unresolved candidates remain offline",
+    "runtime_candidate_ids": [
+      "ccnet",
+      "compnet_tongji_600",
+      "compnet_iitd_460",
+      "compnet_rest_358",
+      "compnet_xjtu_flash_200",
+      "compnet_xjtu_natural_200"
+    ],
+    "archived_candidate_count": 25,
+    "manual_test_pending": [
+      "compnet_tongji_600",
+      "compnet_iitd_460",
+      "compnet_rest_358",
+      "compnet_xjtu_flash_200",
+      "compnet_xjtu_natural_200"
+    ],
+    "runtime_review_candidate_count": 9
   },
   "candidate_manifest": {
     "path": "candidate_manifest.json",
-    "sha256": "ae855c102cfc398b4d93b4ec2ff3d42a9438ef2a6a1ed0cc10524387d95abbff"
+    "sha256": "e0998211df2dabab38513bc6835546dd33dc31cbb871b26d3b3b7ffdbbbd9b0a",
+    "candidate_count": 31
   },
   "candidate_runtime_manifest": {
     "path": "candidate_runtime_manifest.json",
-    "sha256": "8619ba1f6d35ee8815258ce2ae6ebf5e98c3092e2dd0f3e95937800f095e16d9",
-    "purpose": "manual task-specific NPU experiment adapters; not production registry"
+    "sha256": "1bc37c860a346032387c9745acf16245790535b2491fe62986dd0445b0689b78",
+    "purpose": "offline-only manual-review inventory; six restored candidates plus three palm/reject classifiers",
+    "candidate_count": 9
   },
   "external_assets": {
     "models": [],
@@ -92,16 +159,54 @@
     "policy": "references only; datasets are downloaded from dataset_manifest.json, templates and reports remain device-local"
   },
   "verification": {
-    "python_tests": "72 passed / 47 skipped (control machine; skipped hardware dependencies; POSIX file-lock test requires board)",
-    "frontend_tests": "7 passed",
+    "python_tests": "139 passed on Ascend310B1 / 20T board",
+    "local_unit_tests": "48 passed / 48 skipped on controller; skips require board image/ACL dependencies",
+    "frontend_tests": "23 passed",
     "frontend_build": "passed",
+    "audit_fix_record": "docs/archive/37-workbench-audit-fixes-20261123.md",
+    "candidate_http_execution": "rejected with HTTP 409; offline tools only",
     "health_url": "board-local:http://127.0.0.1:7860/api/health (smoke evidence)",
     "bootstrap_url": "board-local:http://127.0.0.1:7860/api/bootstrap (smoke evidence)",
     "board_acceptance_report": "docs/evidence/package-board-smoke-20260817.md (smoke only; full acceptance pending)",
     "manual_test_smoke": "docs/evidence/manual-test-smoke-20260818.md (synthetic ROI API/template/restart smoke; touch screen and camera remain operator checks)",
     "candidate_campaign": "docs/evidence/candidate-campaign-20260910.md (28 candidate terminal statuses; six OM candidates passed 10-cycle ACL smoke but all six diagnostic traces found the same err_ret=-512/driver cleanup fault; no production promotion)",
     "candidate_final_status": "docs/evidence/candidate-final-status-20260911.json",
-    "extended_model_campaign": "docs/evidence/extended-model-campaign-20260911.md (generic backbone NPU smoke and task-specific model-family blocking evidence; no registry promotion)"
+    "extended_model_campaign": "docs/evidence/extended-model-campaign-20260911.md (generic backbone NPU smoke and task-specific model-family blocking evidence; no registry promotion)",
+    "model_restore": "all 69 archived model paths represented by hash: 37 unique files copied into flat models/onnx, models/om and models/checkpoints; 32 duplicates skipped; archive retained",
+    "manual_review_models": "9 runtime candidates exposed; no automatic production admission",
+    "local_python_tests": "102 passed, 115 skipped on controller; skipped cases require board runtime/image dependencies",
+    "asset_validation": "verify_assets --strict passed for 13 detectors and CCNet; 9 runtime candidates and 3 palm/reject models hash-checked",
+    "board_python_tests": "217 passed on Ascend310B1 / 20T offline preflight snapshot; real C922 and operator workflow remain pending",
+    "board_review_service": {
+      "tier": "Ascend310B1 / 20T",
+      "url": "http://192.168.11.24:7860/",
+      "release_root": "/home/HwHiAiUser/Documents/Ascend310/deployments/case4/20t/case4-manual-review-20261127/",
+      "pid": 78204,
+      "entry": "python -m palmprint_workbench.api --host 0.0.0.0 --port 7860",
+      "profile": "production",
+      "health": "ok",
+      "runtime_importable": true,
+      "model_ready": true,
+      "bootstrap_models": [
+        "ccnet"
+      ],
+      "candidate_count": 9,
+      "available_candidate_count": 9,
+      "root_http_status": 200,
+      "evidence": "reports/release-preflight-20261127/",
+      "status": "offline_preflight_only",
+      "board_python_tests": "217 passed"
+    }
+  },
+  "camera_session": {
+    "persistent": true,
+    "reused_by_detection_and_recognition": true,
+    "token_bound": true
+  },
+  "live_polling": {
+    "detection_interval_ms": 500,
+    "recognition_interval_ms": 3000,
+    "serial": true
   },
   "manual_test": {
     "profile": "manual_test",
@@ -109,5 +214,23 @@
     "upgrade_policy": "Do not upgrade dependencies, CANN, driver, firmware, or APP_VERSION during manual testing.",
     "failure_policy": "Stop the affected model, record a redacted summary, and fall back to CCNet; plan fixes in a later release."
   },
-  "notes": "Frozen manual-test source release. OM binaries are external board assets and must be verified against om_manifest.json before use. No automatic remote upload/download is performed. Do not commit private paths, credentials, templates, datasets, captures, or raw reports."
+  "notes": "Frozen manual-test source release. OM binaries are external board assets and must be verified against om_manifest.json before use. No automatic remote upload/download is performed. Do not commit private paths, credentials, templates, datasets, captures, or raw reports.",
+  "detector_manifest": {
+    "path": "detector_manifest.json",
+    "sha256": "ce2c84743ad7031b0ab033709afbbe612fc7badb8bad67570498e2500cb9f9e4",
+    "model_count": 13
+  },
+  "palm_reject_manifest": {
+    "path": "models/onnx/palm-reject-models.json",
+    "sha256": "406e394d0ca3cfe86cb52e0906116fe18917aa63752361cb6da1cc2a87f841a6",
+    "model_count": 3,
+    "production_admitted": false
+  },
+  "restored_model_manifest": {
+    "path": "models/onnx/restored-models-20261127.json",
+    "sha256": "a47139b02b92780211f49d13cc1e94eea2fb652e38f77d1c7294bbcb40bf3d7b",
+    "archived_model_paths": 69,
+    "unique_restored_files": 37,
+    "duplicate_paths_skipped": 32
+  }
 }

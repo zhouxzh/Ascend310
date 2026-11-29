@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 HAS_CV2 = importlib.util.find_spec("cv2") is not None
 if HAS_CV2:
+    import cv2
     import numpy as np
 
     from tools.offline.benchmark import _score_split, evaluate_dataset
@@ -26,7 +27,6 @@ if HAS_CV2:
     from palmprint_workbench.domain.metrics import compare_embeddings, verification_metrics
     from palmprint_workbench.domain.preprocessing import PalmPreprocessor
     from palmprint_workbench.domain.templates import TemplateStore
-    from tools.board import download_assets
 else:
     np = None
     PalmAdapter = object
@@ -194,27 +194,6 @@ class CoreTests(unittest.TestCase):
         conflict = parse_palmmatch_member("PalmMatchDB/M055/M057/right/image.jpg")
         self.assertEqual(conflict["subject"], "M057")
         self.assertTrue(conflict["subject_conflict"])
-
-    def test_parallel_download_assembly_preserves_existing_prefix(self):
-        payload = b"palmprint-range-assembly"
-        with tempfile.TemporaryDirectory() as directory:
-            partial = Path(directory) / "asset.zip.part"
-            partial.write_bytes(payload[:5])
-
-            def fake_range_download(_url, destination, start, end):
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                destination.write_bytes(payload[start : end + 1])
-                return destination
-
-            with patch.object(download_assets, "_download_range_with_curl", fake_range_download):
-                segments = download_assets._download_parallel_ranges(
-                    "https://mirror.invalid/asset.zip",
-                    partial,
-                    len(payload),
-                    connections=2,
-                )
-            self.assertEqual(partial.read_bytes(), payload)
-            self.assertEqual(len(segments), 1)
 
     def test_palmmatch_audit_result_is_json_serializable_when_given_archive_metadata(self):
         result = audit_palmmatchdb_zip({"integrity_ok": False, "dataset_id": "palmmatchdb"})

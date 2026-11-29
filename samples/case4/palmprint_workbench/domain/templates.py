@@ -8,13 +8,16 @@ import io
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import tempfile
 import struct
 import stat
 import threading
 import time
 from contextlib import contextmanager
-from typing import Any, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING, Callable
+from uuid import uuid4
 
 import numpy as np
 
@@ -27,11 +30,10 @@ class TemplateStore:
     _PLAIN_MAGIC = b"PWST1\x00"
     _ENCRYPTED_MAGIC = b"PWEN1\x00"
     _AAD = b"palmprint-template-v1"
-    _POLICY_ERRORS = (
-        "Plaintext template store is not allowed",
-        "Encrypted template files are not supported by the internal-test release",
-        "Template encryption requires the cryptography package",
-    )
+    _MODEL_ID = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,127}$")
+    _POINTER_SUFFIX = ".current.json"
+    _JOURNAL_SUFFIX = ".journal.json"
+    _GENERATION_ROOT = ".template-generations"
 
     def __init__(
         self,
@@ -40,12 +42,14 @@ class TemplateStore:
         key_file: Path | None = None,
         require_encryption: bool | None = None,
         defer_key_error: bool = False,
+        fault_injector: Callable[[str], None] | None = None,
     ) -> None:
-        self.root = Path(root)
+        self.root = Path(root).expanduser().resolve()
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._set_private_mode(self.root)
         self.lock = threading.RLock()
         self._transaction_depth = threading.local()
+        self._fault_injector = fault_injector
         # This frozen release is for internal manual testing.  Keep template
         # bytes inspectable and local; encryption is deferred to a future
         # production release and is not activated by environment variables.
@@ -53,6 +57,51 @@ class TemplateStore:
         self.require_encryption = False
         self._key = None
         self._persistence_blocked = False
+        with self._transaction_lock():
+            self._recover_pending_transactions()
+
+    def _checkpoint(self, phase: str) -> None:
+        if self._fault_injector is not None:
+            self._fault_injector(phase)
+
+    @classmethod
+    def _safe_model_id(cls, model_id: Any) -> str:
+        normalized = str(model_id or "").strip()
+        if not cls._MODEL_ID.fullmatch(normalized):
+            raise ValueError(f"invalid template model_id: {model_id!r}")
+        return normalized
+
+    def _contained(self, path: Path, *, parent: Path | None = None) -> Path:
+        root = (parent or self.root).resolve()
+        resolved = path.resolve()
+        try:
+            resolved.relative_to(root)
+        except ValueError as exc:
+            raise ValueError(f"template path escapes its approved root: {path}") from exc
+        return resolved
+
+    def _pointer_path(self, model_id: str) -> Path:
+        safe_id = self._safe_model_id(model_id)
+        return self._contained(self.root / f".{safe_id}{self._POINTER_SUFFIX}")
+
+    def _journal_path(self, model_id: str) -> Path:
+        safe_id = self._safe_model_id(model_id)
+        return self._contained(self.root / f".{safe_id}{self._JOURNAL_SUFFIX}")
+
+    def _generation_root_for(self, model_id: str) -> Path:
+        safe_id = self._safe_model_id(model_id)
+        return self._contained(self.root / self._GENERATION_ROOT / safe_id)
+
+    def _legacy_paths(self, model_id: str) -> tuple[Path, ...]:
+        safe_id = self._safe_model_id(model_id)
+        return (
+            self._contained(self.root / f"{safe_id}.npz"),
+            self._contained(self.root / f"{safe_id}.json"),
+            self._contained(self.root / f"{safe_id}.pstore"),
+            self._contained(self.root / f"{safe_id}.pstore.bak"),
+            self._contained(self.root / f"{safe_id}.pstore.previous"),
+            self._contained(self.root / f"{safe_id}.pstore.version.json"),
+        )
 
     @staticmethod
     def _set_private_mode(path: Path) -> None:
@@ -106,23 +155,24 @@ class TemplateStore:
         return AESGCM(key)
 
     def _paths(self, model_id: str) -> tuple[Path, Path]:
-        return self.root / f"{model_id}.npz", self.root / f"{model_id}.json"
+        legacy = self._legacy_paths(model_id)
+        return legacy[0], legacy[1]
 
     def _store_path(self, model_id: str) -> Path:
-        return self.root / f"{model_id}.pstore"
+        return self._legacy_paths(model_id)[2]
 
     def _backup_path(self, model_id: str) -> Path:
-        """Return the last known-good generation for crash recovery."""
+        """Return the legacy recovery path retained for migration cleanup."""
 
-        return self.root / f"{model_id}.pstore.bak"
+        return self._legacy_paths(model_id)[3]
 
     def _previous_path(self, model_id: str) -> Path:
-        """Return the generation before the current recovery snapshot."""
+        """Return the legacy second-level recovery path."""
 
-        return self.root / f"{model_id}.pstore.previous"
+        return self._legacy_paths(model_id)[4]
 
     def _version_path(self, model_id: str) -> Path:
-        return self.root / f"{model_id}.pstore.version.json"
+        return self._legacy_paths(model_id)[5]
 
     def _person_sequence_path(self) -> Path:
         """Return the monotonic local counter for automatically assigned people."""
@@ -138,12 +188,19 @@ class TemplateStore:
         return int(suffix) if suffix.isdecimal() else 0
 
     def _assigned_person_high_watermark(self) -> int:
-        """Find the largest historic automatic ID across template namespaces."""
+        """Find the largest historic automatic ID across current namespaces."""
 
         high_watermark = 0
+        model_ids: set[str] = set()
         for path in self.root.glob("*.pstore"):
-            model_id = path.name[: -len(".pstore")]
-            _, metadata = self.load(model_id)
+            model_ids.add(path.name[: -len(".pstore")])
+        for path in self.root.glob(f".*{self._POINTER_SUFFIX}"):
+            model_ids.add(path.name[1 : -len(self._POINTER_SUFFIX)])
+        for model_id in sorted(model_ids):
+            try:
+                _, metadata = self.load(model_id)
+            except (OSError, RuntimeError, ValueError):
+                continue
             for item in metadata:
                 high_watermark = max(
                     high_watermark,
@@ -188,12 +245,25 @@ class TemplateStore:
             legacy_files = [
                 path
                 for path in files
-                if path.suffix.lower() in {".npz", ".json"}
-                and not path.name.endswith(".pstore.version.json")
+                if (
+                    path.name.endswith(".npz")
+                    or path.name.endswith(".pstore")
+                    or path.name.endswith(".pstore.bak")
+                    or path.name.endswith(".pstore.previous")
+                    or path.name.endswith(".pstore.version.json")
+                    or (
+                        path.suffix.lower() == ".json"
+                        and not path.name.startswith(".")
+                        and path.name != "person-sequence.json"
+                    )
+                )
             ]
-            store_files = [path for path in files if path.suffix.lower() == ".pstore"]
+            pointer_files = list(self.root.glob(f".*{self._POINTER_SUFFIX}"))
+            generator_files = list(
+                (self.root / self._GENERATION_ROOT).glob("*/generation-*/store.pstore")
+            ) if (self.root / self._GENERATION_ROOT).is_dir() else []
             encrypted_files = []
-            for path in store_files:
+            for path in generator_files:
                 try:
                     if path.read_bytes().startswith(self._ENCRYPTED_MAGIC):
                         encrypted_files.append(path)
@@ -213,7 +283,7 @@ class TemplateStore:
                 "encryption_required": self.require_encryption,
                 "key_configured": self._key is not None,
                 "legacy_plaintext_present": bool(legacy_files),
-                "store_count": len(store_files),
+                "store_count": len(pointer_files),
                 "encrypted_store_count": len(encrypted_files),
                 "reason": reason,
             }
@@ -272,6 +342,390 @@ class TemplateStore:
         decoded, metadata, _ = self._unpack(payload)
         return decoded, metadata
 
+    def _read_json_object(self, path: Path) -> dict[str, Any]:
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"template metadata is unreadable: {path}") from exc
+        if not isinstance(payload, dict):
+            raise RuntimeError(f"template metadata must be an object: {path}")
+        return payload
+
+    def _pointer_entry(
+        self, value: Any, model_id: str
+    ) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        if not isinstance(value, dict):
+            raise RuntimeError(f"invalid generation entry for {model_id}")
+        relative = value.get("path")
+        digest = value.get("sha256")
+        generation = value.get("generation")
+        if (
+            not isinstance(relative, str)
+            or not isinstance(digest, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or isinstance(generation, bool)
+            or not isinstance(generation, int)
+            or generation < 1
+        ):
+            raise RuntimeError(f"invalid generation entry for {model_id}")
+        path = self._contained(
+            self.root / relative,
+            parent=self._generation_root_for(model_id),
+        )
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        return {
+            "path": path.relative_to(self.root).as_posix(),
+            "sha256": digest,
+            "generation": generation,
+            "size": int(value.get("size", path.stat().st_size)),
+        }
+
+    def _read_pointer(self, model_id: str) -> dict[str, Any] | None:
+        path = self._pointer_path(model_id)
+        if not path.is_file():
+            return None
+        payload = self._read_json_object(path)
+        if payload.get("schema_version") != 2 or payload.get("model_id") != model_id:
+            raise RuntimeError(f"invalid current pointer for {model_id}")
+        current = self._pointer_entry(payload.get("current"), model_id)
+        previous = self._pointer_entry(payload.get("previous"), model_id)
+        if current is None:
+            raise RuntimeError(f"current pointer has no generation for {model_id}")
+        return {
+            "schema_version": 2,
+            "model_id": model_id,
+            "generation": int(current["generation"]),
+            "current": current,
+            "previous": previous,
+            "updated_at": str(payload.get("updated_at", "")),
+        }
+
+    def _write_pointer(self, model_id: str, pointer: dict[str, Any] | None) -> None:
+        path = self._pointer_path(model_id)
+        if pointer is None:
+            path.unlink(missing_ok=True)
+            return
+        self._atomic_write(
+            path,
+            json.dumps(pointer, ensure_ascii=False, separators=(",", ":")).encode(
+                "utf-8"
+            ),
+        )
+
+    def _read_generation(
+        self, model_id: str, entry: dict[str, Any]
+    ) -> tuple[np.ndarray, list[dict[str, Any]]]:
+        path = self._contained(
+            self.root / entry["path"],
+            parent=self._generation_root_for(model_id),
+        )
+        payload = path.read_bytes()
+        if hashlib.sha256(payload).hexdigest() != entry["sha256"]:
+            raise RuntimeError(f"template generation hash mismatch: {path.name}")
+        codes, metadata = self._decode_store(payload)
+        self._validate_loaded(codes, metadata, model_id)
+        return codes, metadata
+
+    def _load_pointer(
+        self, model_id: str
+    ) -> tuple[np.ndarray, list[dict[str, Any]], dict[str, Any], bool]:
+        pointer = self._read_pointer(model_id)
+        if pointer is None:
+            raise FileNotFoundError(self._pointer_path(model_id))
+        current = pointer["current"]
+        try:
+            codes, metadata = self._read_generation(model_id, current)
+            return codes, metadata, pointer, False
+        except Exception as current_error:
+            previous = pointer.get("previous")
+            if not isinstance(previous, dict):
+                raise current_error
+            try:
+                codes, metadata = self._read_generation(model_id, previous)
+            except Exception:
+                raise current_error
+            repaired = {
+                "schema_version": 2,
+                "model_id": model_id,
+                "generation": int(previous["generation"]),
+                "current": previous,
+                "previous": None,
+                "updated_at": str(pointer.get("updated_at", "")),
+            }
+            self._write_pointer(model_id, repaired)
+            return codes, metadata, repaired, True
+
+    def _prepare_generation(
+        self,
+        model_id: str,
+        generation: int,
+        payload: bytes,
+    ) -> dict[str, Any]:
+        generation_root = self._generation_root_for(model_id)
+        generation_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self._set_private_mode(generation_root)
+        directory = self._contained(
+            generation_root / f"generation-{generation:020d}-{uuid4().hex}",
+            parent=generation_root,
+        )
+        directory.mkdir(mode=0o700)
+        self._set_private_mode(directory)
+        store_path = self._contained(directory / "store.pstore", parent=directory)
+        try:
+            self._atomic_write(store_path, payload)
+            self._checkpoint("generation_created")
+        except Exception:
+            shutil.rmtree(directory, ignore_errors=True)
+            raise
+        return {
+            "path": store_path.relative_to(self.root).as_posix(),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "generation": generation,
+            "size": len(payload),
+        }
+
+    @staticmethod
+    def _pointer_payload(
+        model_id: str,
+        current: dict[str, Any],
+        previous: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        return {
+            "schema_version": 2,
+            "model_id": model_id,
+            "generation": int(current["generation"]),
+            "current": current,
+            "previous": previous,
+            "updated_at": time.time(),
+        }
+
+    def _prune_generations(
+        self,
+        model_id: str,
+        pointer: dict[str, Any],
+    ) -> None:
+        keep = {
+            Path(pointer["current"]["path"]).parent.name,
+        }
+        previous = pointer.get("previous")
+        if isinstance(previous, dict):
+            keep.add(Path(previous["path"]).parent.name)
+        generation_root = self._generation_root_for(model_id)
+        if not generation_root.is_dir():
+            return
+        for candidate in generation_root.iterdir():
+            if candidate.name in keep:
+                continue
+            candidate = self._contained(candidate, parent=generation_root)
+            if candidate.is_dir():
+                shutil.rmtree(candidate)
+            else:
+                candidate.unlink(missing_ok=True)
+
+    def _purge_legacy(self, model_id: str) -> None:
+        for path in self._legacy_paths(model_id):
+            path.unlink(missing_ok=True)
+
+    def _finalize_commit(
+        self,
+        model_id: str,
+        pointer: dict[str, Any],
+        *,
+        delete: bool,
+    ) -> None:
+        self._purge_legacy(model_id)
+        final_pointer = pointer
+        if delete:
+            final_pointer = dict(pointer)
+            final_pointer["previous"] = None
+            if final_pointer != pointer:
+                self._write_pointer(model_id, final_pointer)
+        self._prune_generations(model_id, final_pointer)
+        self._journal_path(model_id).unlink(missing_ok=True)
+
+    def _restore_pointer(
+        self, model_id: str, pointer: dict[str, Any] | None
+    ) -> None:
+        if pointer is None:
+            self._pointer_path(model_id).unlink(missing_ok=True)
+            return
+        normalized = {
+            "schema_version": 2,
+            "model_id": model_id,
+            "generation": int(pointer["current"]["generation"]),
+            "current": pointer["current"],
+            "previous": pointer.get("previous"),
+            "updated_at": str(pointer.get("updated_at", time.time())),
+        }
+        self._write_pointer(model_id, normalized)
+
+    def _recover_pending_transactions(self) -> None:
+        pattern = f".*{self._JOURNAL_SUFFIX}"
+        for journal_path in sorted(self.root.glob(pattern)):
+            payload = self._read_json_object(journal_path)
+            model_id = self._safe_model_id(payload.get("model_id"))
+            if journal_path != self._journal_path(model_id):
+                raise RuntimeError(f"journal path does not match model {model_id}")
+            before = payload.get("before")
+            after = payload.get("after")
+            if after is not None and not isinstance(after, dict):
+                raise RuntimeError(f"invalid journal after-state for {model_id}")
+            if before is not None and not isinstance(before, dict):
+                raise RuntimeError(f"invalid journal before-state for {model_id}")
+            try:
+                current = self._read_pointer(model_id)
+            except Exception:
+                current = None
+            if (
+                after is not None
+                and current is not None
+                and current.get("current", {}).get("path")
+                == after.get("current", {}).get("path")
+            ):
+                self._finalize_commit(
+                    model_id,
+                    after,
+                    delete=payload.get("action") == "delete",
+                )
+                continue
+            self._restore_pointer(model_id, before)
+            created = payload.get("created")
+            if isinstance(created, dict) and isinstance(created.get("path"), str):
+                try:
+                    generation_root = self._generation_root_for(model_id)
+                    created_path = self._contained(
+                        self.root / created["path"],
+                        parent=generation_root,
+                    )
+                    generation_dir = created_path.parent.resolve()
+                    if (
+                        generation_dir.parent == generation_root.resolve()
+                        and generation_dir.name.startswith("generation-")
+                    ):
+                        shutil.rmtree(generation_dir)
+                except (OSError, ValueError):
+                    pass
+            journal_path.unlink(missing_ok=True)
+
+    def _commit_generation(
+        self,
+        model_id: str,
+        codes: np.ndarray,
+        metadata: list[dict[str, Any]],
+        *,
+        delete: bool = False,
+    ) -> None:
+        safe_id = self._safe_model_id(model_id)
+        payload = self._encode_store(codes, metadata)
+        decoded_codes, decoded_metadata = self._decode_store(payload)
+        self._validate_loaded(decoded_codes, decoded_metadata, safe_id)
+        before = self._read_pointer(safe_id)
+        generation = int(before["generation"]) + 1 if before is not None else 1
+        created: dict[str, Any] | None = None
+        journal_path = self._journal_path(safe_id)
+        try:
+            created = self._prepare_generation(safe_id, generation, payload)
+            after = self._pointer_payload(
+                safe_id,
+                created,
+                before.get("current") if before is not None else None,
+            )
+            self._atomic_write(
+                journal_path,
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "model_id": safe_id,
+                        "action": "delete" if delete else "replace",
+                        "before": before,
+                        "after": after,
+                        "created": created,
+                    },
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ).encode("utf-8"),
+            )
+            self._checkpoint("before_pointer")
+            try:
+                self._write_pointer(safe_id, after)
+            except Exception:
+                try:
+                    current = self._read_pointer(safe_id)
+                except Exception:
+                    current = None
+                committed = bool(
+                    current is not None
+                    and current["current"]["path"] == created["path"]
+                )
+                if not committed:
+                    self._restore_pointer(safe_id, before)
+                    generation_root = self._generation_root_for(safe_id)
+                    candidate = self._contained(
+                        self.root / created["path"], parent=generation_root
+                    ).parent
+                    shutil.rmtree(candidate, ignore_errors=True)
+                    journal_path.unlink(missing_ok=True)
+                    raise
+        except Exception:
+            if created is not None:
+                try:
+                    current = self._read_pointer(safe_id)
+                    committed = current is not None and current["current"]["path"] == created["path"]
+                except Exception:
+                    committed = False
+                if not committed:
+                    generation_root = self._generation_root_for(safe_id)
+                    candidate = self._contained(
+                        self.root / created["path"], parent=generation_root
+                    ).parent
+                    shutil.rmtree(candidate, ignore_errors=True)
+                    journal_path.unlink(missing_ok=True)
+            raise
+
+        # The pointer replacement is the commit point. A checkpoint/purge
+        # failure after this point must not be reported as a failed transaction:
+        # the journal remains available for startup recovery instead.
+        try:
+            self._checkpoint("after_pointer")
+        except Exception:
+            pass
+        try:
+            self._finalize_commit(safe_id, after, delete=delete)
+        except Exception as exc:
+            if delete:
+                raise RuntimeError(
+                    f"template deletion committed but artifact purge is pending for {safe_id}"
+                ) from exc
+
+    def _load_legacy_store(
+        self, model_id: str
+    ) -> tuple[np.ndarray, list[dict[str, Any]]]:
+        version = self._read_version(model_id)
+        snapshots = (
+            (self._store_path(model_id), version.get("sha256")),
+            (self._backup_path(model_id), version.get("backup_sha256")),
+            (self._previous_path(model_id), version.get("previous_sha256")),
+        )
+        failures: list[Exception] = []
+        for path, expected_sha in snapshots:
+            if not path.is_file():
+                continue
+            try:
+                payload = path.read_bytes()
+                if expected_sha and hashlib.sha256(payload).hexdigest() != expected_sha:
+                    raise ValueError(f"legacy template hash mismatch: {path.name}")
+                codes, metadata = self._decode_store(payload)
+                self._validate_loaded(codes, metadata, model_id)
+                return codes, metadata
+            except Exception as exc:
+                failures.append(exc)
+        if failures:
+            raise failures[0]
+        raise FileNotFoundError(self._store_path(model_id))
+
     def _load_legacy(self, model_id: str) -> tuple[np.ndarray, list[dict[str, Any]]]:
         codes_path, metadata_path = self._paths(model_id)
         if not codes_path.is_file() and not metadata_path.is_file():
@@ -288,130 +742,20 @@ class TemplateStore:
         return codes, metadata
 
     def load(self, model_id: str) -> tuple[np.ndarray, list[dict[str, Any]]]:
-        store_path = self._store_path(model_id)
+        safe_id = self._safe_model_id(model_id)
         with self.lock:
-            if store_path.is_file():
-                try:
-                    payload = store_path.read_bytes()
-                    codes, metadata = self._decode_store(payload)
-                    self._validate_loaded(codes, metadata, model_id)
-                except Exception as current_error:
-                    if not self._recovery_allowed(current_error):
-                        raise
-                    with self._transaction_lock():
-                        # Another process may have completed a commit while
-                        # this reader was decoding the old generation.
-                        try:
-                            payload = store_path.read_bytes()
-                            codes, metadata = self._decode_store(payload)
-                            self._validate_loaded(codes, metadata, model_id)
-                            return codes, metadata
-                        except Exception as refreshed_error:
-                            if not self._recovery_allowed(refreshed_error):
-                                raise
-                            recovered = self._recover(model_id, refreshed_error)
-                            codes, metadata, payload, generation, source = recovered
-                            previous_payload = None
-                            previous_path = self._previous_path(model_id)
-                            if previous_path.is_file():
-                                previous_payload = previous_path.read_bytes()
-                            self._atomic_write(store_path, payload)
-                            self._atomic_write(self._backup_path(model_id), payload)
-                            self._write_version(
-                                model_id,
-                                generation,
-                                payload,
-                                backup_payload=payload,
-                                previous_payload=previous_payload,
-                                recovered_from=source.name,
-                            )
-            else:
-                with self._transaction_lock():
-                    try:
-                        codes, metadata, payload, generation, source = self._recover(
-                            model_id, None
-                        )
-                        previous_payload = None
-                        previous_path = self._previous_path(model_id)
-                        if previous_path.is_file():
-                            previous_payload = previous_path.read_bytes()
-                        self._atomic_write(store_path, payload)
-                        self._atomic_write(self._backup_path(model_id), payload)
-                        self._write_version(
-                            model_id,
-                            generation,
-                            payload,
-                            backup_payload=payload,
-                            previous_payload=previous_payload,
-                            recovered_from=source.name,
-                        )
-                    except FileNotFoundError:
-                        codes, metadata = self._load_legacy(model_id)
-                        self._validate_loaded(codes, metadata, model_id)
-            return codes, metadata
-
-    def _recover(
-        self, model_id: str, primary_error: Exception | None
-    ) -> tuple[np.ndarray, list[dict[str, Any]], bytes, int, Path]:
-        """Decode the newest valid recovery snapshot without accepting plaintext.
-
-        ``.bak`` is refreshed only after a successful commit, while
-        ``.previous`` retains one older generation for a second-level fallback.
-        """
-
-        current_generation = self._read_generation(model_id)
-        version = self._read_version(model_id)
-        candidates = (
-            (
-                self._backup_path(model_id),
-                current_generation,
-                version.get("backup_sha256") or version.get("sha256"),
-            ),
-            (
-                self._previous_path(model_id),
-                max(0, current_generation - 1),
-                version.get("previous_sha256"),
-            ),
-        )
-        errors: list[Exception] = []
-        for path, generation, expected_sha in candidates:
-            if not path.is_file():
-                continue
+            with self._transaction_lock():
+                if self._journal_path(safe_id).is_file():
+                    self._recover_pending_transactions()
+                if self._pointer_path(safe_id).is_file():
+                    codes, metadata, _, _ = self._load_pointer(safe_id)
+                    return codes, metadata
             try:
-                payload = path.read_bytes()
-                if expected_sha and hashlib.sha256(payload).hexdigest() != expected_sha:
-                    raise ValueError(f"Recovery snapshot hash mismatch: {path.name}")
-                codes, metadata = self._decode_store(payload)
-                self._validate_loaded(codes, metadata, model_id)
-                return codes, metadata, payload, generation, path
-            except Exception as exc:
-                errors.append(exc)
-        if primary_error is not None:
-            if primary_error.__class__.__name__ in {"InvalidTag", "InvalidSignature"}:
-                raise RuntimeError(
-                    f"Refusing to overwrite or use an unauthenticated template store for {model_id}"
-                ) from primary_error
-            raise primary_error
-        if errors:
-            raise errors[-1]
-        raise FileNotFoundError(self._store_path(model_id))
-
-    @classmethod
-    def _recovery_allowed(cls, error: Exception) -> bool:
-        return not (
-            isinstance(error, RuntimeError)
-            and any(marker in str(error) for marker in cls._POLICY_ERRORS)
-        )
-
-    @staticmethod
-    def _safe_to_replace_unreadable(error: Exception) -> bool:
-        """Only replace files with clearly structural, not cryptographic, damage."""
-
-        if error.__class__.__name__ in {"InvalidTag", "InvalidSignature"}:
-            return False
-        if isinstance(error, RuntimeError):
-            return False
-        return isinstance(error, (OSError, ValueError, EOFError, struct.error, KeyError))
+                return self._load_legacy_store(safe_id)
+            except FileNotFoundError:
+                codes, metadata = self._load_legacy(safe_id)
+                self._validate_loaded(codes, metadata, safe_id)
+                return codes, metadata
 
     @staticmethod
     def _validate_loaded(
@@ -429,49 +773,14 @@ class TemplateStore:
         except (OSError, ValueError, TypeError):
             return {}
 
-    def _read_generation(self, model_id: str) -> int:
-        payload = self._read_version(model_id)
-        try:
-            return max(0, int(payload.get("generation", 0)))
-        except (TypeError, ValueError):
-            return 0
-
-    def _write_version(
-        self,
-        model_id: str,
-        generation: int,
-        payload: bytes,
-        *,
-        backup_payload: bytes | None = None,
-        previous_payload: bytes | None = None,
-        recovered_from: str | None = None,
-    ) -> None:
-        version = json.dumps(
-            {
-                "generation": generation,
-                "sha256": hashlib.sha256(payload).hexdigest(),
-                "backup_sha256": hashlib.sha256(
-                    backup_payload if backup_payload is not None else payload
-                ).hexdigest(),
-                "previous_sha256": (
-                    hashlib.sha256(previous_payload).hexdigest()
-                    if previous_payload is not None
-                    else None
-                ),
-                "format": "pstore-v1",
-                "recovered_from": recovered_from,
-            },
-            separators=(",", ":"),
-        ).encode("utf-8")
-        self._atomic_write(self._version_path(model_id), version)
-
     def _atomic_write(self, destination: Path, payload: bytes) -> None:
         """Write a private file and atomically publish its name."""
 
         temp_path: Path | None = None
+        destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:
             with tempfile.NamedTemporaryFile(
-                dir=self.root, suffix=".tmp", delete=False
+                dir=destination.parent, suffix=".tmp", delete=False
             ) as handle:
                 temp_path = Path(handle.name)
                 handle.write(payload)
@@ -480,14 +789,15 @@ class TemplateStore:
             self._set_private_mode(temp_path)
             os.replace(temp_path, destination)
             self._set_private_mode(destination)
-            self._fsync_directory()
+            self._fsync_directory(destination.parent)
         finally:
             if temp_path is not None and temp_path.exists():
                 temp_path.unlink(missing_ok=True)
 
-    def _fsync_directory(self) -> None:
+    def _fsync_directory(self, directory: Path | None = None) -> None:
+        target = directory or self.root
         try:
-            directory_fd = os.open(self.root, os.O_RDONLY)
+            directory_fd = os.open(target, os.O_RDONLY)
             try:
                 os.fsync(directory_fd)
             finally:
@@ -590,8 +900,8 @@ class TemplateStore:
             raise ValueError("person_id is required")
         if ":" in normalized_person_id:
             raise ValueError("person_id must not contain ':'")
-        if normalized_side not in {"left", "right"}:
-            raise ValueError("palm_side must be 'left' or 'right'")
+        if normalized_side not in {"palm", "left", "right"}:
+            raise ValueError("palm_side must be 'palm', 'left', or 'right'")
         return f"{normalized_person_id}:{normalized_side}"
 
     def replace_palm(
@@ -690,8 +1000,8 @@ class TemplateStore:
         camera_physical_id: str | None = None,
         palm_side: str | None = None,
     ) -> dict[str, Any]:
-        if palm_side not in {None, "left", "right"}:
-            raise ValueError("palm_side must be left, right, or None")
+        if palm_side not in {None, "palm", "left", "right"}:
+            raise ValueError("palm_side must be palm, left, right, or None")
         codes, metadata = self.load(model_id)
         compatible = [
             index
@@ -785,44 +1095,25 @@ class TemplateStore:
                     return False
                 width = codes.shape[1] if codes.ndim == 2 else 0
                 next_codes = codes[keep] if keep else np.empty((0, width), dtype=codes.dtype)
-                self._save(model_id, next_codes, [metadata[index] for index in keep])
+                self._save(
+                    model_id,
+                    next_codes,
+                    [metadata[index] for index in keep],
+                    delete=True,
+                )
                 return True
 
-    def _save(self, model_id: str, codes: np.ndarray, metadata: list[dict[str, Any]]) -> None:
+    def _save(
+        self,
+        model_id: str,
+        codes: np.ndarray,
+        metadata: list[dict[str, Any]],
+        *,
+        delete: bool = False,
+    ) -> None:
         if self._persistence_blocked:
             raise RuntimeError(
                 "Template persistence is disabled by the current release policy"
             )
-        store_path = self._store_path(model_id)
-        self.root.mkdir(parents=True, exist_ok=True)
-        payload = self._encode_store(codes, metadata)
-        # Validate before publication so a serialization or encryption error
-        # can never replace a known-good generation.
-        decoded_codes, decoded_metadata = self._decode_store(payload)
-        self._validate_loaded(decoded_codes, decoded_metadata, model_id)
-        previous = b""
-        if store_path.is_file():
-            previous = store_path.read_bytes()
-            try:
-                old_codes, old_metadata = self._decode_store(previous)
-                self._validate_loaded(old_codes, old_metadata, model_id)
-            except Exception as exc:
-                # A corrupt current file must not become the recovery copy.
-                if not self._safe_to_replace_unreadable(exc):
-                    raise RuntimeError(
-                        f"Refusing to overwrite an unreadable template store for {model_id}"
-                    ) from exc
-                previous = b""
-            if previous:
-                self._atomic_write(self._previous_path(model_id), previous)
-        self._atomic_write(store_path, payload)
-        # The backup is the newest committed snapshot.  A separate previous
-        # file preserves one generation for forensic/manual rollback.
-        self._atomic_write(self._backup_path(model_id), payload)
-        self._write_version(
-            model_id,
-            self._read_generation(model_id) + 1,
-            payload,
-            backup_payload=payload,
-            previous_payload=previous or None,
-        )
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self._commit_generation(model_id, codes, metadata, delete=delete)

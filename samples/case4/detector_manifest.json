@@ -1,91 +1,554 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "kind": "palm_detector_catalog",
-  "default_model_id": "nanodet-plus-m-320-handed",
-  "preprocess_mode": "direct_stretch",
+  "default_model_id": "picodet-letterbox-picodet-m-416",
+  "preprocess_mode": "per_model",
   "models": [
     {
-      "id": "nanodet-plus-m-320-handed",
-      "display_name": "NanoDet-Plus M-320 左右掌",
-      "family": "nanodet",
-      "status": "manual_test_pending",
-      "path": "models/om/plus-m-320_8t_allow_mix_precision.om",
-      "bytes": 6327161,
-      "sha256": "e9b021d882ff571f42956e7243027748ede48ea37340a0910879e36644a4a21d",
-      "input_shape": [1, 3, 320, 320],
-      "output_shapes": [[1, 2125, 34]],
-      "class_names": ["left_palm", "right_palm"],
-      "score_threshold": 0.35,
-      "nms_iou_threshold": 0.6,
-      "nms_containment_threshold": null,
-      "resize_interpolation": "linear",
-      "normalization": "bgr_imagenet_0_255"
-    },
-    {
-      "id": "picodet-xs-320-seed-42",
-      "display_name": "PicoDet XS-320 左右掌（实验）",
+      "id": "picodet-letterbox-picodet-l-320",
+      "display_name": "picodet-l-320 LetterBox 单类别手掌",
       "family": "picodet",
       "status": "manual_test_pending",
-      "path": "models/om/picodet-xs-320-seed-42.om",
-      "bytes": 5680710,
-      "sha256": "240a028444c31971360d2c8bb6d22fcfaaa273710989cacb3adbff4a71f23b6f",
-      "input_shape": [1, 3, 320, 320],
-      "output_shapes": [
-        [1, 1600, 2],
-        [1, 400, 2],
-        [1, 100, 2],
-        [1, 25, 2],
-        [1, 1600, 32],
-        [1, 400, 32],
-        [1, 100, 32],
-        [1, 25, 32]
+      "geometry": "palm_letterbox",
+      "path": "models/om/picodet-letterbox-picodet-l-320.om",
+      "bytes": 21074807,
+      "sha256": "54c761d97b87ef95cde285d566afc6d670d7f03c477d4a546d4ca7891f2024c7",
+      "input_shape": [
+        1,
+        3,
+        320,
+        320
       ],
-      "class_names": ["left_palm", "right_palm"],
-      "score_threshold": 0.35,
-      "nms_iou_threshold": 0.6,
+      "output_shapes": [
+        [
+          1,
+          1600,
+          1
+        ],
+        [
+          1,
+          400,
+          1
+        ],
+        [
+          1,
+          100,
+          1
+        ],
+        [
+          1,
+          25,
+          1
+        ],
+        [
+          1,
+          1600,
+          32
+        ],
+        [
+          1,
+          400,
+          32
+        ],
+        [
+          1,
+          100,
+          32
+        ],
+        [
+          1,
+          25,
+          32
+        ]
+      ],
+      "class_names": [
+        "palm"
+      ],
+      "score_threshold": 0.55,
+      "nms_iou_threshold": 0.5,
+      "nms_containment_threshold": 0.9,
       "nms_top_k": 1000,
       "keep_top_k": 100,
       "reg_max": 7,
-      "strides": [8, 16, 32, 64],
+      "strides": [
+        8,
+        16,
+        32,
+        64
+      ],
       "cell_offset": 0.5,
       "resize_interpolation": "cubic",
       "normalization": "rgb_imagenet_0_1",
-      "task_mAP50_95": 0.6374634693319409,
-      "raw_numerical_gate_ok": false,
-      "notice": "任务mAP已测，但原始八输出数值门未通过；仅供人工对比测试"
+      "task_mAP50_95": 0.6689908453788665,
+      "notice": "单类别LetterBox候选；需当前C922场景人工检查"
     },
     {
-      "id": "picodet-xs-416-seed-42",
-      "display_name": "PicoDet XS-416 左右掌（实验）",
+      "id": "picodet-letterbox-picodet-m-320",
+      "display_name": "picodet-m-320 LetterBox 单类别手掌",
       "family": "picodet",
       "status": "manual_test_pending",
-      "path": "models/om/picodet-xs-416-seed-42.om",
-      "bytes": 5708075,
-      "sha256": "59cce59918ddad55d3ca52e278c01a057cccb93aadd6d2fb20fd073b2efcf17d",
-      "input_shape": [1, 3, 416, 416],
-      "output_shapes": [
-        [1, 2704, 2],
-        [1, 676, 2],
-        [1, 169, 2],
-        [1, 49, 2],
-        [1, 2704, 32],
-        [1, 676, 32],
-        [1, 169, 32],
-        [1, 49, 32]
+      "geometry": "palm_letterbox",
+      "path": "models/om/picodet-letterbox-picodet-m-320.om",
+      "bytes": 14634082,
+      "sha256": "88e8f65b95e32fb0a84841e4e089da6314850e501862a6156e8bced93135f1a3",
+      "input_shape": [
+        1,
+        3,
+        320,
+        320
       ],
-      "class_names": ["left_palm", "right_palm"],
-      "score_threshold": 0.35,
-      "nms_iou_threshold": 0.6,
+      "output_shapes": [
+        [
+          1,
+          1600,
+          1
+        ],
+        [
+          1,
+          400,
+          1
+        ],
+        [
+          1,
+          100,
+          1
+        ],
+        [
+          1,
+          25,
+          1
+        ],
+        [
+          1,
+          1600,
+          32
+        ],
+        [
+          1,
+          400,
+          32
+        ],
+        [
+          1,
+          100,
+          32
+        ],
+        [
+          1,
+          25,
+          32
+        ]
+      ],
+      "class_names": [
+        "palm"
+      ],
+      "score_threshold": 0.55,
+      "nms_iou_threshold": 0.5,
+      "nms_containment_threshold": 0.9,
       "nms_top_k": 1000,
       "keep_top_k": 100,
       "reg_max": 7,
-      "strides": [8, 16, 32, 64],
+      "strides": [
+        8,
+        16,
+        32,
+        64
+      ],
       "cell_offset": 0.5,
       "resize_interpolation": "cubic",
       "normalization": "rgb_imagenet_0_1",
-      "task_mAP50_95": 0.6579775379311443,
-      "raw_numerical_gate_ok": false,
-      "notice": "任务mAP已测，但原始八输出数值门未通过；仅供人工对比测试"
+      "task_mAP50_95": 0.656862890340403,
+      "notice": "单类别LetterBox候选；需当前C922场景人工检查"
+    },
+    {
+      "id": "picodet-letterbox-picodet-m-416",
+      "display_name": "picodet-m-416 LetterBox 单类别手掌",
+      "family": "picodet",
+      "status": "manual_test_pending",
+      "geometry": "palm_letterbox",
+      "path": "models/om/picodet-letterbox-picodet-m-416.om",
+      "bytes": 14663696,
+      "sha256": "3b0df8b3dc73dbfbdd46ed0c0c22147123d7557dd8fcce8d118e28728d2dd2b9",
+      "input_shape": [
+        1,
+        3,
+        416,
+        416
+      ],
+      "output_shapes": [
+        [
+          1,
+          2704,
+          1
+        ],
+        [
+          1,
+          676,
+          1
+        ],
+        [
+          1,
+          169,
+          1
+        ],
+        [
+          1,
+          49,
+          1
+        ],
+        [
+          1,
+          2704,
+          32
+        ],
+        [
+          1,
+          676,
+          32
+        ],
+        [
+          1,
+          169,
+          32
+        ],
+        [
+          1,
+          49,
+          32
+        ]
+      ],
+      "class_names": [
+        "palm"
+      ],
+      "score_threshold": 0.55,
+      "nms_iou_threshold": 0.5,
+      "nms_containment_threshold": 0.9,
+      "nms_top_k": 1000,
+      "keep_top_k": 100,
+      "reg_max": 7,
+      "strides": [
+        8,
+        16,
+        32,
+        64
+      ],
+      "cell_offset": 0.5,
+      "resize_interpolation": "cubic",
+      "normalization": "rgb_imagenet_0_1",
+      "task_mAP50_95": 0.6703892641688444,
+      "notice": "单类别LetterBox候选；需当前C922场景人工检查"
+    },
+    {
+      "id": "picodet-letterbox-picodet-s-320",
+      "display_name": "picodet-s-320 LetterBox 单类别手掌",
+      "family": "picodet",
+      "status": "manual_test_pending",
+      "geometry": "palm_letterbox",
+      "path": "models/om/picodet-letterbox-picodet-s-320.om",
+      "bytes": 7172526,
+      "sha256": "298e7bc0502622ce0f913ee1bdc83522603d067e3dbdbb9d0e340f4c03f668da",
+      "input_shape": [
+        1,
+        3,
+        320,
+        320
+      ],
+      "output_shapes": [
+        [
+          1,
+          1600,
+          1
+        ],
+        [
+          1,
+          400,
+          1
+        ],
+        [
+          1,
+          100,
+          1
+        ],
+        [
+          1,
+          25,
+          1
+        ],
+        [
+          1,
+          1600,
+          32
+        ],
+        [
+          1,
+          400,
+          32
+        ],
+        [
+          1,
+          100,
+          32
+        ],
+        [
+          1,
+          25,
+          32
+        ]
+      ],
+      "class_names": [
+        "palm"
+      ],
+      "score_threshold": 0.55,
+      "nms_iou_threshold": 0.5,
+      "nms_containment_threshold": 0.9,
+      "nms_top_k": 1000,
+      "keep_top_k": 100,
+      "reg_max": 7,
+      "strides": [
+        8,
+        16,
+        32,
+        64
+      ],
+      "cell_offset": 0.5,
+      "resize_interpolation": "cubic",
+      "normalization": "rgb_imagenet_0_1",
+      "task_mAP50_95": 0.6527498087462208,
+      "notice": "单类别LetterBox候选；需当前C922场景人工检查"
+    },
+    {
+      "id": "picodet-letterbox-picodet-s-416",
+      "display_name": "picodet-s-416 LetterBox 单类别手掌",
+      "family": "picodet",
+      "status": "manual_test_pending",
+      "geometry": "palm_letterbox",
+      "path": "models/om/picodet-letterbox-picodet-s-416.om",
+      "bytes": 7200706,
+      "sha256": "768a5f795a468e3bec2b981ca5d1a6d5c4801e5d6c6159fd5aa00968f7ea5da1",
+      "input_shape": [
+        1,
+        3,
+        416,
+        416
+      ],
+      "output_shapes": [
+        [
+          1,
+          2704,
+          1
+        ],
+        [
+          1,
+          676,
+          1
+        ],
+        [
+          1,
+          169,
+          1
+        ],
+        [
+          1,
+          49,
+          1
+        ],
+        [
+          1,
+          2704,
+          32
+        ],
+        [
+          1,
+          676,
+          32
+        ],
+        [
+          1,
+          169,
+          32
+        ],
+        [
+          1,
+          49,
+          32
+        ]
+      ],
+      "class_names": [
+        "palm"
+      ],
+      "score_threshold": 0.55,
+      "nms_iou_threshold": 0.5,
+      "nms_containment_threshold": 0.9,
+      "nms_top_k": 1000,
+      "keep_top_k": 100,
+      "reg_max": 7,
+      "strides": [
+        8,
+        16,
+        32,
+        64
+      ],
+      "cell_offset": 0.5,
+      "resize_interpolation": "cubic",
+      "normalization": "rgb_imagenet_0_1",
+      "task_mAP50_95": 0.6628729449848024,
+      "notice": "单类别LetterBox候选；需当前C922场景人工检查"
+    },
+    {
+      "id": "picodet-letterbox-picodet-xs-320",
+      "display_name": "picodet-xs-320 LetterBox 单类别手掌",
+      "family": "picodet",
+      "status": "manual_test_pending",
+      "geometry": "palm_letterbox",
+      "path": "models/om/picodet-letterbox-picodet-xs-320.om",
+      "bytes": 5636791,
+      "sha256": "078b9ff8abd8e539a5eeace4f7f3d344319877f34df91397ffe5a0eb32ff224f",
+      "input_shape": [
+        1,
+        3,
+        320,
+        320
+      ],
+      "output_shapes": [
+        [
+          1,
+          1600,
+          1
+        ],
+        [
+          1,
+          400,
+          1
+        ],
+        [
+          1,
+          100,
+          1
+        ],
+        [
+          1,
+          25,
+          1
+        ],
+        [
+          1,
+          1600,
+          32
+        ],
+        [
+          1,
+          400,
+          32
+        ],
+        [
+          1,
+          100,
+          32
+        ],
+        [
+          1,
+          25,
+          32
+        ]
+      ],
+      "class_names": [
+        "palm"
+      ],
+      "score_threshold": 0.55,
+      "nms_iou_threshold": 0.5,
+      "nms_containment_threshold": 0.9,
+      "nms_top_k": 1000,
+      "keep_top_k": 100,
+      "reg_max": 7,
+      "strides": [
+        8,
+        16,
+        32,
+        64
+      ],
+      "cell_offset": 0.5,
+      "resize_interpolation": "cubic",
+      "normalization": "rgb_imagenet_0_1",
+      "task_mAP50_95": 0.6411636818770349,
+      "notice": "单类别LetterBox候选；需当前C922场景人工检查"
+    },
+    {
+      "id": "picodet-letterbox-picodet-xs-416",
+      "display_name": "picodet-xs-416 LetterBox 单类别手掌",
+      "family": "picodet",
+      "status": "manual_test_pending",
+      "geometry": "palm_letterbox",
+      "path": "models/om/picodet-letterbox-picodet-xs-416.om",
+      "bytes": 5667008,
+      "sha256": "8f7cb3871a13b5f886614c706a50b334b800afdbc5e6605c3932cc1a479640f5",
+      "input_shape": [
+        1,
+        3,
+        416,
+        416
+      ],
+      "output_shapes": [
+        [
+          1,
+          2704,
+          1
+        ],
+        [
+          1,
+          676,
+          1
+        ],
+        [
+          1,
+          169,
+          1
+        ],
+        [
+          1,
+          49,
+          1
+        ],
+        [
+          1,
+          2704,
+          32
+        ],
+        [
+          1,
+          676,
+          32
+        ],
+        [
+          1,
+          169,
+          32
+        ],
+        [
+          1,
+          49,
+          32
+        ]
+      ],
+      "class_names": [
+        "palm"
+      ],
+      "score_threshold": 0.55,
+      "nms_iou_threshold": 0.5,
+      "nms_containment_threshold": 0.9,
+      "nms_top_k": 1000,
+      "keep_top_k": 100,
+      "reg_max": 7,
+      "strides": [
+        8,
+        16,
+        32,
+        64
+      ],
+      "cell_offset": 0.5,
+      "resize_interpolation": "cubic",
+      "normalization": "rgb_imagenet_0_1",
+      "task_mAP50_95": 0.660646044493141,
+      "notice": "单类别LetterBox候选；需当前C922场景人工检查"
     }
   ]
 }

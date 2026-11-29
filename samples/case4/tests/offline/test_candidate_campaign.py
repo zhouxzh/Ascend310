@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tools.offline.candidate_campaign import (
     STATUS_VALUES,
@@ -17,8 +18,8 @@ from tools.offline.candidate_campaign import (
 class CandidateCampaignTests(unittest.TestCase):
     def test_inventory_covers_all_candidates_without_absolute_paths(self) -> None:
         records = inventory_candidates()
-        self.assertEqual(len(records), 28)
-        self.assertEqual(len({item["candidate_id"] for item in records}), 28)
+        self.assertEqual(len(records), 31)
+        self.assertEqual(len({item["candidate_id"] for item in records}), 31)
         for item in records:
             self.assertIn(item["status"], STATUS_VALUES)
             self.assertTrue(item["candidate_id"])
@@ -86,16 +87,21 @@ class CandidateCampaignTests(unittest.TestCase):
 
     def test_board_preflight_uses_om_only_gate_for_manual_candidates(self) -> None:
         # The board release intentionally excludes research checkpoints and
-        # ONNX exports; their absence must not block a hash-verified OM smoke.
-        self.assertIsNone(_board_preflight("ccnet"))
-        for candidate_id in (
-            "compnet_tongji_600",
-            "compnet_iitd_460",
-            "compnet_rest_358",
-            "compnet_xjtu_flash_200",
-            "compnet_xjtu_natural_200",
+        # ONNX exports. Mock only the board identity check so this controller
+        # test verifies the local hash gate without requiring npu-smi.
+        with patch(
+            "tools.offline.candidate_campaign.ModelRegistry.runtime_asset_status",
+            return_value={"ok": True, "reasons": []},
         ):
-            self.assertIsNone(_board_preflight(candidate_id))
+            self.assertIsNone(_board_preflight("ccnet"))
+            for candidate_id in (
+                "compnet_tongji_600",
+                "compnet_iitd_460",
+                "compnet_rest_358",
+                "compnet_xjtu_flash_200",
+                "compnet_xjtu_natural_200",
+            ):
+                self.assertIsNone(_board_preflight(candidate_id))
 
 
 if __name__ == "__main__":

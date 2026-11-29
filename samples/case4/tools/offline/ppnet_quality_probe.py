@@ -54,7 +54,7 @@ def main() -> int:
         metric="cosine",
         raw={
             "om_models": {
-                "mixed_fp16": "models/candidates/ppnet/om/ppnet_tongji_600_mixed_fp16.om"
+                "mixed_fp16": "models/om/ppnet_ppnet_tongji_600_mixed_fp16.om"
             }
         },
     )

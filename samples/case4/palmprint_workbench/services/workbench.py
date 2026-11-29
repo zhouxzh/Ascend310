@@ -48,6 +48,7 @@ from ..runtime.detector import (
     PalmBox,
     PalmDetector,
     default_detector_id,
+    detector_asset_status,
     detector_catalog as detector_catalog_impl,
     detector_spec,
 )
@@ -161,9 +162,8 @@ class Workbench:
     ) -> PalmAdapter:
         if backend != "npu" or precision != "mixed_fp16":
             raise ValueError("正式服务仅支持 backend=npu 和 precision=mixed_fp16")
-        # The service resolver is intentionally production-only.  Candidate,
-        # ONNX and EDCC adapters are owned by tools.offline and cannot be
-        # enabled through a runtime flag or an API request.
+        # Production resolves admitted models only. Manual-test may additionally
+        # resolve advertised NPU candidates; CPU, ONNX and EDCC stay offline.
         spec = resolve_runtime_model(
             model_id,
             registry=self.registry,
@@ -456,10 +456,6 @@ def _extract(
             reason = "未检测到手掌" if not boxes else "检测到多只手，注册时请只保留一只手"
             return RoiResult(False, reason=reason), reason
         result = WORKBENCH.preprocessor.extract_box(image, boxes[0].xyxy)
-        result = replace(
-            result,
-            geometry={**result.geometry, "detected_palm_side": boxes[0].palm_side},
-        )
     if not result.ok or result.roi is None:
         return result, result.reason
     return result, None
@@ -537,7 +533,6 @@ def recognize(
         [
             {
                 "姓名": item["user_name"],
-                "掌侧": item["palm_side"],
                 "分数": round(item["score"], 6),
                 "样本": item["samples"],
             }
@@ -545,7 +540,7 @@ def recognize(
         ]
     )
     if result["accepted"]:
-        status = f"通过 | {result['user_name']} · {result['palm_side']} | {result['score']:.4f}"
+        status = f"通过 | {result['user_name']} | {result['score']:.4f}"
     elif result.get("matches"):
         status = f"拒识 | 最高分 {result['score']:.4f}，阈值 {threshold:.4f}"
     else:
@@ -584,7 +579,6 @@ def reset_enrollment() -> tuple[list, list, str]:
 def confirm_enrollment(
     samples: list[np.ndarray] | None,
     name: str,
-    palm_side: str,
     model_id: str,
     backend: str,
     precision: str,
@@ -604,7 +598,7 @@ def confirm_enrollment(
         adapter = WORKBENCH.adapter(model_id, backend, precision)
         codes = [adapter.encode(item).code for item in current]
         namespace = _template_namespace(model_id, backend, precision)
-        identity = WORKBENCH.store.enroll(namespace, codes, name, palm_side)
+        identity = WORKBENCH.store.enroll(namespace, codes, name, "palm")
     return [], [], f"注册完成 | ID {identity[:8]} | {len(codes)} 个样本", user_table(model_id, backend, precision)
 
 
@@ -615,7 +609,6 @@ def user_table(model_id: str, backend: str, precision: str) -> pd.DataFrame:
             {
                 "ID": item["user_id"],
                 "姓名": item["user_name"],
-                "掌侧": item["palm_side"],
                 "样本": item["samples"],
             }
             for item in WORKBENCH.store.users(namespace)

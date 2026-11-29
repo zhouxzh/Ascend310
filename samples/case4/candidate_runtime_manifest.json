@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "purpose": "Board-only candidate experiment adapters. These entries are never production registry models.",
+  "purpose": "Board-only manual-review adapters. These entries never enter the production registry automatically.",
   "models": [
     {
       "id": "holzweber_resnet18_tongji",
@@ -8,11 +8,26 @@
       "task_type": "classifier",
       "modality": "palmprint",
       "input_kind": "rgb",
-      "input_shape": [1, 3, 224, 224],
+      "input_shape": [
+        1,
+        3,
+        224,
+        224
+      ],
       "output_kind": "logits",
-      "om_path": "models/candidates/holzweber/om/resnet18_tongji_classifier_mixed_fp16.om",
+      "om_path": "models/om/holzweber_resnet18_tongji_classifier_mixed_fp16.om",
       "bytes": 23372559,
-      "sha256": "d16953e44f1bd9c91348d8b9feb1dd0b19b60f372d7322b864e1350f5838587a"
+      "sha256": "d16953e44f1bd9c91348d8b9feb1dd0b19b60f372d7322b864e1350f5838587a",
+      "manual_test_pending": true,
+      "production_enabled": false,
+      "manual_test_enabled": true,
+      "audit_candidate_id": "holzweber_resnet18_tongji",
+      "source_url": "https://github.com/holzweber/palmprint-recognition",
+      "source_revision": "main",
+      "license_spdx": "MIT",
+      "license_usage": "code is MIT; verify dataset and checkpoint provenance before redistribution",
+      "audit_status": "conversion_pending",
+      "tier": "8T"
     },
     {
       "id": "holzweber_mobilenet_v2_tongji",
@@ -20,11 +35,26 @@
       "task_type": "classifier",
       "modality": "palmprint",
       "input_kind": "rgb",
-      "input_shape": [1, 3, 224, 224],
+      "input_shape": [
+        1,
+        3,
+        224,
+        224
+      ],
       "output_kind": "logits",
-      "om_path": "models/candidates/holzweber/om/mobilenet_v2_tongji_classifier_mixed_fp16.om",
+      "om_path": "models/om/holzweber_mobilenet_v2_tongji_classifier_mixed_fp16.om",
       "bytes": 8653137,
-      "sha256": "793c89abe5f615d7a163c2effc223e0f24d6b14bf10f406efe9e1027aff196fa"
+      "sha256": "793c89abe5f615d7a163c2effc223e0f24d6b14bf10f406efe9e1027aff196fa",
+      "manual_test_pending": true,
+      "production_enabled": false,
+      "manual_test_enabled": true,
+      "audit_candidate_id": "holzweber_resnet18_tongji",
+      "source_url": "https://github.com/holzweber/palmprint-recognition",
+      "source_revision": "main",
+      "license_spdx": "MIT",
+      "license_usage": "code is MIT; verify dataset and checkpoint provenance before redistribution",
+      "audit_status": "conversion_pending",
+      "tier": "8T"
     },
     {
       "id": "holzweber_roi_lanet",
@@ -32,11 +62,26 @@
       "task_type": "roi",
       "modality": "palmprint",
       "input_kind": "rgb",
-      "input_shape": [1, 3, 56, 56],
+      "input_shape": [
+        1,
+        3,
+        56,
+        56
+      ],
       "output_kind": "theta",
-      "om_path": "models/candidates/holzweber/om/roi_lanet_mixed_fp16_linux_aarch64.om",
+      "om_path": "models/om/holzweber_roi_lanet_mixed_fp16_linux_aarch64.om",
       "bytes": 56556174,
-      "sha256": "405ff45fb05eda1cd1f3f797694c9ea3341ddc126ba19dced6dbd2ac0d9c76a9"
+      "sha256": "405ff45fb05eda1cd1f3f797694c9ea3341ddc126ba19dced6dbd2ac0d9c76a9",
+      "manual_test_pending": true,
+      "production_enabled": false,
+      "manual_test_enabled": true,
+      "audit_candidate_id": "holzweber_roi_lanet",
+      "source_url": "https://github.com/holzweber/palmprint-recognition",
+      "source_revision": "main",
+      "license_spdx": "MIT",
+      "license_usage": "code is MIT; verify dataset and checkpoint provenance before redistribution",
+      "audit_status": "needs_reimplementation",
+      "tier": "8T"
     },
     {
       "id": "lin_dxin_resnet18_pair",
@@ -44,11 +89,34 @@
       "task_type": "pair_comparison",
       "modality": "palmprint",
       "input_kind": "rgb_pair",
-      "input_shape": [[1, 3, 224, 224], [1, 3, 224, 224]],
+      "input_shape": [
+        [
+          1,
+          3,
+          224,
+          224
+        ],
+        [
+          1,
+          3,
+          224,
+          224
+        ]
+      ],
       "output_kind": "embedding_pair",
-      "om_path": "models/candidates/lin_dxin/om/lin_dxin_resnet18_pair_mixed_fp16.om",
+      "om_path": "models/om/lin_dxin_lin_dxin_resnet18_pair_mixed_fp16.om",
       "bytes": 22916740,
-      "sha256": "897853d18d79033540225b030500c062bfdbc81d3093b28557517bb4a68abd99"
+      "sha256": "897853d18d79033540225b030500c062bfdbc81d3093b28557517bb4a68abd99",
+      "manual_test_pending": true,
+      "production_enabled": false,
+      "manual_test_enabled": true,
+      "audit_candidate_id": "lin_dxin_resnet18_pair",
+      "source_url": "https://github.com/Lin-Dxin/PalmprintRecognition",
+      "source_revision": "master",
+      "license_spdx": "NOASSERTION",
+      "license_usage": "license not published; local evaluation only until the author supplies permission",
+      "audit_status": "needs_reimplementation",
+      "tier": "8T"
     },
     {
       "id": "ppnet",
@@ -56,11 +124,26 @@
       "task_type": "embedding",
       "modality": "palmprint",
       "input_kind": "gray",
-      "input_shape": [1, 1, 128, 128],
+      "input_shape": [
+        1,
+        1,
+        128,
+        128
+      ],
       "output_kind": "embedding",
-      "om_path": "models/candidates/ppnet/om/ppnet_tongji_600_mixed_fp16.om",
+      "om_path": "models/om/ppnet_ppnet_tongji_600_mixed_fp16.om",
       "bytes": 45455516,
-      "sha256": "355ea31a34df8edacb458bb7fd1fc737742af8aa1650fbb5e6ef49f9d0b45b44"
+      "sha256": "355ea31a34df8edacb458bb7fd1fc737742af8aa1650fbb5e6ef49f9d0b45b44",
+      "manual_test_pending": true,
+      "production_enabled": false,
+      "manual_test_enabled": true,
+      "audit_candidate_id": "ppnet",
+      "source_url": "https://github.com/xuliangcs/ppnet",
+      "source_revision": "main",
+      "license_spdx": "CC-BY-NC-4.0",
+      "license_usage": "noncommercial local evaluation with attribution; confirm separate checkpoint and dataset terms before use",
+      "audit_status": "conversion_pending",
+      "tier": "8T"
     },
     {
       "id": "kenan_cnn_palmar_veins",
@@ -68,11 +151,149 @@
       "task_type": "vein_classifier",
       "modality": "palm_vein",
       "input_kind": "gray",
-      "input_shape": [1, 1, 128, 128],
+      "input_shape": [
+        1,
+        1,
+        128,
+        128
+      ],
       "output_kind": "logits",
-      "om_path": "models/candidates/kenan_veins/om/kenan_cnn_palmar_veins_sanitized_mixed_fp16.om",
+      "om_path": "models/om/kenan_veins_kenan_cnn_palmar_veins_sanitized_mixed_fp16.om",
       "bytes": 126270535,
-      "sha256": "84b9ec803e3334a2068b80655297b541d8f55f347369f08bfc47fe2f0f74a159"
+      "sha256": "84b9ec803e3334a2068b80655297b541d8f55f347369f08bfc47fe2f0f74a159",
+      "manual_test_pending": true,
+      "production_enabled": false,
+      "manual_test_enabled": true,
+      "audit_candidate_id": "kenan_cnn_palmar_veins",
+      "source_url": "https://github.com/kenanGonnot/cnn_palmar_veins",
+      "source_revision": "main",
+      "license_spdx": "NOASSERTION",
+      "license_usage": "license not published; local evaluation only until the author supplies permission",
+      "audit_status": "needs_reimplementation",
+      "tier": "8T"
+    },
+    {
+      "id": "palm_reject_efficientnet_b0",
+      "display_name": "掌心/拒绝分类 - EfficientNet-B0",
+      "task_type": "classifier",
+      "modality": "palm_roi",
+      "input_kind": "rgb_roi",
+      "input_shape": [
+        1,
+        3,
+        416,
+        416
+      ],
+      "output_kind": "binary_logits",
+      "om_path": "models/om/palm-reject-efficientnet-b0.om",
+      "sha256": "1d164ead7c8a49ae4d9542dbb30bd7b79e8036547df377b4065f2ea10bb6ee0d",
+      "manual_test_pending": true,
+      "production_enabled": false,
+      "threshold": 0.1597617268562317,
+      "onnx_path": "models/onnx/palm-reject-efficientnet-b0.onnx",
+      "contract_path": "models/onnx/palm-reject-efficientnet-b0.contract.json",
+      "bytes": 15186271,
+      "manual_test_enabled": true,
+      "audit_candidate_id": "palm_reject_efficientnet_b0",
+      "source_url": "https://huggingface.co/zhouxzh/ascend310-palmprint",
+      "source_revision": "f6e1e709b266345d7f8b3860a741bac3b655ee91",
+      "license_spdx": "other",
+      "license_usage": "local manual validation only; confirm dataset and checkpoint redistribution terms before publishing binaries",
+      "audit_status": "om_ready_admission_blocked",
+      "tier": "20T",
+      "artifact_variants": [
+        {
+          "tier": "8T",
+          "om_path": "models/om/palm-reject-efficientnet-b0.om",
+          "bytes": 14658405,
+          "sha256": "7aa913cf4deea136729d12ce862e5d8664d7c738898d47178fcc5c54b2e847b8",
+          "precision": "allow_mix_precision",
+          "soc_version": "Ascend310B4",
+          "conversion_sha256": "83a7d7115a068e572bdf294c15fbcb5531ed03d549c6c84e755031b112512bd1"
+        }
+      ]
+    },
+    {
+      "id": "palm_reject_lcnet_100",
+      "display_name": "掌心/拒绝分类 - LCNet-100",
+      "task_type": "classifier",
+      "modality": "palm_roi",
+      "input_kind": "rgb_roi",
+      "input_shape": [
+        1,
+        3,
+        416,
+        416
+      ],
+      "output_kind": "binary_logits",
+      "om_path": "models/om/palm-reject-lcnet-100.om",
+      "sha256": "2d1c3e92117edac218598fb9388be5e294878032383df158f844f2bdf78b0158",
+      "manual_test_pending": true,
+      "production_enabled": false,
+      "threshold": 0.15316201746463776,
+      "onnx_path": "models/onnx/palm-reject-lcnet-100.onnx",
+      "contract_path": "models/onnx/palm-reject-lcnet-100.contract.json",
+      "bytes": 5699627,
+      "manual_test_enabled": true,
+      "audit_candidate_id": "palm_reject_lcnet_100",
+      "source_url": "https://huggingface.co/zhouxzh/ascend310-palmprint",
+      "source_revision": "f6e1e709b266345d7f8b3860a741bac3b655ee91",
+      "license_spdx": "other",
+      "license_usage": "local manual validation only; confirm dataset and checkpoint redistribution terms before publishing binaries",
+      "audit_status": "om_ready_admission_blocked",
+      "tier": "20T",
+      "artifact_variants": [
+        {
+          "tier": "8T",
+          "om_path": "models/om/palm-reject-lcnet-100.om",
+          "bytes": 5534020,
+          "sha256": "a8915cdad9b5f6d200c14671e0a8f0df25133f9f2a4c20c060995bd97db254f8",
+          "precision": "allow_mix_precision",
+          "soc_version": "Ascend310B4",
+          "conversion_sha256": "540c68e2b1af41d014c1509fd7be2e355312253d660f8c4a26a60246c38ae46f"
+        }
+      ]
+    },
+    {
+      "id": "palm_reject_nanodet_shufflenetv2_x1",
+      "display_name": "掌心/拒绝分类 - NanoDet ShuffleNetV2",
+      "task_type": "classifier",
+      "modality": "palm_roi",
+      "input_kind": "rgb_roi",
+      "input_shape": [
+        1,
+        3,
+        416,
+        416
+      ],
+      "output_kind": "binary_logits",
+      "om_path": "models/om/palm-reject-nanodet-shufflenetv2-x1.om",
+      "sha256": "2a84c1101cabf154bbefac6fc5beebb4f38faa284c58b3488a4559f6b5775cb4",
+      "manual_test_pending": true,
+      "production_enabled": false,
+      "threshold": 0.13814690709114075,
+      "onnx_path": "models/onnx/palm-reject-nanodet-shufflenetv2-x1.onnx",
+      "contract_path": "models/onnx/palm-reject-nanodet-shufflenetv2-x1.contract.json",
+      "bytes": 3364451,
+      "manual_test_enabled": true,
+      "audit_candidate_id": "palm_reject_nanodet_shufflenetv2_x1",
+      "source_url": "https://huggingface.co/zhouxzh/ascend310-palmprint",
+      "source_revision": "f6e1e709b266345d7f8b3860a741bac3b655ee91",
+      "license_spdx": "other",
+      "license_usage": "local manual validation only; confirm dataset and checkpoint redistribution terms before publishing binaries",
+      "audit_status": "om_ready_admission_blocked",
+      "tier": "20T",
+      "artifact_variants": [
+        {
+          "tier": "8T",
+          "om_path": "models/om/palm-reject-nanodet-shufflenetv2-x1.om",
+          "bytes": 3281994,
+          "sha256": "697be02b990e8fd5df5c12b7447e0119e1f9bc4bb82fc49fe033d3fd9964e127",
+          "precision": "allow_mix_precision",
+          "soc_version": "Ascend310B4",
+          "conversion_sha256": "a5122bec9440b28da15dfdc769b253e519f016a7b6cb849335a9c48c7f2ef328"
+        }
+      ]
     }
   ]
 }

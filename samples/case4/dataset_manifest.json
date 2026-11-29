@@ -5,8 +5,8 @@
       "id": "tongji",
       "display_name": "Tongji Contactless Palmprint",
       "source": "https://blog-images-1257621236.cos.ap-shanghai.myqcloud.com/edcc_data/all/Tongji.tar.gz",
-      "archive": "data/downloads/Tongji.tar.gz",
-      "extract_dir": "data/datasets/Tongji",
+      "archive": "data/downloads/palmprint/Tongji.tar.gz",
+      "extract_dir": "data/palmprint/Tongji",
       "size": 119490938,
       "sha256": "0440959b4b2e50d00c78c686e9f0840b45005c952c032e8b53e9e34831222f84",
       "license": "NOASSERTION",
@@ -22,8 +22,8 @@
       "id": "polyu",
       "display_name": "PolyU Multispectral Palmprint",
       "source": "https://blog-images-1257621236.cos.ap-shanghai.myqcloud.com/edcc_data/all/PolyU.tar.gz",
-      "archive": "data/downloads/PolyU.tar.gz",
-      "extract_dir": "data/datasets/PolyU",
+      "archive": "data/downloads/palmprint/PolyU.tar.gz",
+      "extract_dir": "data/palmprint/PolyU",
       "size": 247486526,
       "sha256": "f5f8709db93299826bb7fedde42aaf5478633ced7a813730618b7b5fd872fcff",
       "license": "NOASSERTION",
@@ -41,8 +41,8 @@
       "display_name": "PalmMatchDB",
       "source": "https://huggingface.co/datasets/aspmirlab/PalmMatchDB",
       "revision": "adc051fa4fe169c807f18864fe5ef01480acc84b",
-      "archive": "data/downloads/PalmMatchDB.zip",
-      "extract_dir": "data/datasets/PalmMatchDB",
+      "archive": "data/downloads/palmprint/PalmMatchDB.zip",
+      "extract_dir": "data/palmprint/PalmMatchDB",
       "size": 1265221178,
       "sha256": "b19786aadc31c7b08e8294e9e56be5118d299b9f4780389fe2935a2a2149c2f6",
       "license": "Apache-2.0",
@@ -50,6 +50,70 @@
       "redistribution": "external download only; excluded from release archives",
       "expected_images": 10528,
       "parser": "palmmatchdb_audit_only"
+    },
+    {
+      "id": "portable_hagridv2_mediapipe_hand",
+      "display_name": "Portable HaGRIDv2 MediaPipe Hand",
+      "source": "https://huggingface.co/datasets/zhouxzh/portable-hagridv2-mediapipe-hand",
+      "mirror": "https://hf-mirror.com/datasets/zhouxzh/portable-hagridv2-mediapipe-hand",
+      "revision": "e343025bd4fd37719dbc269201d6b24124f0c432",
+      "local_dir": "data/hand/portable-hagridv2-mediapipe-hand/source",
+      "archive": "data/hand/portable-hagridv2-mediapipe-hand/source",
+      "archive_kind": "directory",
+      "extract_dir": "data/hand/portable-hagridv2-mediapipe-hand/source",
+      "storage": "parquet with embedded JPEG images",
+      "bytes": 1175324109,
+      "license": "other",
+      "license_name": "hagridv2-public-license-with-attribution-and-conditions-reserved",
+      "license_link": "https://github.com/hukenovs/hagrid/blob/master/license/en_us.pdf",
+      "redistribution": "follow the upstream HaGRIDv2 licence and attribution conditions; excluded from source release archives",
+      "images": 9754,
+      "splits": {
+        "train": 7246,
+        "valid": 845,
+        "test": 1663
+      },
+      "task": "MediaPipe palm detection and full21 hand landmarks",
+      "parser": "portable_hagridv2_mediapipe_hand"
+    },
+    {
+      "id": "palm_reject_roi",
+      "display_name": "Palm/Reject ROI",
+      "local_dir": "data/hand/portable-hagridv2-mediapipe-hand/palm-reject-roi",
+      "archive": "data/hand/portable-hagridv2-mediapipe-hand/palm-reject-roi/manifest.json",
+      "archive_kind": "directory_manifest",
+      "extract_dir": "data/hand/portable-hagridv2-mediapipe-hand/palm-reject-roi",
+      "source_dataset": "zhouxzh/portable-hagridv2-mediapipe-hand",
+      "source_revision": "e343025bd4fd37719dbc269201d6b24124f0c432",
+      "published_revision": "110ab5b1e92b5d0f03815578a30c2f31a28f8b34",
+      "published_url": "https://huggingface.co/datasets/zhouxzh/portable-hagridv2-mediapipe-hand/tree/110ab5b1e92b5d0f03815578a30c2f31a28f8b34/palm-reject-roi",
+      "task": "binary ROI classification",
+      "labels": {
+        "0": "palm",
+        "1": "reject"
+      },
+      "crop_expand": 3.0,
+      "rows": 8884,
+      "splits": {
+        "train": 6747,
+        "valid": 581,
+        "test": 1556
+      },
+      "class_counts": {
+        "palm": 4346,
+        "reject": 4538
+      },
+      "manifest": "data/hand/portable-hagridv2-mediapipe-hand/palm-reject-roi/manifest.json",
+      "builder": "scripts/build_palm_reject_parquet.py",
+      "detection_annotation_dir": "data/hand/portable-hagridv2-mediapipe-hand/source/annotations/palm-reject",
+      "detection_annotation_manifest": "data/hand/portable-hagridv2-mediapipe-hand/source/annotations/palm-reject/manifest.json",
+      "detection_annotation_builder": "scripts/build_palm_reject_detection_annotations.py",
+      "detection_annotation_rows": 8884,
+      "detection_annotation_published_revision": "110ab5b1e92b5d0f03815578a30c2f31a28f8b34",
+      "detection_annotation_published_url": "https://huggingface.co/datasets/zhouxzh/portable-hagridv2-mediapipe-hand/tree/110ab5b1e92b5d0f03815578a30c2f31a28f8b34/annotations/palm-reject",
+      "license": "Upstream HaGRIDv2 licence with attribution and conditions reserved.",
+      "label_status": "人工校验",
+      "label_statement": "所有palm/reject标签均由数据集所有者人工校验。"
     }
   ]
 }

@@ -15,13 +15,14 @@ import base64
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from functools import partial
+import hashlib
 import json
 import logging
 import mimetypes
 from pathlib import Path
 import threading
 import time
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 from uuid import uuid4
 
 import cv2
@@ -49,12 +50,17 @@ from ..config import (
     DETECTOR_DEBUG_CAPTURE_MAX_FRAMES,
     DETECTOR_DEBUG_CAPTURE_MIN_INTERVAL_SECONDS,
     JOB_TIMEOUT_SECONDS,
+    MANUAL_TEST_DEFAULT_THRESHOLD,
+    PALM_REJECT_GATE_ID,
+    PALM_REJECT_GATE_IDS,
+    PALM_REJECT_SAFETY_THRESHOLD,
     MAX_API_REPORT_BYTES,
     MAX_API_REPORT_FILES,
     MAX_JOB_TIMEOUT_SECONDS,
     MAX_ENROLL_SAMPLES,
     MANUAL_TEST_PROFILE,
     MIN_ENROLL_SAMPLES,
+    MODEL_ASSET_ROOT,
     REPORT_DIR,
     RELEASE_PROFILE,
     ROOT,
@@ -70,7 +76,14 @@ from ..domain.captures import DetectorDebugCaptureStore
 from ..domain.datasets import audit_extracted, load_dataset_manifest, records
 from ..domain.admission import resolve_runtime_model
 from ..runtime.acl import acl_runtime_status
-from ..runtime.candidate_runners import candidate_specs, candidate_spec, run_candidate, verify_candidate_asset
+from ..runtime.candidate_runners import (
+    candidate_asset_status,
+    candidate_spec,
+    candidate_specs,
+    cleanup_candidate_runners,
+    run_candidate,
+    verify_candidate_asset,
+)
 
 
 APP_VERSION = __version__
@@ -86,6 +99,81 @@ MAX_UPLOAD_PIXELS = 16 * 1024 * 1024
 JOB_TTL_SECONDS = 60 * 60
 CALIBRATION_PATH = ROOT / "data" / "calibration" / "visible_light.json"
 ROI_CALIBRATION_PATH = ROOT / "data" / "calibration" / "fixed_roi.json"
+_ARTIFACT_HASH_CACHE: dict[tuple[str, int, int], str] = {}
+_ARTIFACT_HASH_LOCK = threading.RLock()
+_CANDIDATE_TEST_LOCK = threading.Lock()
+
+
+def _detection_box_pairs(boxes: list[Any]) -> list[dict[str, Any]]:
+    pairs: list[dict[str, Any]] = []
+    for first_index, first in enumerate(boxes):
+        x1, y1, x2, y2 = (float(value) for value in first.xyxy)
+        first_area = max(x2 - x1, 0.0) * max(y2 - y1, 0.0)
+        for second_index in range(first_index + 1, len(boxes)):
+            second = boxes[second_index]
+            u1, v1, u2, v2 = (float(value) for value in second.xyxy)
+            second_area = max(u2 - u1, 0.0) * max(v2 - v1, 0.0)
+            intersection = max(min(x2, u2) - max(x1, u1), 0.0) * max(
+                min(y2, v2) - max(y1, v1), 0.0
+            )
+            if intersection <= 0:
+                continue
+            union = first_area + second_area - intersection
+            smaller = max(min(first_area, second_area), 1e-8)
+            first_center = ((x1 + x2) / 2, (y1 + y2) / 2)
+            second_center = ((u1 + u2) / 2, (v1 + v2) / 2)
+            pairs.append({
+                "first": first_index,
+                "second": second_index,
+                "iou": round(intersection / max(union, 1e-8), 6),
+                "containment": round(intersection / smaller, 6),
+                "center_dx": round(second_center[0] - first_center[0], 3),
+                "center_dy": round(second_center[1] - first_center[1], 3),
+            })
+    return pairs
+
+
+def _log_palm_detections(
+    *,
+    source: str,
+    boxes: list[Any],
+    detector_id: str | None,
+    detection_ms: float,
+    image_shape: tuple[int, ...],
+    device: str | None = None,
+    requested_resolution: str | None = None,
+) -> bool:
+    if not boxes:
+        return False
+    now = time.monotonic()
+    log_key = device or source
+    with _DETECTION_LOG_LOCK:
+        previous = _DETECTION_LOG_LAST.get(log_key, 0.0)
+        if now - previous < _DETECTION_LOG_INTERVAL_SECONDS:
+            return False
+        _DETECTION_LOG_LAST[log_key] = now
+    height, width = image_shape[:2]
+    payload = {
+        "event": "palm_detection",
+        "source": source,
+        "device": device,
+        "requested_resolution": requested_resolution,
+        "capture_resolution": f"{width}x{height}",
+        "detector_id": detector_id,
+        "detection_ms": round(float(detection_ms), 3),
+        "box_count": len(boxes),
+        "boxes": [
+            {
+                "index": index,
+                "bbox_xyxy": [round(float(value), 3) for value in box.xyxy],
+                "score": round(float(box.score), 6),
+            }
+            for index, box in enumerate(boxes, start=1)
+        ],
+        "pairs": _detection_box_pairs(boxes),
+    }
+    logger.info("palm_detection %s", json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+    return True
 
 
 def _read_release_id() -> str:
@@ -99,11 +187,21 @@ def _read_release_id() -> str:
 
 RELEASE_ID = _read_release_id()
 logger = logging.getLogger(__name__)
+if not logger.handlers:
+    _detection_handler = logging.StreamHandler()
+    _detection_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    logger.addHandler(_detection_handler)
+logger.setLevel(logging.INFO)
+logger.propagate = False
+_DETECTION_LOG_INTERVAL_SECONDS = 1.0
+_DETECTION_LOG_LOCK = threading.Lock()
+_DETECTION_LOG_LAST: dict[str, float] = {}
 
 
 class RecognitionOptions(BaseModel):
     model_id: str = "ccnet"
     detector_id: Optional[str] = None
+    palm_gate_id: str = PALM_REJECT_GATE_ID
     backend: str = "npu"
     precision: str = "mixed_fp16"
     threshold: Optional[float] = Field(default=None, ge=0.0, le=1.0)
@@ -125,7 +223,7 @@ class EnrollmentOptions(BaseModel):
     continue_session_id: Optional[str] = None
     reenroll_palm_id: Optional[str] = None
     display_name: Optional[str] = Field(default=None, max_length=128)
-    palm_side: str = Field(..., min_length=1, max_length=16)
+    palm_side: str = Field(default="palm", exclude=True)
     mode: str = "self_service"
 
 
@@ -168,6 +266,10 @@ class EvaluationOptions(BaseModel):
         default=JOB_TIMEOUT_SECONDS,
         ge=10,
         le=MAX_JOB_TIMEOUT_SECONDS,
+        description=(
+            "Cooperative deadline checked at evaluation phase and progress "
+            "boundaries; it cannot interrupt an in-flight NPU call safely."
+        ),
     )
 
 
@@ -187,6 +289,10 @@ class ComparisonOptions(BaseModel):
         default=JOB_TIMEOUT_SECONDS,
         ge=10,
         le=MAX_JOB_TIMEOUT_SECONDS,
+        description=(
+            "Cooperative deadline for an offline comparison; the HTTP "
+            "candidate execution route is disabled outside manual_test."
+        ),
     )
 
 
@@ -209,7 +315,7 @@ class EnrollmentState:
     capture_ids: list[str] = field(default_factory=list)
     created_at: float = field(default_factory=time.time)
     phase: str = "ready"
-    guide: str = "选择掌侧后开始自动采集"
+    guide: str = "开始自动采集后请保持一只掌心朝向摄像头"
     rejection_counts: dict[str, int] = field(default_factory=dict)
     device: str | None = None
     resolution: str | None = None
@@ -224,6 +330,7 @@ class EnrollmentState:
     detection_boxes: list[dict[str, Any]] = field(default_factory=list)
     countdown_remaining: int = 0
     last_error: str | None = None
+    completed_palm_id: str | None = None
     last_accepted_at: float = 0.0
     roi_config: dict[str, float] = field(default_factory=dict)
     actual_resolution: str | None = None
@@ -270,6 +377,8 @@ DETECTOR_DEBUG_ARCHIVE = DetectorDebugCaptureStore(
 def _runtime_specs() -> list[Any]:
     """Resolve the active release channel's NPU model set."""
 
+    # Manual-test profile may select explicitly advertised candidate embedding
+    # models. Production remains restricted to admitted runtime entries.
     return WORKBENCH.registry.all(
         include_manual_test=RELEASE_PROFILE == MANUAL_TEST_PROFILE
     )
@@ -277,6 +386,7 @@ _SESSION_LOCK = threading.RLock()
 _SESSIONS: dict[str, EnrollmentState] = {}
 _AUTO_ENROLL_LOCK = threading.RLock()
 _AUTO_ENROLL_SESSION_ID: str | None = None
+_CANDIDATE_TEST_GATE = threading.BoundedSemaphore(2)
 _EVALUATION_LOCK = threading.RLock()
 _EVALUATIONS: dict[str, EvaluationState] = {}
 _COMPARISONS: dict[str, ComparisonState] = {}
@@ -285,6 +395,10 @@ _WORKER_GATE = threading.Lock()
 _BACKGROUND_WORKERS: set[threading.Thread] = set()
 _SERVICE_STOPPING = False
 _LAST_SERVICE_SHUTDOWN: dict[str, Any] | None = None
+_LAST_STARTUP_CLEANUP: dict[str, Any] | None = None
+_LAST_WORKER_START_FAILURE: dict[str, Any] | None = None
+_CAPTURE_PURGE_LOCK = threading.RLock()
+_PENDING_CAPTURE_PURGES: dict[tuple[str, str, str], dict[str, Any]] = {}
 
 
 def _safe_report_paths(paths: Any) -> list[Path]:
@@ -313,6 +427,249 @@ def _delete_report_paths(paths: Any) -> None:
             path.unlink(missing_ok=True)
         except OSError:
             continue
+
+
+def _capture_purge_key(
+    model_id: str, palm_id: str, roi_pipeline_id: str
+) -> tuple[str, str, str]:
+    return str(model_id), str(palm_id), str(roi_pipeline_id)
+
+
+def _record_capture_purge_failure(
+    *,
+    model_id: str,
+    palm_id: str,
+    roi_pipeline_id: str,
+    error: BaseException,
+    template_deleted: bool,
+    keep_capture_ids: set[str] | None = None,
+) -> dict[str, Any]:
+    """Retain purge coordinates so a later request or shutdown can retry."""
+
+    key = _capture_purge_key(model_id, palm_id, roi_pipeline_id)
+    now = time.time()
+    with _CAPTURE_PURGE_LOCK:
+        existing = _PENDING_CAPTURE_PURGES.get(key, {})
+        record = {
+            **existing,
+            "model_id": str(model_id),
+            "palm_id": str(palm_id),
+            "roi_pipeline_id": str(roi_pipeline_id),
+            "keep_capture_ids": sorted(keep_capture_ids or set()),
+            "template_deleted": bool(
+                template_deleted or existing.get("template_deleted", False)
+            ),
+            "attempts": int(existing.get("attempts", 0)) + 1,
+            "first_failed_at": existing.get("first_failed_at", now),
+            "last_failed_at": now,
+            "last_error": f"{type(error).__name__}: {error}",
+        }
+        _PENDING_CAPTURE_PURGES[key] = record
+    try:
+        WORKBENCH.captures.record_template_purge_pending(record)
+    except Exception:
+        logger.exception("unable to persist capture purge tombstone for %s", palm_id)
+    return dict(record)
+
+
+def _capture_purge_pending_detail(
+    record: Mapping[str, Any], *, retrying: bool = False
+) -> dict[str, Any]:
+    return {
+        "code": "template_capture_purge_pending",
+        "message": (
+            "模板记录已删除，但关联采集图像尚未全部清除；系统保留了重试信息。"
+            if record.get("template_deleted")
+            else "模板关联采集图像尚未全部清除；系统保留了重试信息。"
+        ),
+        "template_id": record.get("palm_id"),
+        "model_id": record.get("model_id"),
+        "roi_pipeline_id": record.get("roi_pipeline_id"),
+        "template_deleted": bool(record.get("template_deleted", False)),
+        "capture_purge_pending": True,
+        "retry_scope": "process_lifetime_and_orderly_shutdown",
+        "attempts": int(record.get("attempts", 0)),
+        "retrying": retrying,
+        "retry_endpoint": (
+            f"/api/templates/{record.get('palm_id')}"
+            f"?model_id={record.get('model_id')}"
+            "&backend=npu&precision=mixed_fp16"
+        ),
+        "error": record.get("last_error"),
+    }
+
+
+def _try_capture_purge(
+    *,
+    model_id: str,
+    palm_id: str,
+    roi_pipeline_id: str,
+    keep_capture_ids: set[str] | None = None,
+) -> int:
+    return int(
+        WORKBENCH.captures.purge_template(
+            model_id=model_id,
+            palm_id=palm_id,
+            keep_capture_ids=keep_capture_ids,
+            roi_pipeline_id=roi_pipeline_id,
+        )
+    )
+
+
+def _clear_capture_purge_retry(model_id: str, palm_id: str, roi_pipeline_id: str) -> None:
+    with _CAPTURE_PURGE_LOCK:
+        _PENDING_CAPTURE_PURGES.pop(
+            _capture_purge_key(model_id, palm_id, roi_pipeline_id),
+            None,
+        )
+    try:
+        WORKBENCH.captures.clear_template_purge_pending(
+            model_id, palm_id, roi_pipeline_id
+        )
+    except Exception:
+        logger.exception("unable to clear capture purge tombstone for %s", palm_id)
+
+
+def _retry_pending_capture_purges() -> dict[str, Any]:
+    """Best-effort retry used before shutdown and by repeat delete requests."""
+
+    try:
+        durable = WORKBENCH.captures.pending_template_purges()
+    except Exception as exc:
+        return {
+            "ok": False,
+            "attempted": 0,
+            "purged": 0,
+            "pending": 1,
+            "failures": [
+                {
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "retry_scope": "durable_capture_store",
+                }
+            ],
+        }
+    with _CAPTURE_PURGE_LOCK:
+        for record in durable:
+            key = _capture_purge_key(
+                str(record.get("model_id", "")),
+                str(record.get("palm_id", "")),
+                str(record.get("roi_pipeline_id", "")),
+            )
+            _PENDING_CAPTURE_PURGES.setdefault(key, record)
+        pending = list(_PENDING_CAPTURE_PURGES.values())
+    failures: list[dict[str, Any]] = []
+    purged = 0
+    for record in pending:
+        try:
+            purged += _try_capture_purge(
+                model_id=str(record["model_id"]),
+                palm_id=str(record["palm_id"]),
+                roi_pipeline_id=str(record["roi_pipeline_id"]),
+                keep_capture_ids=set(record.get("keep_capture_ids", [])),
+            )
+        except Exception as exc:
+            failures.append(
+                _record_capture_purge_failure(
+                    model_id=str(record["model_id"]),
+                    palm_id=str(record["palm_id"]),
+                    roi_pipeline_id=str(record["roi_pipeline_id"]),
+                    error=exc,
+                    template_deleted=bool(record.get("template_deleted", False)),
+                    keep_capture_ids=set(record.get("keep_capture_ids", [])),
+                )
+            )
+        else:
+            _clear_capture_purge_retry(
+                str(record["model_id"]),
+                str(record["palm_id"]),
+                str(record["roi_pipeline_id"]),
+            )
+    return {
+        "ok": not failures,
+        "attempted": len(pending),
+        "purged": purged,
+        "pending": len(failures),
+        "failures": failures,
+    }
+
+
+def _delete_template_and_captures(
+    template_id: str,
+    model_id: str,
+    namespace: str,
+) -> dict[str, Any]:
+    """Delete the template and fail closed if biometric image purge fails."""
+
+    key = _capture_purge_key(model_id, template_id, ROI_PIPELINE_ID)
+    with _CAPTURE_PURGE_LOCK:
+        pending = dict(_PENDING_CAPTURE_PURGES.get(key, {}))
+    pending_keep_ids = set(pending.get("keep_capture_ids", []))
+    if pending and pending.get("template_deleted", False):
+        try:
+            purged = _try_capture_purge(
+                model_id=model_id,
+                palm_id=template_id,
+                roi_pipeline_id=ROI_PIPELINE_ID,
+                keep_capture_ids=pending_keep_ids,
+            )
+        except Exception as exc:
+            record = _record_capture_purge_failure(
+                model_id=model_id,
+                palm_id=template_id,
+                roi_pipeline_id=ROI_PIPELINE_ID,
+                error=exc,
+                template_deleted=True,
+                keep_capture_ids=set(pending.get("keep_capture_ids", [])),
+            )
+            logger.exception("capture purge retry failed for deleted template %s", template_id)
+            raise HTTPException(
+                status_code=503,
+                detail=_capture_purge_pending_detail(record, retrying=True),
+            ) from exc
+        _clear_capture_purge_retry(model_id, template_id, ROI_PIPELINE_ID)
+        return {
+            "ok": True,
+            "id": template_id,
+            "deleted": True,
+            "template_previously_deleted": True,
+            "captures_purged": purged,
+        }
+
+    try:
+        removed = WORKBENCH.store.remove(
+            namespace,
+            template_id,
+            roi_pipeline_id=ROI_PIPELINE_ID,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=f"模板存储不可用：{exc}") from exc
+    if not removed:
+        raise HTTPException(status_code=404, detail="模板不存在")
+    try:
+        purged = _try_capture_purge(
+            model_id=model_id,
+            palm_id=template_id,
+            roi_pipeline_id=ROI_PIPELINE_ID,
+        )
+    except Exception as exc:
+        record = _record_capture_purge_failure(
+            model_id=model_id,
+            palm_id=template_id,
+            roi_pipeline_id=ROI_PIPELINE_ID,
+            error=exc,
+            template_deleted=True,
+        )
+        logger.exception("capture purge failed after template deletion: %s", template_id)
+        raise HTTPException(
+            status_code=503,
+            detail=_capture_purge_pending_detail(record),
+        ) from exc
+    return {
+        "ok": True,
+        "id": template_id,
+        "deleted": True,
+        "captures_purged": purged,
+    }
 
 
 def _prune_api_report_files_locked() -> None:
@@ -390,7 +747,7 @@ class _ServiceStopping(RuntimeError):
 
 
 class _JobTimeout(RuntimeError):
-    """A bounded HTTP evaluation exceeded its caller-selected deadline."""
+    """A cooperative evaluation deadline was observed between phases."""
 
 
 class _JobCancelled(RuntimeError):
@@ -432,30 +789,89 @@ def _workbench_job_lock():
         WORKBENCH.execution_lock.release()
 
 
+def _rollback_reserved_job_locked(
+    state: EvaluationState | ComparisonState,
+    *,
+    status: str,
+    message: str,
+    error: str | None = None,
+) -> None:
+    """Remove a never-started job from inventory and leave terminal evidence."""
+
+    if isinstance(state, EvaluationState):
+        _EVALUATIONS.pop(state.evaluation_id, None)
+        job_id = state.evaluation_id
+    else:
+        _COMPARISONS.pop(state.comparison_id, None)
+        job_id = state.comparison_id
+    state.status = status
+    state.message = message
+    state.error = error
+    state.finished_at = time.time()
+    logger.error("background worker did not start for %s: %s", job_id, error or message)
+
+
 def _start_background_worker(target: Any, state: Any, name: str) -> threading.Thread:
     """Register a daemon worker before it can observe the shared runtime."""
 
+    global _LAST_WORKER_START_FAILURE
     with _WORKER_GATE:
         with _EVALUATION_LOCK:
             if _SERVICE_STOPPING:
-                # The route stores its state before it calls this helper. If
-                # shutdown wins that race, leave an explicit terminal state
-                # instead of an orphaned queued job that can never run.
-                if hasattr(state, "status"):
-                    state.status = "cancelled"
-                if hasattr(state, "message"):
-                    state.message = "服务正在关闭，任务未启动"
-                if hasattr(state, "finished_at"):
-                    state.finished_at = time.time()
-                raise HTTPException(status_code=503, detail="服务正在关闭，暂不接受后台任务")
-            worker = threading.Thread(
-                target=_background_worker_wrapper,
-                args=(target, state),
-                daemon=True,
-                name=name,
-            )
-            _BACKGROUND_WORKERS.add(worker)
-        worker.start()
+                _rollback_reserved_job_locked(
+                    state,
+                    status="cancelled",
+                    message="服务正在关闭，任务未启动",
+                    error="service_stopping",
+                )
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "code": "service_stopping",
+                        "message": "服务正在关闭，暂不接受后台任务",
+                        "job_id": getattr(
+                            state,
+                            "evaluation_id",
+                            getattr(state, "comparison_id", None),
+                        ),
+                        "retryable": True,
+                    },
+                )
+            worker: threading.Thread | None = None
+            try:
+                worker = threading.Thread(
+                    target=_background_worker_wrapper,
+                    args=(target, state),
+                    daemon=True,
+                    name=name,
+                )
+                _BACKGROUND_WORKERS.add(worker)
+                worker.start()
+            except BaseException as exc:
+                if worker is not None:
+                    _BACKGROUND_WORKERS.discard(worker)
+                _rollback_reserved_job_locked(
+                    state,
+                    status="failed",
+                    message="后台线程启动失败，任务未执行",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+                _LAST_WORKER_START_FAILURE = {
+                    "timestamp": time.time(),
+                    "worker": name,
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "code": "background_worker_start_failed",
+                        "message": "后台线程启动失败，已回滚排队任务",
+                        "worker": name,
+                        "retryable": True,
+                        "error": f"{type(exc).__name__}: {exc}",
+                    },
+                ) from exc
+    assert worker is not None
     return worker
 
 
@@ -671,9 +1087,52 @@ def _preview_jpeg(frame: Any, *, max_width: int, quality: int) -> tuple[bytes, t
     return payload.tobytes(), (int(preview.shape[1]), int(preview.shape[0]))
 
 
+def _detector_catalog_payload() -> list[dict[str, Any]]:
+    rows = service_layer.detector_catalog()
+    for row in rows:
+        catalog_status = str(row.get("catalog_status") or "")
+        self_admitted = catalog_status in {
+            "production_admitted",
+            "admitted",
+        }
+        profile_runnable = bool(
+            row.get("available")
+            and (
+                RELEASE_PROFILE == MANUAL_TEST_PROFILE
+                or self_admitted
+            )
+        )
+        row["runnable"] = profile_runnable
+        if not profile_runnable and not row.get("reason"):
+            row["reason"] = (
+                "检测器未获得 production 准入"
+                if row.get("available")
+                else "检测器OM不可用"
+            )
+    return rows
+
+
 def _validate_detector_id(detector_id: str | None) -> str:
     try:
-        return service_layer.resolve_detector_id(detector_id)
+        resolved = service_layer.resolve_detector_id(detector_id)
+        spec = service_layer.detector_spec(resolved)
+        if (
+            RELEASE_PROFILE != MANUAL_TEST_PROFILE
+            and spec.status not in {"production_admitted", "admitted"}
+        ):
+            raise HTTPException(
+                status_code=503,
+                detail=f"检测器未获得 production 准入：{resolved}",
+            )
+        asset = service_layer.detector_asset_status(spec)
+        if not asset["available"]:
+            raise HTTPException(
+                status_code=503,
+                detail=f"手掌检测模型制品不可用：{asset.get('reason')}",
+            )
+        return resolved
+    except HTTPException:
+        raise
     except KeyError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except (OSError, ValueError) as exc:
@@ -724,6 +1183,18 @@ def _validate_options(options: RecognitionOptions) -> None:
             status_code=422,
             detail="EDCC/非 embedding 模型不属于正式 NPU API；EDCC 仅支持离线 CPU benchmark",
         )
+    if RELEASE_PROFILE == MANUAL_TEST_PROFILE:
+        if options.palm_gate_id not in PALM_REJECT_GATE_IDS:
+            raise HTTPException(
+                status_code=422,
+                detail=f"未知掌心/手背分类器: {options.palm_gate_id}",
+            )
+        gate_spec = candidate_spec(options.palm_gate_id)
+        if not gate_spec.get("manual_test_enabled", False):
+            raise HTTPException(
+                status_code=503,
+                detail="掌心/手背分类器未在manual_test阶段启用",
+            )
     if options.precision != PRODUCTION_PRECISION:
         raise HTTPException(status_code=422, detail="正式 API 仅支持 precision=mixed_fp16")
     if spec.id == "compnet":
@@ -763,23 +1234,370 @@ def _decode_image_bytes(payload: bytes) -> Any:
     return cv2.cvtColor(buffer, cv2.COLOR_BGR2RGB)
 
 
+async def _multipart_form(request: Request) -> Any:
+    """Parse multipart consistently and normalize parser faults to HTTP 415."""
+
+    content_type = str(request.headers.get("content-type", "")).lower()
+    if not content_type.startswith("multipart/form-data"):
+        raise HTTPException(
+            status_code=415,
+            detail="需要 multipart/form-data 上传（图像字段必须使用文件部件）",
+        )
+    try:
+        content_length = int(request.headers.get("content-length", "0"))
+    except ValueError:
+        content_length = 0
+    max_request_bytes = MAX_UPLOAD_BYTES * 2 + 1024 * 1024
+    if content_length > max_request_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"multipart请求体超过 {max_request_bytes} bytes限制",
+        )
+    try:
+        return await request.form()
+    except Exception as exc:
+        # Starlette may surface malformed boundaries or python-multipart parser
+        # errors as generic exceptions or an internal 400.  All three upload
+        # routes must produce the same client-actionable media-type response.
+        raise HTTPException(
+            status_code=415,
+            detail=f"multipart/form-data 解析失败: {type(exc).__name__}: {exc}",
+        ) from exc
+
+
+async def _upload_bytes(upload: Any, field_name: str) -> bytes:
+    if upload is None:
+        raise HTTPException(status_code=422, detail=f"缺少 {field_name} 字段")
+    if not hasattr(upload, "read"):
+        raise HTTPException(status_code=422, detail=f"{field_name} 字段不是文件")
+    try:
+        payload = await upload.read(MAX_UPLOAD_BYTES + 1)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{field_name} 文件读取失败: {type(exc).__name__}: {exc}",
+        ) from exc
+    if not isinstance(payload, (bytes, bytearray)):
+        raise HTTPException(status_code=422, detail=f"{field_name} 文件内容无效")
+    return bytes(payload)
+
+
+async def _image_from_form(form: Any) -> Any:
+    payload = await _upload_bytes(form.get("image"), "image")
+    return await run_in_threadpool(_decode_image_bytes, payload)
+
+
 async def _image_from_request(request: Request) -> Any:
-    """Read an uploaded image without declaring a multipart dependency at import time."""
+    """Read one multipart image through the shared parser/error contract."""
+
+    return await _image_from_form(await _multipart_form(request))
+
+
+def _candidate_contract_error(spec: Mapping[str, Any]) -> str | None:
+    input_kind = str(spec.get("input_kind") or "")
+    if input_kind not in {"rgb", "rgb_roi", "gray", "rgb_pair"}:
+        return f"unsupported candidate input_kind: {input_kind or 'missing'}"
+    shape = spec.get("input_shape")
+    if input_kind == "rgb_pair":
+        if not isinstance(shape, list) or len(shape) != 2:
+            return "rgb_pair candidate must declare exactly two input shapes"
+        expected_inputs = 2
+        shapes = shape
+    else:
+        if not isinstance(shape, list) or not shape:
+            return "candidate must declare one input shape"
+        expected_inputs = 1
+        shapes = [shape]
+    if any(
+        not isinstance(item, list)
+        or not item
+        or any(
+            isinstance(dimension, bool)
+            or not isinstance(dimension, int)
+            or dimension <= 0
+            for dimension in item
+        )
+        for item in shapes
+    ):
+        return "candidate input_shape must contain positive integer dimensions"
+    if len(shapes) != expected_inputs:
+        return "candidate input_shape count does not match input_kind"
+    return None
+
+
+def _execute_candidate_serialized(
+    candidate_id: str,
+    image: Any,
+    reference: Any | None,
+) -> dict[str, Any]:
+    """Serialize candidate ACL work with every other NPU execution."""
+
+    with _CANDIDATE_TEST_LOCK:
+        with _workbench_job_lock():
+            return run_candidate(candidate_id, image, reference)
+
+
+def _archive_candidate_test_capture(
+    *,
+    image: Any,
+    reference: Any | None,
+    metadata: dict[str, Any],
+) -> dict[str, Any]:
+    """Archive a candidate test without turning storage failure into inference loss."""
 
     try:
-        form = await request.form()
-    except Exception as exc:  # python-multipart gives a clearer message on the board
-        raise HTTPException(status_code=415, detail=f"需要 multipart/form-data 图像上传: {exc}") from exc
-    upload = form.get("image")
-    if upload is None:
-        raise HTTPException(status_code=422, detail="缺少 image 字段")
-    if hasattr(upload, "read"):
-        payload = await upload.read()
-    elif isinstance(upload, (bytes, bytearray)):
-        payload = bytes(upload)
-    else:
-        raise HTTPException(status_code=422, detail="image 字段不是文件")
-    return _decode_image_bytes(payload)
+        record = WORKBENCH.captures.save(
+            original=image,
+            roi=reference,
+            metadata={
+                "purpose": "candidate_test",
+                "source": "manual_test_api",
+                "archive_secondary_role": (
+                    "reference" if reference is not None else None
+                ),
+                **metadata,
+            },
+        )
+    except Exception as exc:
+        logger.exception("candidate test capture archive failed")
+        return {
+            "archived": False,
+            "capture_id": None,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+    return {
+        "archived": True,
+        "capture_id": str(record["capture_id"]),
+        "error": None,
+    }
+
+
+async def _candidate_test_run_with_form(form: Any) -> dict[str, Any]:
+    candidate_id_value = form.get("candidate_id")
+    if not isinstance(candidate_id_value, str) or not candidate_id_value.strip():
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "missing_candidate_id",
+                "message": "缺少 candidate_id 字段",
+            },
+        )
+    candidate_id = candidate_id_value.strip()
+    try:
+        spec = candidate_spec(candidate_id)
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "candidate_runtime_not_found",
+                "message": f"未知 candidate_runtime 模型: {candidate_id}",
+            },
+        ) from exc
+    contract_error = _candidate_contract_error(spec)
+    if contract_error:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "candidate_contract_invalid",
+                "message": contract_error,
+                "candidate_id": candidate_id,
+            },
+        )
+
+    artifact = candidate_asset_status(spec)
+    if not artifact["available"]:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "candidate_artifact_unavailable",
+                "message": str(
+                    artifact.get("reason")
+                    or "candidate OM failed byte/SHA-256 verification"
+                ),
+                "candidate_id": candidate_id,
+                "artifact_status": artifact,
+            },
+        )
+    try:
+        verified_path = await run_in_threadpool(verify_candidate_asset, spec)
+    except (FileNotFoundError, OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "candidate_artifact_unavailable",
+                "message": str(exc),
+                "candidate_id": candidate_id,
+                "artifact_status": artifact,
+            },
+        ) from exc
+
+    image_payload = await _upload_bytes(form.get("image"), "image")
+    image = await run_in_threadpool(_decode_image_bytes, image_payload)
+    reference_payload: bytes | None = None
+    reference = None
+    if spec["input_kind"] == "rgb_pair":
+        reference_upload = form.get("reference_image") or form.get("reference")
+        if reference_upload is None:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "reference_image_required",
+                    "message": (
+                        "rgb_pair candidate requires reference_image "
+                        "(or reference) multipart file"
+                    ),
+                    "candidate_id": candidate_id,
+                },
+            )
+        reference_payload = await _upload_bytes(
+            reference_upload, "reference_image"
+        )
+        reference = await run_in_threadpool(
+            _decode_image_bytes, reference_payload
+        )
+
+    metadata: dict[str, Any] = {
+        "candidate_id": candidate_id,
+        "model_id": candidate_id,
+        "input_kind": spec["input_kind"],
+        "input_shape": spec["input_shape"],
+        "output_kind": spec["output_kind"],
+        "om_path": artifact["path"],
+        "verified_om_path": str(verified_path),
+        "om_bytes": artifact["bytes"],
+        "om_sha256": artifact["sha256"],
+        "artifact_tier": artifact.get("tier"),
+        "artifact_precision": artifact.get("precision"),
+        "actual_resolution": _image_resolution(image),
+        "reference_resolution": _image_resolution(reference),
+        "image_sha256": hashlib.sha256(image_payload).hexdigest(),
+        "reference_image_sha256": (
+            hashlib.sha256(reference_payload).hexdigest()
+            if reference_payload is not None
+            else None
+        ),
+        "release_profile": RELEASE_PROFILE,
+    }
+    try:
+        result = await run_in_threadpool(
+            partial(
+                _execute_candidate_serialized,
+                candidate_id,
+                image,
+                reference,
+            )
+        )
+    except _ServiceStopping as exc:
+        archive = await run_in_threadpool(
+            partial(
+                _archive_candidate_test_capture,
+                image=image,
+                reference=reference,
+                metadata={**metadata, "status": "service_stopping"},
+            )
+        )
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "service_stopping",
+                "message": str(exc),
+                "candidate_id": candidate_id,
+                "capture": archive,
+            },
+        ) from exc
+    except Exception as exc:
+        logger.exception("candidate test run failed: %s", candidate_id)
+        archive = await run_in_threadpool(
+            partial(
+                _archive_candidate_test_capture,
+                image=image,
+                reference=reference,
+                metadata={
+                    **metadata,
+                    "status": f"failed: {type(exc).__name__}: {exc}",
+                },
+            )
+        )
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "candidate_execution_failed",
+                "message": f"{type(exc).__name__}: {exc}",
+                "candidate_id": candidate_id,
+                "capture": archive,
+            },
+        ) from exc
+
+    archive = await run_in_threadpool(
+        partial(
+            _archive_candidate_test_capture,
+            image=image,
+            reference=reference,
+            metadata={
+                **metadata,
+                "status": "completed",
+                "inference_ms": result.get("inference_ms"),
+                "total_ms": result.get("total_ms"),
+            },
+        )
+    )
+    return {
+        "status": "completed",
+        "release_profile": RELEASE_PROFILE,
+        "candidate_id": candidate_id,
+        "input_kind": spec["input_kind"],
+        "reference_required": spec["input_kind"] == "rgb_pair",
+        "artifact_status": artifact,
+        "capture": archive,
+        "cleanup": {
+            "candidate_runner": "run_candidate finally cleanup",
+            "upload_storage": "memory_only",
+            "execution_serialized": True,
+        },
+        "result": _jsonable(result),
+    }
+
+
+async def _candidate_test_run_payload(request: Request) -> dict[str, Any]:
+    """Gate the manual-test profile before parsing any multipart upload."""
+
+    if RELEASE_PROFILE != MANUAL_TEST_PROFILE:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "candidate_execution_requires_manual_test",
+                "message": "候选测试接口仅在 RELEASE_PROFILE=manual_test 时开放",
+                "release_profile": RELEASE_PROFILE,
+                "inventory_endpoint": "/api/model-inventory",
+            },
+        )
+    if not _CANDIDATE_TEST_GATE.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "candidate_test_busy",
+                "message": "候选测试请求已达到并发上限，请稍后重试",
+            },
+        )
+    form = None
+    try:
+        form = await _multipart_form(request)
+        return await _candidate_test_run_with_form(form)
+    finally:
+        try:
+            close = getattr(form, "close", None)
+            if callable(close):
+                try:
+                    result = close()
+                    if hasattr(result, "__await__"):
+                        await result
+                except Exception:
+                    logger.warning(
+                        "unable to close candidate multipart form",
+                        exc_info=True,
+                    )
+        finally:
+            _CANDIDATE_TEST_GATE.release()
 
 
 def _safe_capture_save(*, original: Any, roi: Any | None, metadata: dict[str, Any]) -> str | None:
@@ -801,6 +1619,97 @@ def _image_resolution(image: Any) -> str | None:
         return None
 
 
+def _palm_gate_decision(
+    result: Mapping[str, Any],
+    *,
+    threshold: float,
+    model_id: str = PALM_REJECT_GATE_ID,
+) -> tuple[dict[str, Any], bool]:
+    palm_probability = float(result.get("palm_probability", 0.0))
+    passed = palm_probability >= float(threshold)
+    return (
+        {
+            "model_id": model_id,
+            "palm_probability": palm_probability,
+            "reject_probability": float(
+                result.get("reject_probability", 0.0)
+            ),
+            "threshold": float(threshold),
+            "passed": passed,
+        },
+        passed,
+    )
+
+
+def _manual_fused_score(
+    result: Mapping[str, Any],
+    palm_gate: Mapping[str, Any] | None,
+) -> float | None:
+    if not palm_gate or not palm_gate.get("passed"):
+        return None
+    identity_score = max(0.0, min(1.0, float(result.get("score", 0.0))))
+    palm_probability = max(
+        0.0,
+        min(1.0, float(palm_gate.get("palm_probability", 0.0))),
+    )
+    return 0.8 * identity_score + 0.2 * palm_probability
+
+
+def _recognition_decision(
+    result: Mapping[str, Any],
+    *,
+    threshold: float,
+    calibration: Mapping[str, Any] | None,
+    palm_gate: Mapping[str, Any] | None = None,
+) -> tuple[str, str, bool | None]:
+    if not result.get("matches"):
+        return "no_templates", "当前模型和 ROI 管线没有可用模板", False
+    score = float(result.get("score", 0.0))
+    if calibration is None and RELEASE_PROFILE == MANUAL_TEST_PROFILE:
+        fused_score = _manual_fused_score(result, palm_gate)
+        accepted = (
+            bool(result.get("accepted"))
+            and fused_score is not None
+            and fused_score >= threshold
+        )
+        if accepted:
+            return (
+                "matched",
+                (
+                    f"掌心与掌纹融合匹配 | 身份分 {score:.4f}，"
+                    f"融合分 {float(fused_score):.4f}，"
+                    f"阈值 {threshold:.4f}（仅供测试，尚未完成本机校准）"
+                ),
+                True,
+            )
+        return (
+            "below_threshold",
+            (
+                f"融合分低于人工测试阈值 | 身份分 {score:.4f}，"
+                f"融合分 {float(fused_score or 0.0):.4f}，"
+                f"阈值 {threshold:.4f}（仅供测试）"
+            ),
+            False,
+        )
+    if calibration is None:
+        return (
+            "candidates_only",
+            f"候选检索 | 最高分 {score:.4f}（尚未完成本机阈值校准）",
+            None,
+        )
+    if result.get("accepted"):
+        return (
+            "matched",
+            f"匹配 | {result.get('display_name', result.get('user_name', ''))}",
+            True,
+        )
+    return (
+        "below_threshold",
+        f"低于校准阈值 | 最高分 {score:.4f}，阈值 {threshold:.4f}",
+        False,
+    )
+
+
 def _recognition_payload_hand(
     image: Any,
     options: RecognitionOptions,
@@ -813,10 +1722,7 @@ def _recognition_payload_hand(
     requested_resolution: str | None = None,
     camera_resolution: str | None = None,
     roi_config: dict[str, float] | None = None,
-    detected_palm_side: str | None = None,
 ) -> dict[str, Any]:
-    if detected_palm_side not in {None, "left", "right"}:
-        raise ValueError("detected_palm_side must be left, right, or None")
     if not validated:
         _validate_options(options)
     threshold = _resolved_threshold(options)
@@ -881,8 +1787,48 @@ def _recognition_payload_hand(
             payload["capture_id"] = capture_id
         return payload
     assert roi_result.roi is not None
+    palm_gate_info: dict[str, Any] | None = None
     try:
         with WORKBENCH.execution_lock:
+            if RELEASE_PROFILE == MANUAL_TEST_PROFILE:
+                gate_spec = candidate_spec(options.palm_gate_id)
+                gate_result = run_candidate(
+                    options.palm_gate_id,
+                    roi_result.roi,
+                )
+                gate_threshold = max(
+                    float(gate_spec["threshold"]),
+                    PALM_REJECT_SAFETY_THRESHOLD,
+                )
+                palm_gate_info, gate_passed = _palm_gate_decision(
+                    gate_result,
+                    threshold=gate_threshold,
+                    model_id=options.palm_gate_id,
+                )
+                if not gate_passed:
+                    gate_finished = time.perf_counter_ns()
+                    return {
+                        "accepted": False,
+                        "outcome": "not_palm",
+                        "score": 0.0,
+                        "status": (
+                            "未完成：检测到的是手背或非掌心区域"
+                            f"（掌心概率 {palm_gate_info['palm_probability']:.4f}，"
+                            f"阈值 {gate_threshold:.4f}）"
+                        ),
+                        "quality": _jsonable(roi_result.quality),
+                        "geometry": _jsonable(roi_result.geometry),
+                        "roi_pipeline_id": roi_result.pipeline_id,
+                        "matches": [],
+                        "timing": {
+                            "ROI / quality ms": (roi_finished - started) / 1e6,
+                            "palm gate ms": (gate_finished - roi_finished) / 1e6,
+                            "total ms": (gate_finished - started) / 1e6,
+                        },
+                        "preview_url": _frame_data_url(roi_result.preview),
+                        "roi_url": _frame_data_url(roi_result.roi),
+                        "palm_gate": palm_gate_info,
+                    }
             adapter = WORKBENCH.adapter(options.model_id, options.backend, options.precision)
             encoded = adapter.encode(roi_result.roi)
             search_started = time.perf_counter_ns()
@@ -927,22 +1873,13 @@ def _recognition_payload_hand(
             )
         raise
     finished = time.perf_counter_ns()
-    if not result.get("matches"):
-        outcome = "no_templates"
-        status = "当前模型和 ROI 管线没有可用模板"
-        accepted: bool | None = False
-    elif calibration is None:
-        outcome = "candidates_only"
-        status = f"候选检索 | 最高分 {float(result.get('score', 0.0)):.4f}（尚未完成本机阈值校准）"
-        accepted = None
-    elif result.get("accepted"):
-        outcome = "matched"
-        status = f"匹配 | {result.get('display_name', result.get('user_name', ''))} · {result.get('palm_side', '')}"
-        accepted = True
-    else:
-        outcome = "below_threshold"
-        status = f"低于校准阈值 | 最高分 {float(result.get('score', 0.0)):.4f}，阈值 {threshold:.4f}"
-        accepted = False
+    outcome, status, accepted = _recognition_decision(
+        result,
+        threshold=threshold,
+        calibration=calibration,
+        palm_gate=palm_gate_info,
+    )
+    fused_score = _manual_fused_score(result, palm_gate_info)
     matches = [
         {
             "palm_id": item.get("palm_id") or item.get("user_id"),
@@ -966,7 +1903,6 @@ def _recognition_payload_hand(
         "user_id": result.get("palm_id") or result.get("user_id"),
         "user_name": result.get("display_name") or result.get("user_name"),
         "palm_side": result.get("palm_side"),
-        "detected_palm_side": detected_palm_side,
         "status": status,
         "quality": _jsonable(roi_result.quality),
         "geometry": _jsonable(roi_result.geometry),
@@ -980,8 +1916,33 @@ def _recognition_payload_hand(
         "calibration": (
             {"ready": True, "recommended_threshold": calibration["recommended_threshold"]}
             if calibration is not None
-            else {"ready": False}
+            else {
+                "ready": False,
+                "mode": (
+                    "manual_threshold"
+                    if RELEASE_PROFILE == MANUAL_TEST_PROFILE
+                    else "fail_closed"
+                ),
+                "threshold": (
+                    threshold
+                    if RELEASE_PROFILE == MANUAL_TEST_PROFILE
+                    else None
+                ),
+            }
         ),
+        "palm_gate": palm_gate_info,
+        "decision": {
+            "identity_score": float(result.get("score", 0.0)),
+            "palm_probability": (
+                palm_gate_info["palm_probability"]
+                if palm_gate_info is not None
+                else None
+            ),
+            "fused_score": fused_score,
+            "threshold": threshold,
+            "identity_weight": 0.8,
+            "palm_weight": 0.2,
+        },
         "matches": matches,
         "timing": {
             "ROI / quality ms": (roi_finished - started) / 1e6,
@@ -1017,7 +1978,6 @@ def _recognition_payload_hand(
             "display_name": payload.get("display_name"),
             "user_id": payload.get("user_id"),
             "user_name": payload.get("user_name"),
-            "palm_side": payload.get("palm_side"),
             "roi_pipeline_id": roi_result.pipeline_id,
         },
     ) if archive else None
@@ -1045,9 +2005,23 @@ def _recognition_payload(
     else:
         boxes = service_layer.detect_palms(image, detector_id=options.detector_id)
     detection_ms = (time.perf_counter_ns() - started) / 1e6
+    _log_palm_detections(
+        source=source,
+        boxes=[box for box in boxes if box is not None],
+        detector_id=options.detector_id,
+        detection_ms=detection_ms,
+        image_shape=image.shape,
+        device=device,
+        requested_resolution=requested_resolution,
+    )
     hands: list[dict[str, Any]] = []
     rois: dict[int, Any] = {}
     for index, box in enumerate(boxes, start=1):
+        hand_entry: dict[str, Any] = {
+            "index": index,
+            "bbox_xyxy": list(box.xyxy) if box is not None else None,
+            "detection_score": box.score if box is not None else None,
+        }
         roi_result = (
             WORKBENCH.preprocessor.extract(image, assume_roi=True)
             if box is None else WORKBENCH.preprocessor.extract_box(image, box.xyxy)
@@ -1055,19 +2029,18 @@ def _recognition_payload(
         hand = _recognition_payload_hand(
             image, options, roi_result_override=roi_result, archive=False, validated=True,
             source=source, device=device, requested_resolution=requested_resolution,
-            camera_resolution=camera_resolution, detected_palm_side=getattr(box, "palm_side", None),
+            camera_resolution=camera_resolution,
         )
-        hand["index"] = index
-        hand["bbox_xyxy"] = list(box.xyxy) if box is not None else None
-        hand["detection_score"] = box.score if box is not None else None
-        hand["detected_palm_side"] = getattr(box, "palm_side", None)
+        hand.update(hand_entry)
         hands.append(hand)
         if roi_result.roi is not None:
             rois[index] = roi_result.roi
     total_ms = (time.perf_counter_ns() - started) / 1e6
+    palm_count = len(hands)
     payload = {
-        "status": f"已检测并处理 {len(hands)} 只手" if hands else "未检测到手掌",
+        "status": f"检测到 {palm_count} 只手掌" if hands else "未检测到手掌",
         "detection_count": len(hands),
+        "palm_count": palm_count,
         "hands": hands,
         "preview_url": _frame_data_url(image),
         "timing": {"detection ms": detection_ms, "total ms": total_ms},
@@ -1229,22 +2202,39 @@ def _candidate_task_type(candidate: Any) -> str:
 
 
 def _dataset_payload(item: dict[str, Any]) -> dict[str, Any]:
-    extract_dir = (ROOT / item["extract_dir"]).resolve()
-    archive = (ROOT / item["archive"]).resolve()
+    dataset_id = str(item.get("id") or "unknown")
+    extract_value = item.get("extract_dir") or item.get("local_dir")
+    archive_value = item.get("archive")
+    extract_dir = (ROOT / str(extract_value)).resolve() if extract_value else None
+    archive = (ROOT / str(archive_value)).resolve() if archive_value else None
+    extract_present = bool(extract_dir and extract_dir.is_dir())
+    archive_present = bool(archive and archive.is_file())
     ready = False
-    if item["id"] in {"tongji", "polyu"} and extract_dir.is_dir():
+    if dataset_id in {"tongji", "polyu"} and extract_present:
         try:
-            ready = bool(audit_extracted(item["id"]).get("ready"))
+            ready = bool(audit_extracted(dataset_id).get("ready"))
         except (OSError, ValueError):
             ready = False
+    if ready:
+        status = "ready"
+        description = "结构校验通过"
+    elif extract_present:
+        status = "ready"
+        description = "本地目录存在"
+    elif archive_present:
+        status = "downloaded"
+        description = "归档已下载，等待解压或校验"
+    else:
+        status = "unavailable"
+        description = "等待下载或登记本地目录"
     return {
-        "id": item["id"],
-        "dataset_id": item["id"],
-        "display_name": item.get("display_name", item["id"]),
-        "status": "ready" if ready else "downloaded" if archive.is_file() else "unavailable",
-        "archive_present": archive.is_file(),
-        "extract_present": extract_dir.is_dir(),
-        "description": "结构校验通过" if ready else "等待下载或结构校验",
+        "id": dataset_id,
+        "dataset_id": dataset_id,
+        "display_name": item.get("display_name", dataset_id),
+        "status": status,
+        "archive_present": archive_present,
+        "extract_present": extract_present,
+        "description": description,
         "spectra": item.get("spectra", []),
     }
 
@@ -1289,6 +2279,147 @@ def _camera_contract(device: str | None):
                 raise HTTPException(status_code=422, detail="摄像头未通过发现清单准入")
             return item
     raise HTTPException(status_code=422, detail="摄像头必须来自最近一次V4L2发现清单")
+
+
+def _capture_camera_reserved(
+    device: str,
+    width: int,
+    height: int,
+    session: str | None,
+    *,
+    encode_jpeg: bool,
+) -> Any:
+    """Acquire both camera gates and capture in one worker-thread scope."""
+
+    with _camera_reservation(session):
+        _camera_contract(device)
+        return WORKBENCH.capture_camera_frame(
+            device,
+            width,
+            height,
+            encode_jpeg=encode_jpeg,
+            session=session,
+        )
+
+
+def _open_camera_reserved(
+    device: str,
+    width: int,
+    height: int,
+    session: str,
+) -> None:
+    with _camera_reservation(session):
+        _camera_contract(device)
+        WORKBENCH.open_camera_session(device, width, height, session)
+
+
+def _camera_frame_payload(
+    device: str,
+    width: int,
+    height: int,
+    session: str | None,
+    *,
+    preview: bool,
+    max_width: int,
+    quality: int,
+) -> dict[str, Any]:
+    frame = _capture_camera_reserved(
+        device,
+        width,
+        height,
+        session,
+        encode_jpeg=not preview,
+    )
+    payload = frame.jpeg
+    actual_height, actual_width = frame.rgb.shape[:2]
+    actual_resolution = f"{int(actual_width)}x{int(actual_height)}"
+    preview_width, preview_height = actual_width, actual_height
+    if preview:
+        payload, (preview_width, preview_height) = _preview_jpeg(
+            frame,
+            max_width=max_width,
+            quality=quality,
+        )
+    if not payload:
+        raise HTTPException(status_code=503, detail="摄像头未生成 JPEG 帧")
+    return {
+        "payload": payload,
+        "actual_resolution": actual_resolution,
+        "preview_resolution": f"{int(preview_width)}x{int(preview_height)}",
+        "timestamp_ns": frame.timestamp_ns,
+        "frame_format": getattr(frame, "frame_format", "unknown"),
+        "physical_id": getattr(frame, "physical_id", ""),
+    }
+
+
+def _recognize_camera_reserved(
+    device: str,
+    width: int,
+    height: int,
+    session: str | None,
+    options: CameraRecognitionOptions,
+) -> dict[str, Any]:
+    """Keep camera ownership through capture and the serialized NPU operation."""
+
+    with _camera_reservation(session):
+        _camera_contract(device)
+        frame = WORKBENCH.capture_camera_frame(
+            device,
+            width,
+            height,
+            encode_jpeg=False,
+            session=session,
+        )
+        return _recognition_payload(
+            frame.rgb,
+            options,
+            source="camera",
+            device=device,
+            requested_resolution=options.resolution,
+            camera_resolution=_image_resolution(frame.rgb),
+            roi_config=None,
+        )
+
+
+def _prepare_enrollment_sample(
+    image: Any,
+    assume_roi: bool,
+    options: EnrollmentOptions,
+    metadata: dict[str, Any],
+) -> dict[str, Any]:
+    """Run ROI detection, archiving, and preview encoding in a worker thread."""
+
+    result, error = service_layer._extract(
+        image,
+        assume_roi,
+        detector_id=options.detector_id,
+        roi_config=None,
+    )
+    if error or result.roi is None:
+        raise HTTPException(status_code=422, detail=error or "ROI 提取失败")
+    capture_id = _safe_capture_save(
+        original=image,
+        roi=result.roi,
+        metadata={
+            **metadata,
+            "roi_ok": True,
+            "quality": _jsonable(result.quality),
+            "geometry": _jsonable(result.geometry),
+            "roi_pipeline_id": ROI_PIPELINE_ID,
+            "status": "enrollment_selected",
+        },
+    )
+    if not capture_id:
+        raise HTTPException(status_code=503, detail="无法保存入选采集样本")
+    return {
+        "result": result,
+        "capture_id": capture_id,
+        "preview_url": _frame_data_url(result.preview),
+        "roi_url": _frame_data_url(result.roi, image_format=".png"),
+        "quality": _jsonable(result.quality),
+        "geometry": _jsonable(result.geometry),
+        "actual_resolution": _image_resolution(image),
+    }
 
 
 def _camera_physical_id(device: str | None) -> str:
@@ -1397,13 +2528,13 @@ def _status_payload() -> dict[str, Any]:
         # CPU/EDCC and unadmitted candidates remain available from
         # /api/candidates for research auditing, never from this live asset
         # summary used by the touch UI.
-        models = [_model_payload(spec) for spec in _production_model_specs()]
+        models = [_model_payload(spec) for spec in _selectable_model_specs()]
         datasets = _status_items(_records(dataset_frame), "datasets")
         cameras = _status_items(_records(camera_frame), "cameras")
     except Exception as exc:  # status must remain usable when optional tools are absent
         summary = {"status": "warning", "text": f"状态读取部分失败: {exc}"}
         summary.update({"message": summary["text"], "camera_count": len(_camera_payload())})
-        models = [_model_payload(spec) for spec in _production_model_specs()]
+        models = [_model_payload(spec) for spec in _selectable_model_specs()]
         datasets = [_dataset_payload(item) for item in load_dataset_manifest()["datasets"]]
         cameras = _camera_payload()
     return {"summary": _jsonable(summary), "models": models, "datasets": datasets, "cameras": cameras}
@@ -1428,7 +2559,7 @@ def _session_response(state: EnrollmentState, *, status: str | None = None, **ex
         "person_id": state.options.person_id,
         "display_name": state.options.display_name,
         "palm_side": state.options.palm_side,
-        "palm_side_verification": "detector_required_match",
+        "palm_id": state.completed_palm_id,
         "countdown_remaining": state.countdown_remaining,
         "detection_boxes": list(state.detection_boxes),
         "sample_count": len(state.samples),
@@ -1466,43 +2597,41 @@ def _session_response(state: EnrollmentState, *, status: str | None = None, **ex
 def _validate_enrollment_identity(options: EnrollmentOptions) -> tuple[str, str, str]:
     person_id = (options.person_id or "").strip()
     display_name = (options.display_name or "").strip() or person_id
-    palm_side = (options.palm_side or "").strip().lower()
     if not person_id:
         raise HTTPException(status_code=422, detail="人员编号为必填稳定主键")
     if ":" in person_id:
         raise HTTPException(status_code=422, detail="人员编号不能包含 ':'")
-    if palm_side not in {"left", "right"}:
-        raise HTTPException(status_code=422, detail="掌侧必须为 left 或 right")
     if options.mode not in {"self_service", "assisted"}:
         raise HTTPException(status_code=422, detail="注册模式必须为 self_service 或 assisted")
+    palm_side = str(options.palm_side or "palm").strip().lower()
+    if palm_side not in {"palm", "left", "right"}:
+        raise HTTPException(status_code=422, detail="手掌侧别必须为 left、right 或 palm")
+    options.palm_side = palm_side
     return person_id, display_name, palm_side
 
 
-def _enrollment_side_mismatch_reason(requested_side: str, detected_side: str | None) -> str | None:
-    """Return a rejection reason when detector and operator side disagree."""
-    if requested_side not in {"left", "right"}:
-        raise ValueError("requested enrollment palm side is invalid")
-    if detected_side not in {"left", "right"}:
-        return "检测掌侧无效，无法注册"
-    if detected_side == requested_side:
-        return None
-    requested_name = "左掌" if requested_side == "left" else "右掌"
-    detected_name = "左掌" if detected_side == "left" else "右掌"
-    return f"检测到{detected_name}，与当前选择的{requested_name}不一致"
-
-
-def _cleanup_enrollment_captures(state: EnrollmentState) -> None:
+def _cleanup_enrollment_captures(state: EnrollmentState) -> bool:
     capture_ids = list(state.capture_ids)
     if not capture_ids:
-        return
+        return True
     try:
         WORKBENCH.captures.cleanup_many(capture_ids)
     except Exception:
         logger.exception("unable to delete enrollment captures for session %s", state.session_id)
+        return False
+    with _SESSION_LOCK:
+        state.capture_ids = [
+            capture_id for capture_id in state.capture_ids if capture_id not in capture_ids
+        ]
+    return True
 
 
 def _stop_auto_capture(state: EnrollmentState) -> None:
+    global _AUTO_ENROLL_SESSION_ID
     state.stop_event.set()
+    with _AUTO_ENROLL_LOCK:
+        if _AUTO_ENROLL_SESSION_ID == state.session_id:
+            _AUTO_ENROLL_SESSION_ID = None
     if state.device and state.resolution:
         try:
             width, height = _parse_resolution(state.resolution)
@@ -1628,10 +2757,18 @@ def _complete_enrollment(state: EnrollmentState) -> dict[str, Any]:
             keep_capture_ids=new_capture_ids,
             roi_pipeline_id=ROI_PIPELINE_ID,
         )
-    except Exception:
-        # Do not report a committed template as failed.  The next explicit
-        # template deletion still retries physical image cleanup.
+    except Exception as exc:
+        # Do not report a committed template as failed, but retain exact purge
+        # coordinates for the next delete request or orderly shutdown.
         logger.exception("unable to remove replaced enrollment captures")
+        _record_capture_purge_failure(
+            model_id=state.options.model_id,
+            palm_id=replacement["palm_id"],
+            roi_pipeline_id=ROI_PIPELINE_ID,
+            error=exc,
+            template_deleted=False,
+            keep_capture_ids=new_capture_ids,
+        )
     return replacement
 
 
@@ -1665,11 +2802,11 @@ def _auto_capture_worker(state: EnrollmentState) -> None:
                     countdown_elapsed = elapsed
                     state.phase = "countdown"
                     state.countdown_remaining = max(1, int(AUTO_ENROLL_COUNTDOWN_SECONDS - countdown_elapsed + 0.99))
-                    state.guide = f"请在画面中保留一只手掌，{state.countdown_remaining} 秒后开始"
+                    state.guide = f"请在画面中保留一只掌心，{state.countdown_remaining} 秒后开始"
                 else:
                     state.countdown_remaining = 0
                     state.phase = "waiting_position"
-                    state.guide = "请在画面中保留一只手掌并保持稳定"
+                    state.guide = "请在画面中保留一只掌心并保持稳定"
             try:
                 frame = WORKBENCH.capture_camera_frame(
                     state.device,
@@ -1694,29 +2831,13 @@ def _auto_capture_worker(state: EnrollmentState) -> None:
             )
             with _SESSION_LOCK:
                 state.detection_boxes = [
-                    {"index": index, "bbox_xyxy": list(box.xyxy), "detection_score": box.score,
-                     "detected_palm_side": box.palm_side}
+                    {"index": index, "bbox_xyxy": list(box.xyxy),
+                     "detection_score": box.score}
                     for index, box in enumerate(boxes, start=1)
                 ]
-            detected_side: str | None = None
-            requested_side = (state.options.palm_side or "").strip().lower()
-            palm_side_match: bool | None = None
             if len(boxes) == 1:
-                detected_side = boxes[0].palm_side
-                palm_side_match = (
-                    detected_side == requested_side
-                    if requested_side in {"left", "right"}
-                    else None
-                )
-                mismatch_reason = _enrollment_side_mismatch_reason(
-                    requested_side, detected_side
-                )
-                if mismatch_reason is not None:
-                    error = mismatch_reason
-                    result = service_layer.RoiResult(False, reason=error)
-                else:
-                    result = WORKBENCH.preprocessor.extract_box(frame.rgb, boxes[0].xyxy)
-                    error = result.reason if not result.ok or result.roi is None else None
+                result = WORKBENCH.preprocessor.extract_box(frame.rgb, boxes[0].xyxy)
+                error = result.reason if not result.ok or result.roi is None else None
             else:
                 error = "未检测到手掌" if not boxes else "检测到多只手，注册时请只保留一只手"
                 result = service_layer.RoiResult(False, reason=error)
@@ -1727,21 +2848,16 @@ def _auto_capture_worker(state: EnrollmentState) -> None:
                 state.last_preview_url = _frame_data_url(preview)
                 state.last_roi_url = _frame_data_url(result.roi, image_format=".png")
                 state.last_quality = _jsonable(result.quality)
-                state.last_geometry = {
-                    **_jsonable(result.geometry),
-                    "detected_palm_side": detected_side,
-                    "requested_palm_side": requested_side,
-                    "detector_palm_side_match": palm_side_match,
-                }
+                state.last_geometry = _jsonable(result.geometry)
             if error or result.roi is None:
                 reason = error or "ROI 提取失败"
                 with _SESSION_LOCK:
                     state.rejection_counts[reason] = state.rejection_counts.get(reason, 0) + 1
                     state.last_error = reason
                     state.phase = "waiting_position"
-                    state.guide = "请在画面中保留一只手掌，调整距离和光照"
+                    state.guide = "请在画面中保留一只掌心，调整距离和光照"
                 if first_quality_at is None and now - started >= AUTO_ENROLL_WAITING_HAND_TIMEOUT_SECONDS:
-                    _set_enrollment_failure(state, "20 秒内未获得合格画面，请在画面中保留一只手掌后重试")
+                    _set_enrollment_failure(state, "20 秒内未获得合格画面，请保持一只掌心朝向摄像头后重试")
                     return
                 stable_since = None
                 previous_geometry = {}
@@ -1761,7 +2877,7 @@ def _auto_capture_worker(state: EnrollmentState) -> None:
                 previous_geometry = current_geometry
                 with _SESSION_LOCK:
                     state.phase = "stabilizing"
-                    state.guide = "画面中保留一只手掌，保持画面稳定"
+                    state.guide = "画面中保留一只掌心，保持画面稳定"
                 time.sleep(AUTO_ENROLL_FRAME_INTERVAL_SECONDS)
                 continue
             previous_geometry = current_geometry
@@ -1799,8 +2915,6 @@ def _auto_capture_worker(state: EnrollmentState) -> None:
                     "template_namespace": service_layer._template_namespace(state.options.model_id, state.options.backend, state.options.precision),
                     "person_id": state.options.person_id,
                     "palm_side": state.options.palm_side,
-                    "detected_palm_side": detected_side,
-                    "detector_palm_side_match": palm_side_match,
                     "requested_resolution": state.resolution,
                     "actual_resolution": _image_resolution(frame.rgb),
                     "roi_mode": "detected_bbox",
@@ -1859,6 +2973,7 @@ def _auto_capture_worker(state: EnrollmentState) -> None:
                     return
                 with _SESSION_LOCK:
                     state.phase = "completed"
+                    state.completed_palm_id = str(replacement["palm_id"])
                     state.guide = f"已保存 {replacement['palm_id']} 的 5 个掌纹样本"
                     state.completed_at = time.time()
                 return
@@ -1893,6 +3008,11 @@ def _evaluation_response(state: EvaluationState) -> dict[str, Any]:
         "backend": state.request.backend,
         "precision": state.request.precision,
         "timeout_seconds": state.request.timeout_seconds,
+        "timeout_enforcement": "phase_boundaries",
+        "timeout_is_hard_limit": False,
+        "timeout_limitation": (
+            "当前 NPU 调用不能在进程内安全强制中断；超时只在评测阶段和进度边界检查。"
+        ),
         "metrics": _jsonable(metrics),
         "performance": _jsonable(performance),
         "report_url": f"/api/evaluations/{state.evaluation_id}/report" if state.reports else None,
@@ -1903,18 +3023,32 @@ def _evaluation_response(state: EvaluationState) -> dict[str, Any]:
 
 
 def _candidate_inventory() -> list[dict[str, Any]]:
-    """Expose only candidates selected for the current release UI.
+    """Expose every audited candidate while preserving release selection.
 
-    The full 28-item research audit remains available to offline tooling and
-    its reports.  The serving UI intentionally hides candidates that have no
-    reproducible NPU runtime path or are not palmprint embedding models.
+    The full candidate manifest remains visible for audit.  The runtime
+    allow-list is reported separately by the endpoint response and by each
+    row's ``runtime_selected``/``archived`` fields.
     """
 
     try:
-        candidates = WORKBENCH.registry.runtime_candidates()
+        candidates = WORKBENCH.registry.candidates()
     except (OSError, ValueError, json.JSONDecodeError, AttributeError):
         candidates = []
     runtime = {spec.id: spec for spec in _runtime_specs()}
+    production_ids = set(runtime)
+    active_ids = set(WORKBENCH.registry.runtime_candidate_ids())
+    if RELEASE_PROFILE == MANUAL_TEST_PROFILE:
+        for candidate in candidates:
+            if candidate.id in runtime or not candidate.raw.get("manual_test_enabled"):
+                continue
+            try:
+                runtime[candidate.id] = (
+                    WORKBENCH.registry.manual_test_candidate_embedding_spec(
+                        candidate.id
+                    )
+                )
+            except (KeyError, OSError, RuntimeError, ValueError):
+                continue
     campaign_status: dict[str, dict[str, Any]] = {}
     campaign_index = REPORT_DIR / "candidates" / "index.json"
     try:
@@ -1993,8 +3127,12 @@ def _candidate_inventory() -> list[dict[str, Any]]:
         export_status = conversion.get("onnx_status", raw.get("export_status", "pending"))
         usable = False
         eligibility_reason = raw.get("eligibility_reason")
-        production_listed = False
-        production_enabled = bool(raw.get("production_enabled", False))
+        production_listed = candidate.id in production_ids
+        production_enabled = bool(
+            production_listed
+            and spec is not None
+            and spec.raw.get("production_enabled", False)
+        )
         admission_status = "pending"
         admission_reasons = list(admission.reasons)
         if spec is not None and spec.kind == "embedding":
@@ -2003,8 +3141,9 @@ def _candidate_inventory() -> list[dict[str, Any]]:
             export_status = "ready" if any(value == "ready" for value in model_payload.get("status", {}).values()) else export_status
             usable = bool(model_payload.get("usable_for_recognition"))
             eligibility_reason = model_payload.get("eligibility_reason") or eligibility_reason
-            production_listed = True
-            production_enabled = bool(raw.get("production_enabled", False))
+            production_enabled = bool(
+                production_listed and spec.raw.get("production_enabled", False)
+            )
             manual_pending = bool(spec.raw.get("manual_test_pending", False))
             admission_status = (
                 "manual_test_pending" if manual_pending and usable
@@ -2031,6 +3170,8 @@ def _candidate_inventory() -> list[dict[str, Any]]:
             "candidate_id": candidate.id,
             "display_name": candidate.display_name,
             "family": candidate.family,
+            "runtime_selected": candidate.id in active_ids,
+            "archived": candidate.id not in active_ids,
             "task_type": _candidate_task_type(candidate),
             "task": candidate.task,
             "modality": candidate.modality,
@@ -2064,6 +3205,7 @@ def _candidate_inventory() -> list[dict[str, Any]]:
             "metrics": raw.get("metrics", {}),
             "performance": raw.get("performance", {}),
             "na_reasons": raw.get("na_reasons", {}),
+            "audit_metadata": raw,
             "campaign_status": campaign.get("status", "not_started"),
             "campaign_reasons": campaign.get("reasons", []),
             "campaign_generated_at": campaign.get("generated_at"),
@@ -2073,16 +3215,876 @@ def _candidate_inventory() -> list[dict[str, Any]]:
     return rows
 
 
-def _production_model_specs() -> list[Any]:
-    """Return only NPU-admitted embedding models for the production API."""
+def _cached_artifact_sha256(path: Path, *, size: int, mtime_ns: int) -> str:
+    key = (str(path.resolve()), int(size), int(mtime_ns))
+    with _ARTIFACT_HASH_LOCK:
+        cached = _ARTIFACT_HASH_CACHE.get(key)
+    if cached is not None:
+        return cached
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(4 * 1024 * 1024), b""):
+            digest.update(block)
+    actual = digest.hexdigest()
+    with _ARTIFACT_HASH_LOCK:
+        for old_key in [item for item in _ARTIFACT_HASH_CACHE if item[0] == key[0]]:
+            _ARTIFACT_HASH_CACHE.pop(old_key, None)
+        _ARTIFACT_HASH_CACHE[key] = actual
+    return actual
+
+
+def _inventory_asset_path(value: Any) -> Path | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    normalized = value.replace("\\", "/")
+    if normalized.startswith("/") or (
+        len(normalized) > 2 and normalized[1] == ":"
+    ):
+        return None
+    root = MODEL_ASSET_ROOT.resolve()
+    candidates = [root / normalized]
+    if not normalized.startswith("models/"):
+        candidates.append(root / "models" / normalized)
+    safe_candidates: list[Path] = []
+    for path in candidates:
+        resolved = path.resolve()
+        try:
+            resolved.relative_to(root)
+        except ValueError:
+            continue
+        safe_candidates.append(resolved)
+        if resolved.exists():
+            return resolved
+    return safe_candidates[0] if safe_candidates else None
+
+
+def _inventory_artifact_status(
+    path_value: Any,
+    *,
+    expected_bytes: Any,
+    expected_sha256: Any,
+    kind: str,
+    precision: str | None = None,
+    tier: str | None = None,
+) -> dict[str, Any]:
+    expected_size = (
+        int(expected_bytes)
+        if isinstance(expected_bytes, int)
+        and not isinstance(expected_bytes, bool)
+        and expected_bytes > 0
+        else None
+    )
+    expected_hash = (
+        str(expected_sha256).lower()
+        if isinstance(expected_sha256, str)
+        and len(expected_sha256) == 64
+        and all(character in "0123456789abcdef" for character in expected_sha256.lower())
+        else None
+    )
+    path = _inventory_asset_path(path_value)
+    display_path = str(path.relative_to(MODEL_ASSET_ROOT.resolve())) if path is not None else None
+    row: dict[str, Any] = {
+        "path": display_path,
+        "bytes": expected_size,
+        "sha256": expected_hash,
+        "actual_bytes": None,
+        "actual_sha256": None,
+        "exists": False,
+        "file_present": False,
+        "size_match": None if expected_size is None else False,
+        "hash_match": None if expected_hash is None else False,
+        "kind": kind,
+        "precision": precision,
+        "tier": tier.upper() if isinstance(tier, str) and tier else None,
+        "status": "invalid_path",
+        "available": False,
+        "reason": "artifact path is missing or unsafe",
+    }
+    if path is None:
+        return row
+    try:
+        stat = path.stat()
+    except OSError as exc:
+        row["status"] = "missing"
+        row["reason"] = f"artifact is missing: {display_path}: {exc}"
+        return row
+    row["file_present"] = path.is_file()
+    row["exists"] = row["file_present"]
+    row["actual_bytes"] = int(stat.st_size)
+    if not row["file_present"]:
+        row["status"] = "not_regular_file"
+        row["reason"] = f"artifact is not a regular file: {display_path}"
+        return row
+    if expected_size is not None:
+        row["size_match"] = int(stat.st_size) == expected_size
+        if not row["size_match"]:
+            row["status"] = "size_mismatch"
+            row["reason"] = (
+                f"artifact byte count mismatch: expected {expected_size}, "
+                f"got {int(stat.st_size)}"
+            )
+            return row
+    if expected_hash is not None:
+        try:
+            actual_hash = _cached_artifact_sha256(
+                path,
+                size=stat.st_size,
+                mtime_ns=stat.st_mtime_ns,
+            )
+        except OSError as exc:
+            row["status"] = "unreadable"
+            row["reason"] = f"artifact SHA-256 cannot be read: {display_path}: {exc}"
+            return row
+        row["actual_sha256"] = actual_hash
+        row["hash_match"] = actual_hash == expected_hash
+        if not row["hash_match"]:
+            row["status"] = "hash_mismatch"
+            row["reason"] = f"artifact SHA-256 mismatch: {display_path}"
+            return row
+    row["status"] = "ready" if expected_size is not None and expected_hash else "present_unverified"
+    row["available"] = row["status"] == "ready"
+    row["reason"] = (
+        None
+        if row["available"]
+        else "byte count or SHA-256 is not declared"
+    )
+    return row
+
+
+def _release_runtime_tier() -> str | None:
+    try:
+        payload = json.loads((ROOT / "release_manifest.json").read_text(encoding="utf-8"))
+        runtime = payload.get("runtime", {}) if isinstance(payload, dict) else {}
+        tier = runtime.get("compute_tier") if isinstance(runtime, dict) else None
+        normalized = str(tier or "").strip().upper()
+        return normalized if normalized in {"8T", "20T"} else None
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        return None
+
+
+def _inventory_row(
+    model_id: str,
+    *,
+    display_name: str,
+    category: str,
+) -> dict[str, Any]:
+    return {
+        "id": model_id,
+        "display_name": display_name or model_id,
+        "category": category,
+        "task_type": "unknown",
+        "modality": "unknown",
+        "input_contract": None,
+        "input_shape": None,
+        "output_kind": "unknown",
+        "backend": None,
+        "precision": None,
+        "backend_variants": [],
+        "precision_variants": [],
+        "available_backends": [],
+        "precision_options": [],
+        "source": None,
+        "revision": None,
+        "license": "NOASSERTION",
+        "production_admitted": False,
+        "production_enabled": False,
+        "manual_test_pending": False,
+        "execution_scope": "offline_only",
+        "intended_execution_scope": "offline_only",
+        "available": False,
+        "runnable": False,
+        "reasons": [],
+        "artifacts": [],
+        "input_kind": "unknown",
+        "manifest_membership": [],
+        "_artifact_available": None,
+        "_production_runnable": None,
+        "_manual_runnable": None,
+        "_detector_runnable": None,
+        "_candidate_runtime_runnable": None,
+        "_tier_scoped": False,
+        "_runtime_member": False,
+    }
+
+
+def _append_unique_text(values: list[str], value: Any) -> None:
+    if value is None:
+        return
+    text = str(value).strip()
+    if text and text not in values:
+        values.append(text)
+
+
+def _candidate_output_kind(candidate: Any) -> str:
+    raw = dict(getattr(candidate, "raw", {}) or {})
+    explicit = raw.get("output_kind")
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()
+    task_type = _candidate_task_type(candidate)
+    return {
+        "embedding": "embedding",
+        "vein_embedding": "embedding",
+        "classifier": "logits",
+        "vein_classifier": "logits",
+        "roi": "transform",
+        "detector": "detections",
+        "segmentation": "mask",
+        "code": "code",
+        "sdk": "sdk_result",
+    }.get(task_type, "unknown")
+
+
+def _candidate_input_kind(candidate: Any) -> str:
+    raw = dict(getattr(candidate, "raw", {}) or {})
+    explicit = raw.get("input_kind")
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()
+    contract = str(raw.get("input_contract", "")).lower()
+    if "two rgb" in contract or "paired" in contract:
+        return "rgb_pair"
+    if "rgb" in contract:
+        return "rgb"
+    if "gray" in contract or "uint8 grayscale" in contract:
+        return "gray"
+    return "unknown"
+
+
+def _candidate_artifact_rows(
+    candidate: Any,
+    *,
+    release_tier: str | None,
+) -> list[dict[str, Any]]:
+    raw = dict(getattr(candidate, "raw", {}) or {})
+    rows: list[dict[str, Any]] = []
+    weights = raw.get("weights", {})
+    artifacts = weights.get("artifacts", []) if isinstance(weights, dict) else []
+    artifact_items = artifacts if isinstance(artifacts, list) else []
+    for artifact in artifact_items:
+        if not isinstance(artifact, dict) or not artifact.get("local_path"):
+            continue
+        filename = str(artifact.get("filename") or artifact["local_path"])
+        kind = "checkpoint" if "checkpoint" in filename.lower() or filename.endswith((".pth", ".pt", ".h5", ".mat")) else "weights"
+        if filename.lower().endswith(".onnx"):
+            kind = "onnx"
+        if filename.lower().endswith(".om"):
+            kind = "om"
+        rows.append(
+            _inventory_artifact_status(
+                artifact.get("local_path"),
+                expected_bytes=artifact.get("bytes"),
+                expected_sha256=artifact.get("sha256"),
+                kind=kind,
+                tier=release_tier if kind == "om" else None,
+            )
+        )
+    conversion = raw.get("conversion", {})
+    if isinstance(conversion, dict):
+        onnx_path = conversion.get("onnx_path")
+        if onnx_path:
+            rows.append(
+                _inventory_artifact_status(
+                    onnx_path,
+                    expected_bytes=conversion.get("onnx_bytes"),
+                    expected_sha256=conversion.get("onnx_sha256"),
+                    kind="onnx",
+                )
+            )
+        om_paths = conversion.get("om_paths", {})
+        if isinstance(om_paths, dict):
+            for precision, om_path in om_paths.items():
+                expected_bytes = conversion.get(f"{precision}_bytes")
+                expected_sha = conversion.get(f"{precision}_sha256")
+                rows.append(
+                    _inventory_artifact_status(
+                        om_path,
+                        expected_bytes=expected_bytes,
+                        expected_sha256=expected_sha,
+                        kind="om",
+                        precision=str(precision),
+                        tier=release_tier,
+                    )
+                )
+    contract_path = raw.get("contract_path")
+    if contract_path:
+        rows.append(
+            _inventory_artifact_status(
+                contract_path,
+                expected_bytes=None,
+                expected_sha256=None,
+                kind="contract",
+            )
+        )
+    return rows
+
+
+def _merge_artifact_rows(
+    destination: list[dict[str, Any]],
+    additions: list[dict[str, Any]],
+) -> None:
+    by_key = {
+        (row.get("path"), row.get("kind"), row.get("precision")): row
+        for row in destination
+    }
+    for artifact in additions:
+        key = (
+            artifact.get("path"),
+            artifact.get("kind"),
+            artifact.get("precision"),
+        )
+        existing = by_key.get(key)
+        if existing is None:
+            copied = dict(artifact)
+            destination.append(copied)
+            by_key[key] = copied
+            continue
+        if artifact.get("hash_match") is True and existing.get("hash_match") is not True:
+            existing.update(artifact)
+        else:
+            for field, value in artifact.items():
+                if existing.get(field) in (None, "", [], {}) and value not in (None, "", [], {}):
+                    existing[field] = value
+
+
+def _inventory_tier_reasons(row: Mapping[str, Any], observed_tier: str | None) -> list[str]:
+    if not row.get("_tier_scoped"):
+        return []
+    tiers = sorted(
+        {
+            str(artifact.get("tier")).upper()
+            for artifact in row.get("artifacts", [])
+            if artifact.get("kind") == "om" and artifact.get("tier")
+        }
+    )
+    if not tiers:
+        return []
+    if not observed_tier:
+        return ["无法确认当前板卡算力档，不能把该制品标记为可运行"]
+    if observed_tier not in tiers:
+        return [
+            f"制品算力档 {', '.join(tiers)} 与当前板卡 {observed_tier} 不匹配"
+        ]
+    return []
+
+
+def _build_model_inventory() -> dict[str, Any]:
+    """Build the deduplicated inventory across every model metadata source."""
+
+    rows_by_id: dict[str, dict[str, Any]] = {}
+    memberships: dict[str, list[str]] = {}
+
+    def ensure(model_id: str, display_name: str, category: str) -> dict[str, Any]:
+        row = rows_by_id.get(model_id)
+        if row is None:
+            row = _inventory_row(
+                model_id,
+                display_name=display_name,
+                category=category,
+            )
+            rows_by_id[model_id] = row
+        return row
+
+    def add_membership(row: dict[str, Any], membership: str) -> None:
+        if membership not in row["manifest_membership"]:
+            row["manifest_membership"].append(membership)
+        memberships.setdefault(membership, [])
+        if row["id"] not in memberships[membership]:
+            memberships[membership].append(row["id"])
+
+    selectable_specs = _runtime_specs()
+    runtime_tier = _release_runtime_tier()
+    runtime_candidate_ids = set(WORKBENCH.registry.runtime_candidate_ids())
+
+    for spec in selectable_specs:
+        payload = _model_payload(spec)
+        manual_candidate = bool(spec.raw.get("manual_test_candidate", False))
+        row = ensure(
+            spec.id,
+            spec.display_name,
+            "candidate" if manual_candidate else "production",
+        )
+        add_membership(
+            row,
+            "manual_test_models" if manual_candidate else "production_models",
+        )
+        row.update(
+            {
+                "display_name": spec.display_name,
+                "task_type": "embedding",
+                "modality": "palmprint",
+                "input_contract": (
+                    f"{spec.input_range}; shape {list(spec.input_shape)}"
+                ),
+                "input_shape": list(spec.input_shape),
+                "output_kind": "embedding",
+                "backend": "npu" if payload.get("available_backends") else None,
+                "precision": PRODUCTION_PRECISION,
+                "backend_variants": list(payload.get("available_backends", [])),
+                "precision_variants": list(payload.get("precision_options", [])),
+                "source": spec.source,
+                "revision": spec.revision,
+                "license": spec.license,
+                "production_admitted": not manual_candidate,
+                "manual_test_pending": bool(
+                    manual_candidate
+                    or payload.get("manual_test_pending", False)
+                ),
+                "input_kind": "gray" if spec.input_shape[1:2] == (1,) else "rgb",
+                "intended_execution_scope": (
+                    "manual_test" if manual_candidate else "production"
+                ),
+                "_production_runnable": bool(
+                    payload.get("usable_for_recognition", False)
+                ),
+            }
+        )
+        for reason in payload.get("asset_status", {}).get("reasons", []):
+            _append_unique_text(row["reasons"], reason)
+        for asset_kind, asset in payload.get("asset_status", {}).get("assets", {}).items():
+            if not isinstance(asset, dict):
+                continue
+            row["artifacts"].append(
+                {
+                    "path": asset.get("path"),
+                    "bytes": asset.get("expected_bytes"),
+                    "sha256": asset.get("expected_sha256"),
+                    "actual_bytes": asset.get("actual_bytes"),
+                    "actual_sha256": asset.get("actual_sha256"),
+                    "exists": bool(asset.get("exists", False)),
+                    "file_present": bool(asset.get("exists", False)),
+                    "size_match": bool(asset.get("bytes_match", False)),
+                    "hash_match": asset.get("sha256_match"),
+                    "kind": "onnx" if asset_kind == "reference_onnx" else "om",
+                    "precision": (
+                        PRODUCTION_PRECISION
+                        if asset_kind == "mixed_fp16_om"
+                        else None
+                    ),
+                    "tier": None,
+                    "status": asset.get("status"),
+                    "available": asset.get("status") == "ready",
+                    "reason": (
+                        None
+                        if asset.get("status") in {"ready", "optional_missing"}
+                        else f"{asset_kind} asset is not ready"
+                    ),
+                }
+            )
+        om_assets = [
+            artifact
+            for artifact in row["artifacts"]
+            if artifact.get("kind") == "om"
+        ]
+        row["_artifact_available"] = bool(om_assets) and all(
+            artifact.get("status") == "ready" for artifact in om_assets
+        )
+
+    candidate_rows = _candidate_inventory()
+    candidates = {candidate.id: candidate for candidate in WORKBENCH.registry.candidates()}
+    for candidate_row in candidate_rows:
+        candidate = candidates.get(str(candidate_row["id"]))
+        if candidate is None:
+            continue
+        row = ensure(candidate.id, candidate.display_name, "candidate")
+        add_membership(row, "candidate_manifest")
+        raw = dict(candidate.raw)
+        if not row.get("source"):
+            row["source"] = candidate_row.get("source") or candidate.source
+        if not row.get("revision"):
+            row["revision"] = candidate_row.get("revision") or candidate.revision
+        if row.get("license") in (None, "", "NOASSERTION"):
+            row["license"] = candidate.license
+        row.update(
+            {
+                "display_name": candidate.display_name,
+                "task_type": _candidate_task_type(candidate),
+                "modality": candidate.modality,
+                "input_contract": raw.get("input_contract"),
+                "input_shape": (
+                    list(candidate.input_shape)
+                    if candidate.input_shape is not None
+                    else None
+                ),
+                "output_kind": _candidate_output_kind(candidate),
+                "backend_variants": list(candidate.available_backends),
+                "precision_variants": (
+                    [PRODUCTION_PRECISION]
+                    if "npu" in candidate.available_backends
+                    else ["origin"] if "cpu" in candidate.available_backends else []
+                ),
+                "backend": (
+                    "npu"
+                    if "npu" in candidate.available_backends
+                    else "cpu" if "cpu" in candidate.available_backends else None
+                ),
+                "precision": (
+                    PRODUCTION_PRECISION
+                    if "npu" in candidate.available_backends
+                    else "origin" if "cpu" in candidate.available_backends else None
+                ),
+                "manual_test_pending": bool(
+                    candidate_row.get("manual_test_pending", False)
+                ),
+                "input_kind": _candidate_input_kind(candidate),
+            }
+        )
+        if candidate.id in runtime_candidate_ids and candidate.raw.get(
+            "manual_test_enabled"
+        ):
+            row["intended_execution_scope"] = "manual_test"
+            row["_manual_runnable"] = bool(
+                candidate_row.get("usable_for_recognition", False)
+            )
+        elif row["intended_execution_scope"] == "offline_only":
+            _append_unique_text(
+                row["reasons"],
+                "仅用于离线审查，未开放 HTTP 执行",
+            )
+        _merge_artifact_rows(
+            row["artifacts"],
+            _candidate_artifact_rows(candidate, release_tier=runtime_tier),
+        )
+
+    for detector in _detector_catalog_payload():
+        row = ensure(
+            str(detector["id"]),
+            str(detector.get("display_name") or detector["id"]),
+            "detector",
+        )
+        add_membership(row, "detector_manifest")
+        artifact = dict(detector.get("artifact_status", {}))
+        if artifact and not artifact.get("tier"):
+            artifact["tier"] = runtime_tier
+        row.update(
+            {
+                "display_name": str(
+                    detector.get("display_name") or detector["id"]
+                ),
+                "task_type": "detector",
+                "modality": "palmprint",
+                "input_contract": (
+                    f"{detector.get('catalog_status')}; "
+                    f"{detector.get('geometry')}; family {detector.get('family')}"
+                ),
+                "input_shape": detector.get("input_shape"),
+                "output_kind": "detections",
+                "backend": "npu",
+                "precision": PRODUCTION_PRECISION,
+                "backend_variants": ["npu"],
+                "precision_variants": [PRODUCTION_PRECISION],
+                "input_kind": "rgb",
+                "manual_test_pending": (
+                    detector.get("catalog_status") == "manual_test_pending"
+                ),
+                "intended_execution_scope": "manual_test",
+                "_detector_runnable": bool(detector.get("available", False)),
+                "_artifact_available": bool(detector.get("available", False)),
+                "_tier_scoped": True,
+            }
+        )
+        if artifact:
+            _merge_artifact_rows(row["artifacts"], [artifact])
+        _append_unique_text(row["reasons"], detector.get("reason"))
+
+    candidate_audit_by_id = candidates
+    for spec in candidate_specs():
+        candidate_id = str(spec["id"])
+        row = ensure(
+            candidate_id,
+            str(spec.get("display_name") or candidate_id),
+            "candidate_runtime",
+        )
+        add_membership(row, "candidate_runtime_manifest")
+        matching = candidate_audit_by_id.get(candidate_id)
+        if matching is None:
+            prefix = candidate_id.split("_", 1)[0] + "_"
+            matching = next(
+                (
+                    candidate
+                    for candidate in candidate_audit_by_id.values()
+                    if candidate.id.startswith(prefix)
+                ),
+                None,
+            )
+        artifact = candidate_asset_status(spec)
+        artifact["tier"] = artifact.get("tier") or runtime_tier
+        artifact["precision"] = artifact.get("precision") or str(
+            spec.get("precision") or PRODUCTION_PRECISION
+        )
+        row.update(
+            {
+                "display_name": str(
+                    spec.get("display_name") or row["display_name"]
+                ),
+                "task_type": str(spec.get("task_type") or "unknown"),
+                "modality": str(spec.get("modality") or "unknown"),
+                "input_contract": (
+                    f"{spec.get('input_kind')} {spec.get('input_shape')}"
+                ),
+                "input_shape": spec.get("input_shape"),
+                "output_kind": str(spec.get("output_kind") or "unknown"),
+                "backend": "npu",
+                "precision": str(
+                    spec.get("precision") or PRODUCTION_PRECISION
+                ),
+                "backend_variants": ["npu"],
+                "precision_variants": [
+                    str(spec.get("precision") or PRODUCTION_PRECISION)
+                ],
+                "source": (
+                    row.get("source")
+                    or (matching.source if matching is not None else None)
+                ),
+                "revision": (
+                    row.get("revision")
+                    or (matching.revision if matching is not None else None)
+                ),
+                "license": (
+                    matching.license
+                    if matching is not None
+                    else row.get("license", "NOASSERTION")
+                ),
+                "manual_test_pending": bool(
+                    spec.get("manual_test_pending", True)
+                ),
+                "input_kind": str(spec.get("input_kind") or "unknown"),
+                "intended_execution_scope": "manual_test",
+                "_candidate_runtime_runnable": True,
+                "_artifact_available": bool(artifact.get("available", False)),
+                "_tier_scoped": True,
+                "_runtime_member": True,
+            }
+        )
+        _merge_artifact_rows(row["artifacts"], [artifact])
+        _append_unique_text(row["reasons"], artifact.get("reason"))
+        if RELEASE_PROFILE == MANUAL_TEST_PROFILE:
+            row["reasons"] = [
+                reason
+                for reason in row["reasons"]
+                if "未开放 HTTP 执行" not in str(reason)
+            ]
+
+    try:
+        board = WORKBENCH.registry.board_environment()
+        observed_tier = board.compute_tier
+        board_payload = {
+            "observed": bool(board.observed),
+            "npu_model": board.npu_model,
+            "compute_tier": board.compute_tier,
+            "evidence": board.evidence,
+        }
+    except Exception as exc:
+        observed_tier = None
+        board_payload = {
+            "observed": False,
+            "npu_model": None,
+            "compute_tier": None,
+            "evidence": f"{type(exc).__name__}: {exc}",
+        }
+
+    priority = {
+        "production": 4,
+        "detector": 3,
+        "candidate_runtime": 2,
+        "candidate": 1,
+    }
+    result_rows: list[dict[str, Any]] = []
+    for row in rows_by_id.values():
+        category = max(
+            row["manifest_membership"],
+            key=lambda membership: {
+                "production_models": priority["production"],
+                "detector_manifest": priority["detector"],
+                "candidate_runtime_manifest": priority["candidate_runtime"],
+                "candidate_manifest": priority["candidate"],
+            }.get(membership, 0),
+        )
+        row["category"] = {
+            "production_models": "production",
+            "detector_manifest": "detector",
+            "candidate_runtime_manifest": "candidate_runtime",
+            "candidate_manifest": "candidate",
+        }[category]
+        row["manifest_membership"] = [
+            membership
+            for membership in (
+                "production_models",
+                "manual_test_models",
+                "detector_manifest",
+                "candidate_manifest",
+                "candidate_runtime_manifest",
+            )
+            if membership in row["manifest_membership"]
+        ]
+        row["available"] = bool(row.get("_artifact_available", False))
+        tier_reasons = _inventory_tier_reasons(row, observed_tier)
+        for reason in tier_reasons:
+            _append_unique_text(row["reasons"], reason)
+        if row["production_admitted"]:
+            runnable = bool(row.get("_production_runnable", False))
+        elif row["category"] == "detector":
+            runnable = bool(row.get("_detector_runnable", False)) and not tier_reasons
+        elif row["category"] == "candidate_runtime":
+            runnable = (
+                RELEASE_PROFILE == MANUAL_TEST_PROFILE
+                and bool(row.get("_candidate_runtime_runnable", False))
+                and row["available"]
+                and not tier_reasons
+            )
+            if RELEASE_PROFILE != MANUAL_TEST_PROFILE:
+                _append_unique_text(
+                    row["reasons"],
+                    "测试执行仅在 RELEASE_PROFILE=manual_test 时开放",
+                )
+        elif row.get("_manual_runnable") is not None:
+            runnable = (
+                RELEASE_PROFILE == MANUAL_TEST_PROFILE
+                and bool(row.get("_manual_runnable"))
+                and row["available"]
+            )
+            if RELEASE_PROFILE != MANUAL_TEST_PROFILE:
+                _append_unique_text(
+                    row["reasons"],
+                    "人工测试候选仅在 manual_test 发行通道可用",
+                )
+        else:
+            runnable = False
+        row["runnable"] = runnable
+        if not row["available"] and row.get("intended_execution_scope") in {
+            "production",
+            "manual_test",
+        }:
+            _append_unique_text(row["reasons"], "未发现完整的可执行制品校验记录")
+        if row["intended_execution_scope"] == "production":
+            row["execution_scope"] = "production"
+        elif row.get("intended_execution_scope") == "manual_test":
+            row["execution_scope"] = "manual_test"
+        elif row["backend_variants"] or row["artifacts"]:
+            row["execution_scope"] = "offline_only"
+        else:
+            row["execution_scope"] = "unavailable"
+        row["test_execution_enabled"] = bool(
+            row.get("_runtime_member") and runnable
+        )
+        row["production_enabled"] = bool(row["production_admitted"])
+        row["available_backends"] = list(row["backend_variants"])
+        row["precision_options"] = list(row["precision_variants"])
+        row["artifact_status"] = row["artifacts"]
+        for internal in [key for key in row if key.startswith("_")]:
+            row.pop(internal, None)
+        result_rows.append(row)
+    result_rows.sort(key=lambda row: (row["category"], row["id"]))
+
+    category_counts: dict[str, int] = {
+        "production": 0,
+        "detector": 0,
+        "candidate": 0,
+        "candidate_runtime": 0,
+    }
+    membership_counts: dict[str, int] = {
+        "production_models": 0,
+        "detector_manifest": 0,
+        "candidate_manifest": 0,
+        "candidate_runtime_manifest": 0,
+    }
+    scope_counts: dict[str, int] = {
+        "production": 0,
+        "manual_test": 0,
+        "offline_only": 0,
+        "unavailable": 0,
+    }
+    task_type_counts: dict[str, int] = {}
+    for row in result_rows:
+        category_counts[row["category"]] = category_counts.get(row["category"], 0) + 1
+        scope_counts[row["execution_scope"]] = (
+            scope_counts.get(row["execution_scope"], 0) + 1
+        )
+        task_type_counts[row["task_type"]] = (
+            task_type_counts.get(row["task_type"], 0) + 1
+        )
+    for membership, ids in memberships.items():
+        membership_counts[membership] = len(ids)
+    return {
+        "release_profile": RELEASE_PROFILE,
+        "test_execution_enabled": RELEASE_PROFILE == MANUAL_TEST_PROFILE,
+        "test_endpoint": "/api/test/candidate-runs",
+        "counts": {
+            "total": len(result_rows),
+            "categories": category_counts,
+            "manifest_membership": membership_counts,
+            "execution_scope": scope_counts,
+            "task_types": task_type_counts,
+            "available": sum(row["available"] for row in result_rows),
+            "runnable": sum(row["runnable"] for row in result_rows),
+        },
+        "board_environment": board_payload,
+        "items": result_rows,
+    }
+
+
+def _candidate_runtime_inventory() -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    runtime_tier = _release_runtime_tier()
+    for spec in candidate_specs():
+        artifact = candidate_asset_status(spec)
+        row = {
+            "id": spec["id"],
+            "display_name": spec["display_name"],
+            "task_type": spec["task_type"],
+            "modality": spec["modality"],
+            "input_kind": spec["input_kind"],
+            "input_shape": spec["input_shape"],
+            "output_kind": spec["output_kind"],
+            "om_path": artifact.get("path") or spec["om_path"],
+            "bytes": artifact.get("bytes") or spec["bytes"],
+            "sha256": artifact.get("sha256") or spec["sha256"],
+            "production_enabled": False,
+            "manual_test_pending": bool(
+                spec.get("manual_test_pending", True)
+            ),
+            "tier": artifact.get("tier") or runtime_tier,
+            "runnable": False,
+            "available": False,
+            "reason": None,
+        }
+        row["artifact_status"] = artifact
+        row["file_present"] = artifact["file_present"]
+        row["size_match"] = artifact["size_match"]
+        row["hash_match"] = artifact["hash_match"]
+        row["available"] = bool(artifact["available"])
+        row["reason"] = artifact.get("reason")
+        row["runnable"] = bool(
+            row["available"] and RELEASE_PROFILE == MANUAL_TEST_PROFILE
+        )
+        rows.append(row)
+    return rows
+
+
+def _selectable_model_specs() -> list[Any]:
+    """Return usable embedding models for the active release profile."""
 
     result: list[Any] = []
     for spec in _runtime_specs():
         if spec.kind != "embedding":
             continue
-        if _model_payload(spec).get("usable_for_recognition", False):
-            result.append(spec)
+        payload = _model_payload(spec)
+        if not payload.get("usable_for_recognition", False):
+            continue
+        if RELEASE_PROFILE != MANUAL_TEST_PROFILE and not payload.get(
+            "production_listed", True
+        ):
+            continue
+        result.append(spec)
     return result
+
+
+def _production_model_specs() -> list[Any]:
+    """Compatibility alias for production-status callers."""
+
+    return [
+        spec
+        for spec in _selectable_model_specs()
+        if not spec.raw.get("manual_test_candidate", False)
+    ]
 
 
 def _comparison_response(state: ComparisonState) -> dict[str, Any]:
@@ -2150,7 +4152,9 @@ def _run_evaluation(state: EvaluationState) -> None:
         check_cancelled()
         if time.monotonic() > deadline:
             raise _JobTimeout(
-                f"评测超过 timeout_seconds={state.request.timeout_seconds}，未生成报告"
+                f"评测在阶段边界检测到超过 timeout_seconds="
+                f"{state.request.timeout_seconds}；当前进程不能安全中断正在执行的 "
+                "NPU 调用，因此这不是硬性时限，且未生成报告"
             )
 
     def progress(value: float, message: str) -> None:
@@ -2241,6 +4245,38 @@ def _run_evaluation(state: EvaluationState) -> None:
             state.finished_at = time.time()
 
 
+def _begin_shutdown_for_unfinished_enrollments() -> list[EnrollmentState]:
+    """Cancel only unfinished sessions; completed captures remain committed."""
+
+    with _SESSION_LOCK:
+        sessions = [
+            session
+            for session in _SESSIONS.values()
+            if session.phase != "completed"
+        ]
+        for session in sessions:
+            session.phase = "cancelled"
+            session.guide = "服务关闭，注册会话已取消"
+    return sessions
+
+
+def _cleanup_shutdown_enrollment_captures(
+    sessions: list[EnrollmentState],
+) -> dict[str, Any]:
+    failures: list[str] = []
+    cleaned = 0
+    for session in sessions:
+        if _cleanup_enrollment_captures(session):
+            cleaned += 1
+        else:
+            failures.append(session.session_id)
+    return {
+        "ok": not failures,
+        "cleaned_sessions": cleaned,
+        "failed_session_ids": failures,
+    }
+
+
 @asynccontextmanager
 async def _workbench_lifespan(_: FastAPI):
     """Close cached ACL resources before Uvicorn tears down the process.
@@ -2251,21 +4287,34 @@ async def _workbench_lifespan(_: FastAPI):
     reset/finalize is attempted by :meth:`Workbench.close`.
     """
 
-    global _LAST_SERVICE_SHUTDOWN, _SERVICE_STOPPING
+    global _LAST_SERVICE_SHUTDOWN, _LAST_STARTUP_CLEANUP, _SERVICE_STOPPING
     with _WORKER_GATE:
         with _EVALUATION_LOCK:
             _SERVICE_STOPPING = False
     try:
+        _LAST_STARTUP_CLEANUP = await run_in_threadpool(
+            _retry_pending_capture_purges
+        )
+        if not _LAST_STARTUP_CLEANUP.get("ok"):
+            logger.error(
+                "startup capture purge retry incomplete: %s",
+                _LAST_STARTUP_CLEANUP,
+            )
+    except Exception as exc:
+        _LAST_STARTUP_CLEANUP = {
+            "ok": False,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+        logger.exception("startup capture purge retry failed")
+    try:
         yield
     finally:
         started = time.time()
-        with _SESSION_LOCK:
-            enrollment_sessions = list(_SESSIONS.values())
-            for session in enrollment_sessions:
-                session.phase = "cancelled"
-                session.guide = "服务关闭，注册会话已取消"
+        # A completed enrollment owns its captures as part of the committed
+        # template.  Only unfinished sessions are cancelled and purged.
+        enrollment_sessions = _begin_shutdown_for_unfinished_enrollments()
         for session in enrollment_sessions:
-            _stop_auto_capture(session)
+            await run_in_threadpool(_stop_auto_capture, session)
         with _WORKER_GATE:
             with _EVALUATION_LOCK:
                 _SERVICE_STOPPING = True
@@ -2283,33 +4332,58 @@ async def _workbench_lifespan(_: FastAPI):
             remaining = max(0.0, deadline - time.monotonic())
             worker.join(timeout=remaining)
         alive = [worker.name for worker in workers if worker.is_alive()]
+        if alive:
+            shutdown_record = {
+                "timestamp": started,
+                "ok": False,
+                "status": "background_workers_still_running",
+                "workers": alive,
+                "runtime": acl_runtime_status(),
+            }
+            with _LIFECYCLE_LOCK:
+                _LAST_SERVICE_SHUTDOWN = shutdown_record
+            return
+        enrollment_cleanup = await run_in_threadpool(
+            _cleanup_shutdown_enrollment_captures,
+            enrollment_sessions,
+        )
+        capture_purge_retry = await run_in_threadpool(
+            _retry_pending_capture_purges
+        )
+        candidate_cleanup = await run_in_threadpool(
+            cleanup_candidate_runners
+        )
+        try:
+            diagnostics = await run_in_threadpool(WORKBENCH.close)
+            runtime_ok = bool(diagnostics.get("ok", False))
+            shutdown_record = {
+                "timestamp": started,
+                "ok": (
+                    runtime_ok
+                    and enrollment_cleanup["ok"]
+                    and capture_purge_retry["ok"]
+                    and candidate_cleanup["ok"]
+                ),
+                "diagnostics": diagnostics,
+                "enrollment_capture_cleanup": enrollment_cleanup,
+                "capture_purge_retry": capture_purge_retry,
+                "candidate_runner_cleanup": candidate_cleanup,
+            }
+        except BaseException as exc:
+            # Do not turn a service shutdown into a second uncaught
+            # exception. The structured failure remains observable from
+            # process logs and the next health response while alive.
+            shutdown_record = {
+                "timestamp": started,
+                "ok": False,
+                "error": f"{type(exc).__name__}: {exc}",
+                "runtime": acl_runtime_status(),
+                "enrollment_capture_cleanup": enrollment_cleanup,
+                "capture_purge_retry": capture_purge_retry,
+                "candidate_runner_cleanup": candidate_cleanup,
+            }
         with _LIFECYCLE_LOCK:
-            if alive:
-                _LAST_SERVICE_SHUTDOWN = {
-                    "timestamp": started,
-                    "ok": False,
-                    "status": "background_workers_still_running",
-                    "workers": alive,
-                    "runtime": acl_runtime_status(),
-                }
-                return
-            try:
-                diagnostics = await run_in_threadpool(WORKBENCH.close)
-                _LAST_SERVICE_SHUTDOWN = {
-                    "timestamp": started,
-                    "ok": bool(diagnostics.get("ok", False)),
-                    "diagnostics": diagnostics,
-                }
-            except BaseException as exc:
-                # Do not turn a service shutdown into a second uncaught
-                # exception. The structured failure remains observable from
-                # process logs and the next health response while alive.
-                _LAST_SERVICE_SHUTDOWN = {
-                    "timestamp": started,
-                    "ok": False,
-                    "error": f"{type(exc).__name__}: {exc}",
-                    "runtime": acl_runtime_status(),
-                }
+            _LAST_SERVICE_SHUTDOWN = shutdown_record
 
 
 def create_app(*, static_dir: Path | None = None) -> FastAPI:
@@ -2343,6 +4417,8 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
             "detail": "健康检查不会初始化 NPU；请通过板端合成 ROI 烟雾测试验证推理",
         }
         template_store_ready = bool(template_store.get("ready"))
+        with _CAPTURE_PURGE_LOCK:
+            pending_capture_purges = len(_PENDING_CAPTURE_PURGES)
         healthy = (
             transport_ready
             and bundle_ok
@@ -2386,25 +4462,32 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
             "acl_lifecycle": {
                 "runtime": runtime_snapshot,
                 "last_service_shutdown": _LAST_SERVICE_SHUTDOWN,
+                "last_startup_cleanup": _LAST_STARTUP_CLEANUP,
+                "last_worker_start_failure": _LAST_WORKER_START_FAILURE,
+                "pending_capture_purges": pending_capture_purges,
             },
         }
 
     @service.get("/api/bootstrap")
     async def bootstrap() -> dict[str, Any]:
-        models = [_model_payload(spec) for spec in _production_model_specs()]
+        models = [_model_payload(spec) for spec in _selectable_model_specs()]
         default_model = models[0] if models else None
         default_threshold = (
-            float(default_model["threshold"])
-            if default_model is not None
-            and isinstance(default_model.get("threshold"), (int, float))
-            else DEFAULT_THRESHOLD
+            MANUAL_TEST_DEFAULT_THRESHOLD
+            if RELEASE_PROFILE == MANUAL_TEST_PROFILE
+            else (
+                float(default_model["threshold"])
+                if default_model is not None
+                and isinstance(default_model.get("threshold"), (int, float))
+                else DEFAULT_THRESHOLD
+            )
         )
         return {
             "app_version": APP_VERSION,
             "release_id": RELEASE_ID,
             "release_profile": RELEASE_PROFILE,
             "models": models,
-            "detectors": service_layer.detector_catalog(),
+            "detectors": _detector_catalog_payload(),
             "manual_test_pending_model_ids": [
                 item["id"] for item in models if item.get("manual_test_pending")
             ],
@@ -2412,6 +4495,7 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
             "defaults": {
                 "model_id": default_model["id"] if default_model is not None else "",
                 "detector_id": service_layer.resolve_detector_id(None),
+                "palm_gate_id": PALM_REJECT_GATE_ID,
                 "backend": "npu",
                 "precision": PRODUCTION_PRECISION,
                 "threshold": default_threshold,
@@ -2419,117 +4503,64 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
             },
         }
 
+    @service.get("/api/model-inventory")
+    async def model_inventory() -> dict[str, Any]:
+        return _build_model_inventory()
+
     @service.get("/api/candidates")
     async def candidates() -> dict[str, Any]:
         items = _candidate_inventory()
         active_ids = set(WORKBENCH.registry.runtime_candidate_ids())
-        archived_ids = sorted(
-            candidate.id
-            for candidate in WORKBENCH.registry.candidates()
-            if candidate.id not in active_ids
-        )
+        archived_items = [
+            item for item in items if item["id"] not in active_ids
+        ]
+        archived_ids = sorted(item["id"] for item in archived_items)
         return {
             "items": items,
+            "candidate_count": len(items),
             "active_candidate_ids": sorted(active_ids),
             "archived_candidate_ids": archived_ids,
             "archived_count": len(archived_ids),
+            "archived": {
+                "count": len(archived_items),
+                "candidate_ids": archived_ids,
+                "items": archived_items,
+            },
         }
 
     @service.get("/api/candidate-runtimes")
     async def candidate_runtimes() -> dict[str, Any]:
-        """List board-ready heterogeneous candidate experiment adapters.
+        """List candidate runtime assets and their cached integrity status."""
 
-        This is intentionally separate from ``/api/bootstrap``.  A candidate
-        classifier, ROI graph, vein graph, or pair comparator is callable from
-        the experiment page, but it is not a template/embedding model.
-        """
-
-        rows: list[dict[str, Any]] = []
-        for spec in candidate_specs():
-            row = {
-                "id": spec["id"],
-                "display_name": spec["display_name"],
-                "task_type": spec["task_type"],
-                "modality": spec["modality"],
-                "input_kind": spec["input_kind"],
-                "input_shape": spec["input_shape"],
-                "output_kind": spec["output_kind"],
-                "om_path": spec["om_path"],
-                "bytes": spec["bytes"],
-                "sha256": spec["sha256"],
-                "available": False,
-                "reason": None,
-            }
-            try:
-                verify_candidate_asset(spec)
-            except (FileNotFoundError, OSError, ValueError) as exc:
-                row["reason"] = str(exc)
-            else:
-                row["available"] = True
-            rows.append(row)
-        return {"items": rows, "production_registry_modified": False}
+        rows = _candidate_runtime_inventory()
+        return {
+            "items": rows,
+            "candidate_count": len(rows),
+            "test_execution_enabled": RELEASE_PROFILE == MANUAL_TEST_PROFILE,
+            "test_endpoint": "/api/test/candidate-runs",
+            "production_registry_modified": False,
+        }
 
     @service.post("/api/candidate-runs")
-    async def candidate_run(request: Request) -> dict[str, Any]:
-        """Run one board-ready candidate using its task-specific contract."""
+    async def candidate_run() -> dict[str, Any]:
+        """Retain the legacy offline-only route without executing a model."""
 
-        try:
-            form = await request.form()
-        except Exception as exc:
-            raise HTTPException(status_code=415, detail=f"需要 multipart/form-data 图像上传: {exc}") from exc
-        candidate_id = str(form.get("candidate_id", "")).strip()
-        if not candidate_id:
-            raise HTTPException(status_code=422, detail="缺少 candidate_id 字段")
-        upload = form.get("image")
-        if upload is None or not hasattr(upload, "read"):
-            raise HTTPException(status_code=422, detail="缺少 image 文件字段")
-        reference_upload = form.get("reference_image")
-        try:
-            image = _decode_image_bytes(await upload.read())
-            reference = (
-                _decode_image_bytes(await reference_upload.read())
-                if reference_upload is not None and hasattr(reference_upload, "read")
-                else None
-            )
-        except HTTPException:
-            raise
-        try:
-            candidate_spec(candidate_id)
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=f"未知候选实验模型: {candidate_id}") from exc
-        spec = candidate_spec(candidate_id)
-        if spec.get("input_kind") == "rgb_pair" and reference is None:
-            raise HTTPException(status_code=422, detail="双输入候选需要 reference_image 文件字段")
-        try:
-            with WORKBENCH.execution_lock:
-                result = await run_in_threadpool(run_candidate, candidate_id, image, reference)
-        except (FileNotFoundError, OSError, ValueError, RuntimeError) as exc:
-            raise HTTPException(status_code=503, detail=f"候选模型运行失败：{exc}") from exc
-        capture_id = _safe_capture_save(
-            original=image,
-            roi=None,
-            metadata={
-                "purpose": "candidate_experiment",
-                "source": "upload",
-                "model_id": result["candidate_id"],
-                "backend": result["backend"],
-                "precision": result["precision"],
-                "actual_resolution": _image_resolution(image),
-                "roi_ok": False,
-                "status": "candidate_runtime_ok",
-                "timing": {
-                    "model ms": result["inference_ms"],
-                    "total ms": result["total_ms"],
-                },
-                "candidate_task_type": result["task_type"],
-                "candidate_output_kind": spec.get("output_kind"),
-                "reference_image_supplied": reference is not None,
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "candidate_execution_offline_only",
+                "message": (
+                    "兼容接口不执行候选模型；人工测试请使用 "
+                    "/api/test/candidate-runs。"
+                ),
+                "inventory_endpoint": "/api/candidate-runtimes",
+                "test_endpoint": "/api/test/candidate-runs",
             },
         )
-        response = {"status": "ok", "contains_biometric_data": True, **result}
-        if capture_id:
-            response["capture_id"] = capture_id
-        return response
+
+    @service.post("/api/test/candidate-runs")
+    async def candidate_test_run(request: Request) -> dict[str, Any]:
+        return await _candidate_test_run_payload(request)
 
     @service.get("/api/cameras")
     async def cameras() -> dict[str, Any]:
@@ -2552,48 +4583,39 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
         max_width: int = Query(960, ge=320, le=1920),
         quality: int = Query(72, ge=40, le=95),
     ) -> Response:
-        _camera_contract(device)
         width, height = _parse_resolution(resolution)
         try:
-            # Keep reservation ownership through the blocking operation.  A
-            # check before run_in_threadpool alone is a TOCTOU race.
-            with _camera_reservation(session):
-                frame = await run_in_threadpool(
-                    partial(
-                        WORKBENCH.capture_camera_frame,
-                        device,
-                        width,
-                        height,
-                        encode_jpeg=not preview,
-                        session=session,
-                    )
+            # Capture and preview encoding execute in one worker so neither the
+            # reservation nor CPU-heavy image work touches the ASGI loop.
+            result = await run_in_threadpool(
+                partial(
+                    _camera_frame_payload,
+                    device,
+                    width,
+                    height,
+                    session,
+                    preview=preview,
+                    max_width=max_width,
+                    quality=quality,
                 )
-        except (CameraError, ValueError) as exc:
+            )
+        except HTTPException:
+            raise
+        except CameraError as exc:
+            raise HTTPException(status_code=503, detail=f"摄像头预览错误: {exc}") from exc
+        except ValueError as exc:
             raise HTTPException(status_code=503, detail=f"摄像头错误: {exc}") from exc
-        payload = frame.jpeg
-        actual_height, actual_width = frame.rgb.shape[:2]
-        actual_resolution = f"{int(actual_width)}x{int(actual_height)}"
-        preview_width, preview_height = actual_width, actual_height
-        if preview:
-            try:
-                payload, (preview_width, preview_height) = _preview_jpeg(
-                    frame, max_width=max_width, quality=quality
-                )
-            except CameraError as exc:
-                raise HTTPException(status_code=503, detail=f"摄像头预览错误: {exc}") from exc
-        if not payload:
-            raise HTTPException(status_code=503, detail="摄像头未生成 JPEG 帧")
         return Response(
-            content=payload,
+            content=result["payload"],
             media_type="image/jpeg",
             headers={
                 "Cache-Control": "no-store, max-age=0",
-                "X-Capture-Timestamp": str(frame.timestamp_ns),
-                "X-Capture-Resolution": actual_resolution,
+                "X-Capture-Timestamp": str(result["timestamp_ns"]),
+                "X-Capture-Resolution": result["actual_resolution"],
                 "X-Requested-Resolution": f"{width}x{height}",
-                "X-Preview-Resolution": f"{preview_width}x{preview_height}",
-                "X-Capture-Format": getattr(frame, "frame_format", "unknown"),
-                "X-Camera-Physical-Id": getattr(frame, "physical_id", ""),
+                "X-Preview-Resolution": result["preview_resolution"],
+                "X-Capture-Format": result["frame_format"],
+                "X-Camera-Physical-Id": result["physical_id"],
             },
         )
 
@@ -2609,24 +4631,24 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
         and close requests carrying an older token are then harmless no-ops,
         which matters when a browser abort races with a V4L2 read.
         """
-        _camera_contract(device)
         width, height = _parse_resolution(resolution)
         try:
-            with _camera_reservation(session):
-                await run_in_threadpool(
-                    WORKBENCH.open_camera_session,
-                    device,
-                    width,
-                    height,
-                    session,
-                )
+            await run_in_threadpool(
+                _open_camera_reserved,
+                device,
+                width,
+                height,
+                session,
+            )
+        except HTTPException:
+            raise
         except (CameraError, ValueError) as exc:
             raise HTTPException(status_code=503, detail=f"摄像头错误: {exc}") from exc
         return {"ok": True, "status": "摄像头会话已打开", "session": session}
 
     @service.post("/api/recognitions")
     async def recognize_upload(request: Request) -> dict[str, Any]:
-        form = await request.form()
+        form = await _multipart_form(request)
         options = RecognitionOptions(
             model_id=str(form.get("model_id", "ccnet")),
             backend=str(form.get("backend", "npu")),
@@ -2640,28 +4662,38 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
         # any model/image resource.  CPU remains available only to the
         # offline benchmark CLI.
         _validate_options(options)
-        image = await _image_from_request(request)
+        image = await _image_from_form(form)
         try:
-            return _recognition_payload(image, options, source="upload")
+            return await run_in_threadpool(
+                partial(_recognition_payload, image, options, source="upload")
+            )
         except HTTPException:
             raise
         except (FileNotFoundError, RuntimeError, ValueError) as exc:
             raise HTTPException(status_code=503, detail=_npu_error_detail(exc)) from exc
 
     @service.post("/api/cameras/{device:path}/detections")
-    async def detect_camera(device: str, options: CameraRecognitionOptions) -> dict[str, Any]:
+    async def detect_camera(
+        device: str,
+        options: CameraRecognitionOptions,
+        session: Optional[str] = Query(None, min_length=1, max_length=160),
+    ) -> dict[str, Any]:
         """Return boxes and their exact source frame.
 
         Full-frame archival is disabled unless the explicit bounded detector
         debugging mode is enabled at service startup.
         """
-        _camera_contract(device)
         options.detector_id = _validate_detector_id(options.detector_id)
         width, height = _parse_resolution(options.resolution)
 
         def detect_frame() -> dict[str, Any]:
-            with _camera_reservation():
-                frame = WORKBENCH.capture_camera_frame(device, width, height, encode_jpeg=False)
+            frame = _capture_camera_reserved(
+                device,
+                width,
+                height,
+                session,
+                encode_jpeg=False,
+            )
             started = time.perf_counter_ns()
             if DETECTOR_DEBUG_ARCHIVE.enabled:
                 boxes, detector_debug = service_layer.detect_palms_with_debug(
@@ -2671,12 +4703,20 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
                 boxes = service_layer.detect_palms(frame.rgb, detector_id=options.detector_id)
                 detector_debug = None
             detection_ms = (time.perf_counter_ns() - started) / 1e6
+            _log_palm_detections(
+                source="camera_detection",
+                boxes=boxes,
+                detector_id=options.detector_id,
+                detection_ms=detection_ms,
+                image_shape=frame.rgb.shape,
+                device=device,
+                requested_resolution=options.resolution,
+            )
             hands = [
                 {
                     "index": index,
                     "bbox_xyxy": list(box.xyxy),
                     "detection_score": box.score,
-                    "detected_palm_side": box.palm_side,
                 }
                 for index, box in enumerate(boxes, start=1)
             ]
@@ -2706,6 +4746,7 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
             return {
                 "status": f"检测到 {len(boxes)} 只手掌",
                 "detection_count": len(boxes),
+                "palm_count": len(boxes),
                 "hands": hands,
                 "preview_url": _jpeg_data_url(preview_payload),
                 "capture_resolution": f"{capture_width}x{capture_height}",
@@ -2724,7 +4765,11 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=503, detail=f"手掌检测失败：{exc}") from exc
 
     @service.post("/api/cameras/{device:path}/recognitions")
-    async def recognize_camera(device: str, options: CameraRecognitionOptions) -> dict[str, Any]:
+    async def recognize_camera(
+        device: str,
+        options: CameraRecognitionOptions,
+        session: Optional[str] = Query(None, min_length=1, max_length=160),
+    ) -> dict[str, Any]:
         # A V4L2 frame is always a full camera frame, never a pre-cropped
         # 128 x 128 palm ROI.  Enforce this at the API boundary so a stale UI
         # or a direct client request cannot shrink the complete frame into the
@@ -2733,33 +4778,20 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
         _validate_options(options)
         width, height = _parse_resolution(options.resolution)
         try:
-            with _camera_reservation():
-                frame = await run_in_threadpool(
-                    partial(
-                        WORKBENCH.capture_camera_frame,
-                        device,
-                        width,
-                        height,
-                        encode_jpeg=False,
-                    )
-                )
-        except (CameraError, ValueError) as exc:
-            raise HTTPException(status_code=503, detail=f"摄像头错误: {exc}") from exc
-        try:
             return await run_in_threadpool(
                 partial(
-                    _recognition_payload,
-                    frame.rgb,
+                    _recognize_camera_reserved,
+                    device,
+                    width,
+                    height,
+                    session,
                     options,
-                    source="camera",
-                    device=device,
-                    requested_resolution=options.resolution,
-                    camera_resolution=_image_resolution(frame.rgb),
-                    roi_config=None,
                 )
             )
         except HTTPException:
             raise
+        except CameraError as exc:
+            raise HTTPException(status_code=503, detail=f"摄像头错误: {exc}") from exc
         except (FileNotFoundError, RuntimeError, ValueError) as exc:
             raise HTTPException(status_code=503, detail=_npu_error_detail(exc)) from exc
 
@@ -2769,15 +4801,22 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
         resolution: Optional[str] = Query(None),
         session: Optional[str] = Query(None, min_length=1, max_length=160),
     ) -> dict[str, Any]:
-        # Preview cleanup carries the old resolution so an asynchronous close
-        # cannot tear down a newly selected resolution.  A call without a
-        # resolution still releases every handle for that device.
-        with _camera_reservation(session):
-            if resolution:
-                width, height = _parse_resolution(resolution)
-                WORKBENCH.close_cameras(device=device, width=width, height=height, session=session)
-            else:
-                WORKBENCH.close_cameras(device=device, session=session)
+        parsed = _parse_resolution(resolution) if resolution else None
+
+        def close_reserved() -> None:
+            with _camera_reservation(session):
+                if parsed:
+                    width, height = parsed
+                    WORKBENCH.close_cameras(
+                        device=device,
+                        width=width,
+                        height=height,
+                        session=session,
+                    )
+                else:
+                    WORKBENCH.close_cameras(device=device, session=session)
+
+        await run_in_threadpool(close_reserved)
         return {"ok": True, "status": "摄像头已关闭"}
 
     @service.delete("/api/cameras/{device:path}")
@@ -2811,7 +4850,7 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
             namespace = service_layer._template_namespace(options.model_id, options.backend, options.precision)
             palms = WORKBENCH.store.users(namespace, roi_pipeline_id=ROI_PIPELINE_ID)
             previous_palm = next((item for item in palms if item.get("palm_id") == options.reenroll_palm_id), None)
-            if previous_palm is None or previous_palm["palm_side"] != options.palm_side:
+            if previous_palm is None:
                 raise HTTPException(status_code=404, detail="待重注册的掌纹模板不存在")
             options.person_id = previous_palm["person_id"]
         else:
@@ -2850,62 +4889,126 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
     async def start_auto_capture(
         session_id: str, request: EnrollmentAutoCaptureOptions
     ) -> dict[str, Any]:
-        global _AUTO_ENROLL_SESSION_ID
+        global _AUTO_ENROLL_SESSION_ID, _LAST_WORKER_START_FAILURE
         session = get_session(session_id)
         _validate_enrollment_identity(session.options)
-        width, height = _parse_resolution(request.resolution)
-        del width, height  # validation happens before reserving the camera session
-        with _AUTO_ENROLL_LOCK:
-            if _AUTO_ENROLL_SESSION_ID and _AUTO_ENROLL_SESSION_ID != session_id:
-                raise HTTPException(status_code=409, detail="已有注册会话正在独占摄像头")
-            if session.worker is not None and session.worker.is_alive():
-                return _session_response(session, status="自动采集正在运行")
-            if session.phase in {"completed", "cancelled"}:
-                raise HTTPException(status_code=409, detail="当前会话已结束，请创建新的注册会话")
-            if session.phase == "failed":
-                raise HTTPException(status_code=409, detail="当前会话已失败，请创建新的注册会话")
-            session.device = request.device
-            session.resolution = request.resolution
-            session.roi_config = {}
-            session.stop_event.clear()
-            session.started_at = time.time()
-            session.phase = "camera_opening"
-            session.guide = "正在打开摄像头并准备手掌检测"
-            session.last_error = None
-            _AUTO_ENROLL_SESSION_ID = session_id
-            worker = threading.Thread(
-                target=_auto_capture_worker,
-                args=(session,),
-                daemon=True,
-                name=f"palmprint-auto-enroll-{session_id[:8]}",
-            )
-            session.worker = worker
-            with _EVALUATION_LOCK:
-                _BACKGROUND_WORKERS.add(worker)
-            worker.start()
+        _parse_resolution(request.resolution)
+
+        def begin_auto_capture() -> None:
+            nonlocal session
+            global _AUTO_ENROLL_SESSION_ID, _LAST_WORKER_START_FAILURE
+            _camera_contract(request.device)
+            with _AUTO_ENROLL_LOCK:
+                if _AUTO_ENROLL_SESSION_ID and _AUTO_ENROLL_SESSION_ID != session_id:
+                    raise HTTPException(status_code=409, detail="已有注册会话正在独占摄像头")
+                if session.worker is not None and session.worker.is_alive():
+                    return
+                if session.phase in {"completed", "cancelled"}:
+                    raise HTTPException(status_code=409, detail="当前会话已结束，请创建新的注册会话")
+                if session.phase == "failed":
+                    raise HTTPException(status_code=409, detail="当前会话已失败，请创建新的注册会话")
+                session.device = request.device
+                session.resolution = request.resolution
+                session.roi_config = {}
+                session.stop_event.clear()
+                session.started_at = time.time()
+                session.phase = "camera_opening"
+                session.guide = "正在打开摄像头并准备手掌检测"
+                session.last_error = None
+                _AUTO_ENROLL_SESSION_ID = session_id
+                worker: threading.Thread | None = None
+                worker_name = f"palmprint-auto-enroll-{session_id[:8]}"
+                with _EVALUATION_LOCK:
+                    try:
+                        worker = threading.Thread(
+                            target=_auto_capture_worker,
+                            args=(session,),
+                            daemon=True,
+                            name=worker_name,
+                        )
+                        session.worker = worker
+                        _BACKGROUND_WORKERS.add(worker)
+                        worker.start()
+                    except BaseException as exc:
+                        if worker is not None:
+                            _BACKGROUND_WORKERS.discard(worker)
+                        session.worker = None
+                        session.phase = "failed"
+                        session.guide = "后台采集线程启动失败，请重试"
+                        session.last_error = f"{type(exc).__name__}: {exc}"
+                        session.completed_at = time.time()
+                        _AUTO_ENROLL_SESSION_ID = None
+                        _LAST_WORKER_START_FAILURE = {
+                            "timestamp": time.time(),
+                            "worker": worker_name,
+                            "error": f"{type(exc).__name__}: {exc}",
+                        }
+                        raise HTTPException(
+                            status_code=503,
+                            detail={
+                                "code": "enrollment_worker_start_failed",
+                                "message": "后台采集线程启动失败，已回滚摄像头占用与排队状态",
+                                "session_id": session_id,
+                                "retryable": True,
+                                "error": f"{type(exc).__name__}: {exc}",
+                            },
+                        ) from exc
+
+        await run_in_threadpool(begin_auto_capture)
         return _session_response(session)
 
     @service.post("/api/enrollment-sessions/{session_id}/samples")
-    async def enrollment_sample(session_id: str, request: Request) -> dict[str, Any]:
+    async def enrollment_sample(
+        session_id: str,
+        request: Request,
+        capture_session: Optional[str] = Query(
+            None,
+            alias="session",
+            min_length=1,
+            max_length=160,
+        ),
+    ) -> dict[str, Any]:
         """Compatibility path for assisted upload; only a valid sample is saved."""
 
         session = get_session(session_id)
         if session.options.mode != "assisted":
             raise HTTPException(status_code=409, detail="自助注册仅支持自动采集")
-        form = await request.form()
+        form = await _multipart_form(request)
         if len(session.samples) >= MAX_ENROLL_SAMPLES:
             raise HTTPException(status_code=409, detail=f"最多 {MAX_ENROLL_SAMPLES} 个样本")
         upload = form.get("image")
         source = "upload"
         device: str | None = None
         requested_resolution: str | None = None
+        session_token: str | None = None
         if upload is not None:
-            if not hasattr(upload, "read"):
-                raise HTTPException(status_code=422, detail="image 字段不是文件")
-            image = _decode_image_bytes(await upload.read())
+            image = await _image_from_form(form)
             # Only an explicitly uploaded, already-cropped sample may bypass
             # the ROI locator.  A camera frame must never use this shortcut.
             assume_roi = _parse_bool(form.get("assume_roi"), False)
+            processed = await run_in_threadpool(
+                _prepare_enrollment_sample,
+                image,
+                assume_roi,
+                session.options,
+                {
+                    "purpose": "enrollment",
+                    "source": source,
+                    "model_id": session.options.model_id,
+                    "detector_id": session.options.detector_id,
+                    "backend": session.options.backend,
+                    "precision": session.options.precision,
+                    "device": None,
+                    "camera_physical_id": None,
+                    "camera_modality": None,
+                    "camera_spectrum": None,
+                    "capture_session": None,
+                    "requested_resolution": None,
+                    "actual_resolution": _image_resolution(image),
+                    "roi_mode": "pre_cropped" if assume_roi else "detected_bbox",
+                    "enrollment_session_id": session.session_id,
+                },
+            )
         else:
             source = "camera"
             assume_roi = False
@@ -2916,70 +5019,64 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
                 str(form.get("resolution", f"{CAMERA_DEFAULT_WIDTH}x{CAMERA_DEFAULT_HEIGHT}"))
             )
             requested_resolution = f"{width}x{height}"
-            try:
-                with _camera_reservation(session.session_id):
-                    frame = await run_in_threadpool(
-                        partial(
-                            WORKBENCH.capture_camera_frame,
-                            device,
-                            width,
-                            height,
-                            encode_jpeg=False,
-                        )
+            session_token = capture_session or session.session_id
+
+            def capture_assisted_frame() -> tuple[Any, dict[str, Any]]:
+                contract = _camera_contract(device)
+                with _camera_reservation(session_token):
+                    captured = WORKBENCH.capture_camera_frame(
+                        device,
+                        width,
+                        height,
+                        encode_jpeg=False,
+                        session=session_token,
                     )
-                image = frame.rgb
+                    prepared = _prepare_enrollment_sample(
+                        captured.rgb,
+                        assume_roi,
+                        session.options,
+                        {
+                            "purpose": "enrollment",
+                            "source": source,
+                            "model_id": session.options.model_id,
+                            "detector_id": session.options.detector_id,
+                            "backend": session.options.backend,
+                            "precision": session.options.precision,
+                            "device": device,
+                            "camera_physical_id": contract.physical_id,
+                            "camera_modality": contract.modality,
+                            "camera_spectrum": contract.spectrum,
+                            "capture_session": session_token,
+                            "requested_resolution": requested_resolution,
+                            "actual_resolution": _image_resolution(captured.rgb),
+                            "roi_mode": "detected_bbox",
+                            "enrollment_session_id": session.session_id,
+                        },
+                    )
+                return contract, prepared
+
+            try:
+                _, processed = await run_in_threadpool(capture_assisted_frame)
+            except HTTPException:
+                raise
             except (CameraError, ValueError) as exc:
                 raise HTTPException(status_code=503, detail=f"摄像头错误: {exc}") from exc
-        result, error = service_layer._extract(
-            image,
-            assume_roi,
-            detector_id=session.options.detector_id,
-            roi_config=None,
-        )
-        if error or result.roi is None:
-            raise HTTPException(status_code=422, detail=error or "ROI 提取失败")
-        if not assume_roi:
-            mismatch = _enrollment_side_mismatch_reason(
-                session.options.palm_side,
-                result.geometry.get("detected_palm_side"),
-            )
-            if mismatch:
-                raise HTTPException(status_code=422, detail=mismatch)
-        capture_id = _safe_capture_save(
-            original=image,
-            roi=result.roi,
-            metadata={
-                "purpose": "enrollment",
-                "source": source,
-                "model_id": session.options.model_id,
-                "detector_id": session.options.detector_id,
-                "backend": session.options.backend,
-                "precision": session.options.precision,
-                "device": device,
-                "requested_resolution": requested_resolution,
-                "actual_resolution": _image_resolution(image),
-                "roi_mode": "pre_cropped" if assume_roi else "detected_bbox",
-                "camera_physical_id": _camera_physical_id(device) if device else None,
-                "roi_ok": True,
-                "quality": _jsonable(result.quality),
-                "geometry": _jsonable(result.geometry),
-                "roi_pipeline_id": ROI_PIPELINE_ID,
-                "status": "enrollment_selected",
-                "enrollment_session_id": session.session_id,
-            },
-        )
-        if not capture_id:
-            raise HTTPException(status_code=503, detail="无法保存入选采集样本")
+            with _SESSION_LOCK:
+                session.device = device
+                session.resolution = requested_resolution
+                session.actual_resolution = processed["actual_resolution"]
+        result = processed["result"]
+        capture_id = processed["capture_id"]
         with _SESSION_LOCK:
             session.samples.append(
                 EnrollmentSample(
                     sample_id=uuid4().hex,
                     roi=result.roi.copy(),
                     capture_id=capture_id,
-                    preview_url=_frame_data_url(result.preview),
-                    roi_url=_frame_data_url(result.roi, image_format=".png"),
-                    quality=_jsonable(result.quality),
-                    geometry=_jsonable(result.geometry),
+                    preview_url=processed["preview_url"],
+                    roi_url=processed["roi_url"],
+                    quality=processed["quality"],
+                    geometry=processed["geometry"],
                 )
             )
             session.capture_ids.append(capture_id)
@@ -3031,8 +5128,6 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail="不能修改会话人员编号")
         if request.display_name is not None:
             session.options.display_name = request.display_name.strip()
-        if request.palm_side and request.palm_side != session.options.palm_side:
-            raise HTTPException(status_code=422, detail="不能修改会话掌侧")
         _validate_enrollment_identity(session.options)
         if request.model_id or request.backend or request.precision:
             for key in ("model_id", "backend", "precision"):
@@ -3054,6 +5149,7 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=503, detail=_npu_error_detail(exc)) from exc
         with _SESSION_LOCK:
             session.phase = "completed"
+            session.completed_palm_id = str(replacement["palm_id"])
             session.completed_at = time.time()
             session.guide = f"已保存 {replacement['palm_id']} 的 {MAX_ENROLL_SAMPLES} 个样本"
         return _session_response(session, palm_id=replacement["palm_id"], replaced_samples=replacement["replaced_samples"])
@@ -3102,7 +5198,7 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
                     "display_name": item.get("display_name") or item["user_name"],
                     "user_id": item.get("palm_id") or item["user_id"],
                     "user_name": item.get("display_name") or item["user_name"],
-                    "palm_side": item["palm_side"],
+                    "palm_side": item.get("palm_side"),
                     "samples": item["samples"],
                     "model_id": model_id,
                     "updated_at": item.get("enrolled_at"),
@@ -3125,17 +5221,12 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         _validate_options(RecognitionOptions(model_id=model_id, backend=backend, precision=precision))
         namespace = service_layer._template_namespace(model_id, backend, precision)
-        try:
-            removed = WORKBENCH.store.remove(namespace, template_id, roi_pipeline_id=ROI_PIPELINE_ID)
-        except RuntimeError as exc:
-            raise HTTPException(status_code=503, detail=f"模板存储不可用：{exc}") from exc
-        if not removed:
-            raise HTTPException(status_code=404, detail="模板不存在")
-        try:
-            WORKBENCH.captures.purge_template(model_id=model_id, palm_id=template_id, roi_pipeline_id=ROI_PIPELINE_ID)
-        except Exception:
-            logger.exception("unable to remove captures after template deletion: %s", template_id)
-        return {"ok": True, "id": template_id, "deleted": True}
+        return await run_in_threadpool(
+            _delete_template_and_captures,
+            template_id,
+            model_id,
+            namespace,
+        )
 
     @service.delete("/api/templates")
     async def delete_template_query(

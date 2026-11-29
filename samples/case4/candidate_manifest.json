@@ -3,13 +3,13 @@
   "purpose": "Audited public palmprint and palm-vein candidates. This is metadata only: it does not download, redistribute, or activate model assets.",
   "comparison_policy": "Only active or conversion_candidate palmprint encoders with a reproducible inference contract, permitted local evaluation, and successful ONNX/OM validation may enter the formal palmprint ranking.",
   "candidates": [
-  {
-    "id": "ccnet",
+    {
+      "id": "ccnet",
       "display_name": "CCNet Palm Encoder",
       "family": "CCNet",
       "modality": "palmprint",
       "task": "single-input embedding",
-    "task_type": "embedding",
+      "task_type": "embedding",
       "comparison_scope": "active",
       "source": {
         "url": "https://huggingface.co/kyereboatengcaleb/palm-ccnet-onnx",
@@ -36,7 +36,7 @@
       "notes": "Tongji-pretrained, so Tongji accuracy is in-domain evidence only."
     },
     {
-    "id": "compnet_tongji_600",
+      "id": "compnet_tongji_600",
       "display_name": "CompNet Tongji 600",
       "family": "CompNet Static Gabor",
       "modality": "palmprint",
@@ -66,7 +66,9 @@
       "input_contract": "float32[1,1,128,128], project nonzero standardization",
       "output_contract": "512-D L2-normalized embedding after static Gabor export",
       "npu_status": "om_ready_admission_blocked",
-      "available_backends": ["npu"],
+      "available_backends": [
+        "npu"
+      ],
       "production_enabled": false,
       "manual_test_enabled": true,
       "manual_test_pending": true,
@@ -94,7 +96,7 @@
           "mean_cosine": 0.9999998212,
           "min_cosine": 0.999999702,
           "max_abs_error": 0.000131816,
-          "mean_abs_error": 0.00002611995,
+          "mean_abs_error": 2.611995e-05,
           "status": "passed",
           "qualification": "smoke_only; no formal ranking"
         }
@@ -113,7 +115,7 @@
           "mean_cosine": 0.9999998211860657,
           "min_cosine": 0.9999992847442627,
           "max_abs_error": 0.00017384439706802368,
-          "mean_abs_error": 0.000027003197828889824,
+          "mean_abs_error": 2.7003197828889824e-05,
           "qualification": "ONNX/OM numerical consistency only; not an identity-recognition metric",
           "report": {
             "board_filename": "reports/runs/compare_compnet_tongji_600_mixed_fp16_tongji.json",
@@ -260,7 +262,7 @@
       "notes": "The mixed-FP16 OM has independent five-sample smoke and 100-sample numerical-consistency evidence, plus a clean Tongji full evaluation and repeated performance report. It remains outside the production registry: FP32 origin ATC failed and PolyU B validation is blocked by concrete ACL exit 139 evidence."
     },
     {
-    "id": "compnet_iitd_460",
+      "id": "compnet_iitd_460",
       "display_name": "CompNet IITD 460",
       "family": "CompNet Static Gabor",
       "modality": "palmprint",
@@ -290,7 +292,9 @@
       "input_contract": "float32[1,1,128,128], project nonzero standardization",
       "output_contract": "512-D L2-normalized embedding after static Gabor export",
       "npu_status": "om_ready_admission_blocked",
-      "available_backends": ["npu"],
+      "available_backends": [
+        "npu"
+      ],
       "production_enabled": false,
       "manual_test_enabled": true,
       "manual_test_pending": true,
@@ -318,7 +322,7 @@
           "mean_cosine": 0.9999998808,
           "min_cosine": 0.9999997616,
           "max_abs_error": 0.0001068674,
-          "mean_abs_error": 0.00002127066,
+          "mean_abs_error": 2.127066e-05,
           "status": "passed",
           "qualification": "smoke_only; no formal ranking"
         }
@@ -337,7 +341,7 @@
           "mean_cosine": 0.9999998211860657,
           "min_cosine": 0.9999994039535522,
           "max_abs_error": 0.00017342902719974518,
-          "mean_abs_error": 0.000027122405299451202,
+          "mean_abs_error": 2.7122405299451202e-05,
           "qualification": "ONNX/OM numerical consistency only; not an identity-recognition metric",
           "report": {
             "board_filename": "reports/runs/compare_compnet_iitd_460_mixed_fp16_tongji.json",
@@ -407,7 +411,10 @@
         "polyu_b": {
           "status": "invalid_rc139",
           "qualification": "A JSON report was written before ACL process cleanup crashed; these values are invalid and must not be ranked or used for admission.",
-          "evaluation_return_codes": [139, 139],
+          "evaluation_return_codes": [
+            139,
+            139
+          ],
           "related_tongji_compare": {
             "model_id": "compnet_tongji_600",
             "dataset": "polyu",
@@ -441,7 +448,7 @@
       "notes": "Tongji is a cross-domain full evaluation with clean rc=0; the 100-sample numerical comparison and repeated performance report also passed. The PolyU B report was written before ACL exited 139 twice, and the separate compnet_tongji_600 PolyU preflight compare also exited 139; PolyU numbers are invalid, unranked, and block production admission."
     },
     {
-    "id": "compnet_rest_358",
+      "id": "compnet_rest_358",
       "display_name": "CompNet REST 358",
       "family": "CompNet Static Gabor",
       "modality": "palmprint",
@@ -471,7 +478,9 @@
       "input_contract": "float32[1,1,128,128], project nonzero standardization",
       "output_contract": "512-D L2-normalized embedding after static Gabor export",
       "npu_status": "om_ready_admission_blocked",
-      "available_backends": ["npu"],
+      "available_backends": [
+        "npu"
+      ],
       "production_enabled": false,
       "manual_test_enabled": true,
       "manual_test_pending": true,
@@ -499,7 +508,7 @@
           "mean_cosine": 0.9999990463,
           "min_cosine": 0.9999988079,
           "max_abs_error": 0.0002057403,
-          "mean_abs_error": 0.00004840925,
+          "mean_abs_error": 4.840925e-05,
           "status": "passed",
           "qualification": "smoke_only; no formal ranking"
         }
@@ -518,7 +527,7 @@
           "mean_cosine": 0.9999986290931702,
           "min_cosine": 0.9999970197677612,
           "max_abs_error": 0.00037625059485435486,
-          "mean_abs_error": 0.00006124395440565422,
+          "mean_abs_error": 6.124395440565422e-05,
           "qualification": "ONNX/OM numerical consistency only; not an identity-recognition metric",
           "report": {
             "board_filename": "reports/runs/compare_compnet_rest_358_mixed_fp16_tongji.json",
@@ -599,7 +608,7 @@
       "notes": "Tongji is a cross-domain full evaluation with clean rc=0; the 100-sample numerical comparison and repeated performance report also passed. PolyU B was not run after the concrete ACL exit 139 block, so no cross-domain PolyU result is claimed and production remains disabled."
     },
     {
-    "id": "compnet_xjtu_flash_200",
+      "id": "compnet_xjtu_flash_200",
       "display_name": "CompNet XJTU-UP Flash 200",
       "family": "CompNet Static Gabor",
       "modality": "palmprint",
@@ -629,7 +638,9 @@
       "input_contract": "float32[1,1,128,128], project nonzero standardization",
       "output_contract": "512-D L2-normalized embedding after static Gabor export",
       "npu_status": "om_ready_admission_blocked",
-      "available_backends": ["npu"],
+      "available_backends": [
+        "npu"
+      ],
       "production_enabled": false,
       "manual_test_enabled": true,
       "manual_test_pending": true,
@@ -657,7 +668,7 @@
           "mean_cosine": 0.9999996424,
           "min_cosine": 0.9999995232,
           "max_abs_error": 0.0001572892,
-          "mean_abs_error": 0.00003334124,
+          "mean_abs_error": 3.334124e-05,
           "status": "passed",
           "qualification": "smoke_only; no formal ranking"
         }
@@ -676,7 +687,7 @@
           "mean_cosine": 0.9999994039535522,
           "min_cosine": 0.9999982118606567,
           "max_abs_error": 0.0002597477287054062,
-          "mean_abs_error": 0.00004102142702322453,
+          "mean_abs_error": 4.102142702322453e-05,
           "qualification": "ONNX/OM numerical consistency only; not an identity-recognition metric",
           "report": {
             "board_filename": "reports/runs/compare_compnet_xjtu_flash_200_mixed_fp16_tongji.json",
@@ -757,7 +768,7 @@
       "notes": "Tongji is a cross-domain full evaluation with clean rc=0; the 100-sample numerical comparison and repeated performance report also passed. PolyU B was not run after the concrete ACL exit 139 block, so no cross-domain PolyU result is claimed and production remains disabled."
     },
     {
-    "id": "compnet_xjtu_natural_200",
+      "id": "compnet_xjtu_natural_200",
       "display_name": "CompNet XJTU-UP Natural 200",
       "family": "CompNet Static Gabor",
       "modality": "palmprint",
@@ -787,7 +798,9 @@
       "input_contract": "float32[1,1,128,128], project nonzero standardization",
       "output_contract": "512-D L2-normalized embedding after static Gabor export",
       "npu_status": "om_ready_admission_blocked",
-      "available_backends": ["npu"],
+      "available_backends": [
+        "npu"
+      ],
       "production_enabled": false,
       "manual_test_enabled": true,
       "manual_test_pending": true,
@@ -815,7 +828,7 @@
           "mean_cosine": 0.9999991655,
           "min_cosine": 0.9999989867,
           "max_abs_error": 0.0002227845,
-          "mean_abs_error": 0.00004730945,
+          "mean_abs_error": 4.730945e-05,
           "status": "passed",
           "qualification": "smoke_only; no formal ranking"
         }
@@ -834,7 +847,7 @@
           "mean_cosine": 0.9999984502792358,
           "min_cosine": 0.9999955892562866,
           "max_abs_error": 0.0004282630980014801,
-          "mean_abs_error": 0.00006418976408895105,
+          "mean_abs_error": 6.418976408895105e-05,
           "qualification": "ONNX/OM numerical consistency only; not an identity-recognition metric",
           "report": {
             "board_filename": "reports/runs/compare_compnet_xjtu_natural_200_mixed_fp16_tongji.json",
@@ -933,37 +946,37 @@
       "weights": {
         "availability": "official_link_unverified",
         "format": "pytorch_checkpoint",
-      "artifacts": [
-        {
-          "url": "https://drive.google.com/drive/folders/1xcBzSxIDDWeIKK4mb6XHIdgwGsvQURHc?usp=drive_link",
-          "role": "official pretrained model folder"
-        },
-        {
-          "url": "https://pan.baidu.com/s/1Y990hI1diS0bwmCetHTfPA?pwd=iavt",
-          "role": "official pretrained model folder (Baidu fallback)",
-          "access_code": "iavt"
-        }
-      ]
-    },
-    "input_contract": "float32[1,1,128,128]; grayscale PIL ToTensor [0,1], then NormSingleROI normalizes nonzero pixels to mean 0 and std 1",
-    "output_contract": "getFeatureCode() emits 512-D fc2/bn2/relu2 features; forward() emits dataset-sized logits plus a paired distance",
-    "npu_status": "conversion_pending",
-    "download_audit": {
-      "attempted_at": "2026-08-16",
-      "result": "not_downloaded",
-      "google_drive": {
-        "transport": "curl.exe",
-        "result": "connection_timeout",
-        "error": "curl: (28) Failed to connect to drive.google.com:443 after 21271 ms: Could not connect to server"
+        "artifacts": [
+          {
+            "url": "https://drive.google.com/drive/folders/1xcBzSxIDDWeIKK4mb6XHIdgwGsvQURHc?usp=drive_link",
+            "role": "official pretrained model folder"
+          },
+          {
+            "url": "https://pan.baidu.com/s/1Y990hI1diS0bwmCetHTfPA?pwd=iavt",
+            "role": "official pretrained model folder (Baidu fallback)",
+            "access_code": "iavt"
+          }
+        ]
       },
-      "baidu": {
-        "landing_page": "HTTP 302 followed by HTTP 200",
-        "share_verify": "errno=2",
-        "file_list": "errno=-9",
-        "message": "提取码验证失败，请重试"
-      }
-    },
-    "notes": "The upstream source contract is audited, but no checkpoint was downloaded. Do not register or rank until a selected file, hash, and checkpoint structure are verified."
+      "input_contract": "float32[1,1,128,128]; grayscale PIL ToTensor [0,1], then NormSingleROI normalizes nonzero pixels to mean 0 and std 1",
+      "output_contract": "getFeatureCode() emits 512-D fc2/bn2/relu2 features; forward() emits dataset-sized logits plus a paired distance",
+      "npu_status": "conversion_pending",
+      "download_audit": {
+        "attempted_at": "2026-08-16",
+        "result": "not_downloaded",
+        "google_drive": {
+          "transport": "curl.exe",
+          "result": "connection_timeout",
+          "error": "curl: (28) Failed to connect to drive.google.com:443 after 21271 ms: Could not connect to server"
+        },
+        "baidu": {
+          "landing_page": "HTTP 302 followed by HTTP 200",
+          "share_verify": "errno=2",
+          "file_list": "errno=-9",
+          "message": "提取码验证失败，请重试"
+        }
+      },
+      "notes": "The upstream source contract is audited, but no checkpoint was downloaded. Do not register or rank until a selected file, hash, and checkpoint structure are verified."
     },
     {
       "id": "holzweber_resnet18_tongji",
@@ -1167,13 +1180,13 @@
       "npu_status": "needs_reimplementation",
       "notes": "Different capture modality and task; never aggregate its accuracy with visible-light palmprint results."
     },
-  {
-    "id": "edcc",
+    {
+      "id": "edcc",
       "display_name": "EDCC Competitive Code",
       "family": "EDCC",
       "modality": "palmprint",
       "task": "hand-crafted competitive-code comparison",
-    "task_type": "code",
+      "task_type": "code",
       "comparison_scope": "active",
       "source": {
         "url": "https://github.com/leosocy/EDCC-Palmprint-Recognition",
@@ -1561,6 +1574,156 @@
       "output_contract": "cloud-service result",
       "npu_status": "not_supported",
       "notes": "A Hugging Face model card exists, but it links to a service and exposes no model files."
+    },
+    {
+      "id": "palm_reject_efficientnet_b0",
+      "display_name": "EfficientNet-B0",
+      "family": "Palm/Reject ROI Gate",
+      "modality": "visible_hand_roi",
+      "task": "binary palm versus reject ROI classification",
+      "task_type": "classifier",
+      "comparison_scope": "audit_only",
+      "source": {
+        "url": "https://huggingface.co/zhouxzh/ascend310-palmprint",
+        "revision": "f6e1e709b266345d7f8b3860a741bac3b655ee91"
+      },
+      "license": {
+        "spdx": "other",
+        "usage": "local manual validation only; confirm dataset and checkpoint redistribution terms before publishing binaries"
+      },
+      "weights": {
+        "availability": "local_verified",
+        "format": "onnx_and_om",
+        "artifacts": [
+          {
+            "local_path": "onnx/palm-reject-efficientnet-b0.onnx",
+            "filename": "palm-reject-efficientnet-b0.onnx",
+            "bytes": 16015107,
+            "sha256": "83a7d7115a068e572bdf294c15fbcb5531ed03d549c6c84e755031b112512bd1"
+          },
+          {
+            "local_path": "om/palm-reject-efficientnet-b0.om",
+            "filename": "palm-reject-efficientnet-b0.om",
+            "bytes": 15186271,
+            "sha256": "1d164ead7c8a49ae4d9542dbb30bd7b79e8036547df377b4065f2ea10bb6ee0d"
+          }
+        ]
+      },
+      "input_contract": "RGB ROI converted to BGR, centered zero-filled LetterBox to 416x416, NanoDet mean/std normalization; float32[1,3,416,416]",
+      "output_contract": "two logits [palm,reject]; palm acceptance threshold 0.1597617268562317",
+      "npu_status": "om_ready_admission_blocked",
+      "manual_test_pending": true,
+      "production_enabled": false,
+      "contract_path": "onnx/palm-reject-efficientnet-b0.contract.json",
+      "notes": "Candidate remains outside production registry until human camera and end-to-end validation.",
+      "conversion_8t": {
+        "soc_version": "Ascend310B4",
+        "precision_mode": "allow_mix_precision",
+        "source_sha256": "83a7d7115a068e572bdf294c15fbcb5531ed03d549c6c84e755031b112512bd1",
+        "om_bytes": 14658405,
+        "om_sha256": "7aa913cf4deea136729d12ce862e5d8664d7c738898d47178fcc5c54b2e847b8",
+        "status": "success"
+      }
+    },
+    {
+      "id": "palm_reject_lcnet_100",
+      "display_name": "LCNet-100",
+      "family": "Palm/Reject ROI Gate",
+      "modality": "visible_hand_roi",
+      "task": "binary palm versus reject ROI classification",
+      "task_type": "classifier",
+      "comparison_scope": "audit_only",
+      "source": {
+        "url": "https://huggingface.co/zhouxzh/ascend310-palmprint",
+        "revision": "f6e1e709b266345d7f8b3860a741bac3b655ee91"
+      },
+      "license": {
+        "spdx": "other",
+        "usage": "local manual validation only; confirm dataset and checkpoint redistribution terms before publishing binaries"
+      },
+      "weights": {
+        "availability": "local_verified",
+        "format": "onnx_and_om",
+        "artifacts": [
+          {
+            "local_path": "onnx/palm-reject-lcnet-100.onnx",
+            "filename": "palm-reject-lcnet-100.onnx",
+            "bytes": 6703405,
+            "sha256": "540c68e2b1af41d014c1509fd7be2e355312253d660f8c4a26a60246c38ae46f"
+          },
+          {
+            "local_path": "om/palm-reject-lcnet-100.om",
+            "filename": "palm-reject-lcnet-100.om",
+            "bytes": 5699627,
+            "sha256": "2d1c3e92117edac218598fb9388be5e294878032383df158f844f2bdf78b0158"
+          }
+        ]
+      },
+      "input_contract": "RGB ROI converted to BGR, centered zero-filled LetterBox to 416x416, NanoDet mean/std normalization; float32[1,3,416,416]",
+      "output_contract": "two logits [palm,reject]; palm acceptance threshold 0.15316201746463776",
+      "npu_status": "om_ready_admission_blocked",
+      "manual_test_pending": true,
+      "production_enabled": false,
+      "contract_path": "onnx/palm-reject-lcnet-100.contract.json",
+      "notes": "Candidate remains outside production registry until human camera and end-to-end validation.",
+      "conversion_8t": {
+        "soc_version": "Ascend310B4",
+        "precision_mode": "allow_mix_precision",
+        "source_sha256": "540c68e2b1af41d014c1509fd7be2e355312253d660f8c4a26a60246c38ae46f",
+        "om_bytes": 5534020,
+        "om_sha256": "a8915cdad9b5f6d200c14671e0a8f0df25133f9f2a4c20c060995bd97db254f8",
+        "status": "success"
+      }
+    },
+    {
+      "id": "palm_reject_nanodet_shufflenetv2_x1",
+      "display_name": "NanoDet ShuffleNetV2",
+      "family": "Palm/Reject ROI Gate",
+      "modality": "visible_hand_roi",
+      "task": "binary palm versus reject ROI classification",
+      "task_type": "classifier",
+      "comparison_scope": "audit_only",
+      "source": {
+        "url": "https://huggingface.co/zhouxzh/ascend310-palmprint",
+        "revision": "f6e1e709b266345d7f8b3860a741bac3b655ee91"
+      },
+      "license": {
+        "spdx": "other",
+        "usage": "local manual validation only; confirm dataset and checkpoint redistribution terms before publishing binaries"
+      },
+      "weights": {
+        "availability": "local_verified",
+        "format": "onnx_and_om",
+        "artifacts": [
+          {
+            "local_path": "onnx/palm-reject-nanodet-shufflenetv2-x1.onnx",
+            "filename": "palm-reject-nanodet-shufflenetv2-x1.onnx",
+            "bytes": 3155145,
+            "sha256": "a5122bec9440b28da15dfdc769b253e519f016a7b6cb849335a9c48c7f2ef328"
+          },
+          {
+            "local_path": "om/palm-reject-nanodet-shufflenetv2-x1.om",
+            "filename": "palm-reject-nanodet-shufflenetv2-x1.om",
+            "bytes": 3364451,
+            "sha256": "2a84c1101cabf154bbefac6fc5beebb4f38faa284c58b3488a4559f6b5775cb4"
+          }
+        ]
+      },
+      "input_contract": "RGB ROI converted to BGR, centered zero-filled LetterBox to 416x416, NanoDet mean/std normalization; float32[1,3,416,416]",
+      "output_contract": "two logits [palm,reject]; palm acceptance threshold 0.13814690709114075",
+      "npu_status": "om_ready_admission_blocked",
+      "manual_test_pending": true,
+      "production_enabled": false,
+      "contract_path": "onnx/palm-reject-nanodet-shufflenetv2-x1.contract.json",
+      "notes": "Candidate remains outside production registry until human camera and end-to-end validation.",
+      "conversion_8t": {
+        "soc_version": "Ascend310B4",
+        "precision_mode": "allow_mix_precision",
+        "source_sha256": "a5122bec9440b28da15dfdc769b253e519f016a7b6cb849335a9c48c7f2ef328",
+        "om_bytes": 3281994,
+        "om_sha256": "697be02b990e8fd5df5c12b7447e0119e1f9bc4bb82fc49fe033d3fd9964e127",
+        "status": "success"
+      }
     }
   ]
 }

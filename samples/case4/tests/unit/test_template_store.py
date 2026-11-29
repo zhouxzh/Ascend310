@@ -16,6 +16,19 @@ from palmprint_workbench.domain.templates import TemplateStore
 
 
 class TemplateStoreTests(unittest.TestCase):
+    @staticmethod
+    def _current_store_path(root: Path, model_id: str) -> Path:
+        pointer = json.loads(
+            (root / f".{model_id}.current.json").read_text(encoding="utf-8")
+        )
+        return root / pointer["current"]["path"]
+
+    @staticmethod
+    def _pointer(root: Path, model_id: str) -> dict:
+        return json.loads(
+            (root / f".{model_id}.current.json").read_text(encoding="utf-8")
+        )
+
     def test_automatic_person_ids_are_monotonic_and_persisted(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -146,8 +159,9 @@ class TemplateStoreTests(unittest.TestCase):
                 "left",
             )
 
-            path = root / "ccnet.pstore"
+            path = self._current_store_path(root, "ccnet")
             self.assertTrue(path.is_file())
+            self.assertEqual(self._pointer(root, "ccnet")["generation"], 1)
             codes, metadata = store.load("ccnet")
             self.assertEqual(codes.shape, (3, 2))
             self.assertEqual(metadata[0]["user_name"], "Alice")
@@ -169,7 +183,7 @@ class TemplateStoreTests(unittest.TestCase):
                 "left",
             )
 
-            payload = (root / "templates" / "ccnet.pstore").read_bytes()
+            payload = self._current_store_path(root / "templates", "ccnet").read_bytes()
             self.assertTrue(payload.startswith(TemplateStore._PLAIN_MAGIC))
             self.assertIn(b"Alice", payload)
             codes, metadata = store.load("ccnet")
@@ -190,7 +204,7 @@ class TemplateStoreTests(unittest.TestCase):
             self.assertTrue(status["legacy_plaintext_present"])
             self.assertTrue(status["ready"])
 
-    def test_corrupt_active_generation_recovers_last_good_backup(self) -> None:
+    def test_corrupt_active_generation_recovers_pointer_previous(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             store = TemplateStore(root)
@@ -209,31 +223,20 @@ class TemplateStoreTests(unittest.TestCase):
                 user_id="bob",
             )
 
-            active = root / "ccnet.pstore"
-            backup = root / "ccnet.pstore.bak"
-            previous = root / "ccnet.pstore.previous"
-            self.assertTrue(backup.is_file())
-            self.assertTrue(previous.is_file())
+            pointer = self._pointer(root, "ccnet")
+            self.assertEqual(pointer["generation"], 2)
+            self.assertIsNotNone(pointer["previous"])
+            active = root / pointer["current"]["path"]
             active.write_bytes(b"truncated generation")
 
             codes, metadata = store.load("ccnet")
-            self.assertEqual(codes.shape, (2, 2))
-            self.assertEqual(
-                [item["user_id"] for item in metadata], ["alice", "bob"]
-            )
-            self.assertEqual(active.read_bytes(), backup.read_bytes())
-            version = json.loads(
-                (root / "ccnet.pstore.version.json").read_text(encoding="utf-8")
-            )
-            self.assertEqual(version["sha256"], hashlib.sha256(active.read_bytes()).hexdigest())
-
-            # If the newest recovery copy is also damaged, the previous
-            # generation remains available as a deliberate second-level
-            # fallback.
-            active.write_bytes(b"corrupt again")
-            backup.write_bytes(b"corrupt backup")
-            codes, metadata = store.load("ccnet")
+            self.assertEqual(codes.shape, (1, 2))
             self.assertEqual([item["user_id"] for item in metadata], ["alice"])
+            repaired = self._pointer(root, "ccnet")
+            self.assertEqual(repaired["generation"], 1)
+            self.assertEqual(repaired["current"]["sha256"], hashlib.sha256(
+                (root / repaired["current"]["path"]).read_bytes()
+            ).hexdigest())
 
     def test_concurrent_enrollment_is_serialized_and_versioned(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -265,10 +268,168 @@ class TemplateStoreTests(unittest.TestCase):
             self.assertEqual({item["user_id"] for item in metadata}, {
                 f"user-{index}" for index in range(12)
             })
-            version = json.loads(
-                (root / "ccnet.pstore.version.json").read_text(encoding="utf-8")
+            self.assertEqual(self._pointer(root, "ccnet")["generation"], 12)
+
+    def test_legacy_pstore_is_read_and_migrated_without_data_loss(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = TemplateStore(root)
+            payload = store._encode_store(
+                np.asarray([[1.0, 0.0]], dtype=np.float32),
+                [{
+                    "user_id": "alice",
+                    "user_name": "Alice",
+                    "palm_side": "left",
+                    "roi_pipeline_id": "nanodet_palm_bbox_v1",
+                }],
             )
-            self.assertEqual(version["generation"], 12)
+            (root / "ccnet.pstore").write_bytes(payload)
+            codes, metadata = store.load("ccnet")
+            self.assertEqual(codes.shape, (1, 2))
+            self.assertEqual(metadata[0]["user_name"], "Alice")
+
+            store.enroll(
+                "ccnet",
+                [np.array([0.0, 1.0], dtype=np.float32)],
+                "Bob",
+                "right",
+                user_id="bob",
+            )
+            self.assertFalse((root / "ccnet.pstore").exists())
+            self.assertEqual(
+                {item["user_id"] for item in store.users("ccnet")},
+                {"alice", "bob"},
+            )
+
+    def test_failure_before_pointer_publish_keeps_previous_generation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            model_id = "ccnet__npu__mixed_fp16"
+            TemplateStore(root).replace_palm(
+                model_id,
+                [np.array([1.0, 0.0], dtype=np.float32)],
+                person_id="P-001",
+                display_name="Alice",
+                palm_side="left",
+            )
+            original_generation = self._pointer(root, model_id)["generation"]
+
+            def fail_before(phase: str) -> None:
+                if phase == "before_pointer":
+                    raise RuntimeError("injected before pointer publish")
+
+            store = TemplateStore(root, fault_injector=fail_before)
+            with self.assertRaisesRegex(RuntimeError, "injected before"):
+                store.replace_palm(
+                    model_id,
+                    [np.array([0.0, 1.0], dtype=np.float32)],
+                    person_id="P-001",
+                    display_name="Alice changed",
+                    palm_side="left",
+                )
+            self.assertEqual(self._pointer(root, model_id)["generation"], original_generation)
+            self.assertEqual(store.users(model_id)[0]["display_name"], "Alice")
+            self.assertFalse((root / f".{model_id}.journal.json").exists())
+
+    def test_failure_after_pointer_publish_is_not_reported_as_rollback(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            model_id = "ccnet__npu__mixed_fp16"
+            TemplateStore(root).replace_palm(
+                model_id,
+                [np.array([1.0, 0.0], dtype=np.float32)],
+                person_id="P-001",
+                display_name="Alice",
+                palm_side="left",
+            )
+
+            def fail_after(phase: str) -> None:
+                if phase == "after_pointer":
+                    raise RuntimeError("injected after pointer publish")
+
+            store = TemplateStore(root, fault_injector=fail_after)
+            store.replace_palm(
+                model_id,
+                [np.array([0.0, 1.0], dtype=np.float32)],
+                person_id="P-001",
+                display_name="Bob",
+                palm_side="left",
+            )
+            self.assertEqual(
+                [item["display_name"] for item in store.users(model_id)], ["Bob"]
+            )
+            self.assertEqual(self._pointer(root, model_id)["generation"], 2)
+            self.assertFalse((root / f".{model_id}.journal.json").exists())
+
+    def test_deletion_erases_current_previous_legacy_and_version_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            model_id = "ccnet__npu__mixed_fp16"
+            store = TemplateStore(root)
+            store.replace_palm(
+                model_id,
+                [np.array([1.0, 0.0], dtype=np.float32)],
+                person_id="P-001",
+                display_name="Alice",
+                palm_side="left",
+            )
+            store.replace_palm(
+                model_id,
+                [np.array([0.0, 1.0], dtype=np.float32)],
+                person_id="P-002",
+                display_name="Bob",
+                palm_side="right",
+            )
+            legacy_payload = store._encode_store(
+                np.asarray([[9.0, 9.0]], dtype=np.float32),
+                [{"user_id": "P-001:left", "display_name": "Alice"}],
+            )
+            for name in (
+                "ccnet__npu__mixed_fp16.npz",
+                "ccnet__npu__mixed_fp16.pstore",
+                "ccnet__npu__mixed_fp16.pstore.bak",
+                "ccnet__npu__mixed_fp16.pstore.previous",
+            ):
+                (root / name).write_bytes(legacy_payload)
+            np.savez(
+                root / "ccnet__npu__mixed_fp16.npz",
+                codes=np.asarray([[9.0, 9.0]], dtype=np.float32),
+            )
+            (root / "ccnet__npu__mixed_fp16.json").write_text(
+                json.dumps([{"user_id": "P-001:left", "display_name": "Alice"}]),
+                encoding="utf-8",
+            )
+            (root / "ccnet__npu__mixed_fp16.pstore.version.json").write_text(
+                json.dumps({"generation": 2, "display_name": "Alice"}),
+                encoding="utf-8",
+            )
+
+            self.assertTrue(store.remove(model_id, "P-001:left"))
+            self.assertEqual(
+                [item["palm_id"] for item in store.users(model_id)], ["P-002:right"]
+            )
+            for path in root.rglob("*"):
+                if path.is_file():
+                    self.assertNotIn(b"Alice", path.read_bytes(), path)
+                    self.assertNotIn(b"P-001", path.read_bytes(), path)
+            version = self._pointer(root, model_id)
+            self.assertEqual(version["generation"], 3)
+            self.assertIsNone(version["previous"])
+            generation_root = root / ".template-generations" / model_id
+            self.assertEqual(
+                len([path for path in generation_root.iterdir() if path.is_dir()]),
+                1,
+            )
+
+    def test_model_id_path_traversal_is_rejected_before_disk_access(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = TemplateStore(root)
+            for model_id in ("../escape", "..\\escape", "/tmp/escape", "C:\\escape"):
+                with self.subTest(model_id=model_id):
+                    with self.assertRaisesRegex(ValueError, "model_id"):
+                        store.load(model_id)
+            self.assertEqual(list(root.glob("*.pstore")), [])
 
     @unittest.skipUnless(os.name != "nt", "POSIX file locking is board-specific")
     def test_multiple_store_instances_use_transaction_file_lock(self) -> None:

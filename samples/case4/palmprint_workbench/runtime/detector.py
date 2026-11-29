@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
+import re
+import threading
 from typing import Any
 
 import cv2
@@ -15,19 +17,29 @@ from ..config import MODEL_ASSET_ROOT, ROOT
 
 
 MANIFEST_PATH = ROOT / "detector_manifest.json"
-CLASS_NAMES = ("left_palm", "right_palm")
-PALM_SIDES = ("left", "right")
+CLASS_NAMES = ("palm",)
+MAX_PALM_DETECTIONS = 1
+_ASSET_HASH_CACHE: dict[tuple[str, int, int], str] = {}
+_ASSET_HASH_LOCK = threading.RLock()
+_TIER_RE = re.compile(r"(?:^|[_-])(8t|20t)(?:[_-]|$)", re.IGNORECASE)
+RESIZE_INTERPOLATIONS = {
+    "linear": cv2.INTER_LINEAR,
+    "cubic": cv2.INTER_CUBIC,
+}
+NORMALIZATIONS = {
+    "bgr_imagenet_0_255",
+    "rgb_imagenet_0_1",
+}
+FAMILY_PREPROCESS_CONTRACTS = {
+    "nanodet": ("linear", "bgr_imagenet_0_255"),
+    "picodet": ("cubic", "rgb_imagenet_0_1"),
+}
 
 
 @dataclass(frozen=True)
 class PalmBox:
     xyxy: tuple[float, float, float, float]
     score: float
-    palm_side: str = "left"
-
-    def __post_init__(self) -> None:
-        if self.palm_side not in PALM_SIDES:
-            raise ValueError(f"palm_side must be left or right, got {self.palm_side!r}")
 
 
 @dataclass(frozen=True)
@@ -57,6 +69,7 @@ class DetectorSpec:
     display_name: str
     family: str
     status: str
+    geometry: str
     path: str
     bytes: int
     sha256: str
@@ -106,8 +119,18 @@ def _parse_shapes(value: Any, *, field: str) -> tuple[tuple[int, ...], ...]:
 def _parse_spec(item: dict[str, Any]) -> DetectorSpec:
     model_id = str(item.get("id", "")).strip()
     family = str(item.get("family", "")).strip().lower()
+    geometry = str(item.get("geometry", "")).strip().lower()
+    resize_interpolation = str(item.get("resize_interpolation", "")).strip().lower()
+    normalization = str(item.get("normalization", "")).strip().lower()
     _require(bool(model_id), "detector id is required")
     _require(family in {"nanodet", "picodet"}, f"unsupported detector family: {family}")
+    _require(geometry == "palm_letterbox", f"unsupported detector geometry: {geometry}")
+    expected_preprocess = FAMILY_PREPROCESS_CONTRACTS[family]
+    _require(
+        (resize_interpolation, normalization) == expected_preprocess,
+        f"{family} preprocessing contract mismatch: "
+        f"{resize_interpolation!r}/{normalization!r}",
+    )
     output_shapes = _parse_shapes(item.get("output_shapes"), field="output_shapes")
     input_shape = tuple(int(value) for value in item.get("input_shape", []))
     _require(
@@ -120,14 +143,19 @@ def _parse_spec(item: dict[str, Any]) -> DetectorSpec:
     _require(class_names == CLASS_NAMES, f"手掌检测类别合同不匹配：{class_names}")
     score_threshold = float(item.get("score_threshold", 0.35))
     nms_iou_threshold = float(item.get("nms_iou_threshold", 0.60))
-    _require(0 <= score_threshold <= 1 and 0 <= nms_iou_threshold <= 1, "detector thresholds must be within [0, 1]")
+    _require(
+        0 <= score_threshold <= 1 and 0 <= nms_iou_threshold <= 1,
+        "detector thresholds must be within [0, 1]",
+    )
     containment = item.get("nms_containment_threshold")
     if containment is not None:
         containment = float(containment)
         _require(0 < containment <= 1, "containment threshold must be within (0, 1]")
     size = int(input_shape[-1])
+    class_count = len(class_names)
     if family == "nanodet":
-        _require(size == 320 and output_shapes == ((1, 2125, 34),), "unsupported NanoDet contract")
+        expected_shape = (1, 2125, class_count + 32)
+        _require(size == 320 and output_shapes == (expected_shape,), "unsupported NanoDet contract")
         expected_nms_top_k = 100
         expected_keep_top_k = 100
         expected_reg_max = 7
@@ -135,7 +163,7 @@ def _parse_spec(item: dict[str, Any]) -> DetectorSpec:
         expected_offset = 0.0
     else:
         count = sum((size + stride - 1) // stride * ((size + stride - 1) // stride) for stride in (8, 16, 32, 64))
-        cls = tuple((1, (size // stride + (1 if size % stride else 0)) ** 2, 2) for stride in (8, 16, 32, 64))
+        cls = tuple((1, (size // stride + (1 if size % stride else 0)) ** 2, class_count) for stride in (8, 16, 32, 64))
         reg = tuple((1, shape[1], 32) for shape in cls)
         _require(output_shapes == cls + reg, f"unsupported PicoDet output shapes for {size}x{size}")
         expected_nms_top_k = int(item.get("nms_top_k", 1000))
@@ -154,6 +182,7 @@ def _parse_spec(item: dict[str, Any]) -> DetectorSpec:
         display_name=str(item.get("display_name") or model_id),
         family=family,
         status=str(item.get("status") or "manual_test_pending"),
+        geometry=geometry,
         path=str(item.get("path", "")),
         bytes=bytes_count,
         sha256=digest,
@@ -168,8 +197,8 @@ def _parse_spec(item: dict[str, Any]) -> DetectorSpec:
         reg_max=expected_reg_max,
         strides=expected_strides,
         cell_offset=expected_offset,
-        resize_interpolation=str(item.get("resize_interpolation", "")),
-        normalization=str(item.get("normalization", "")),
+        resize_interpolation=resize_interpolation,
+        normalization=normalization,
         notice=str(item["notice"]) if item.get("notice") else None,
         task_map=float(item["task_mAP50_95"]) if item.get("task_mAP50_95") is not None else None,
         raw_numerical_gate_ok=(
@@ -210,25 +239,119 @@ def detector_spec(model_id: str | None = None) -> DetectorSpec:
         raise KeyError(f"未知手掌检测模型：{selected}") from exc
 
 
+def _cached_sha256(path: Path, *, size: int, mtime_ns: int) -> str:
+    """Hash an OM once per path/size/mtime tuple."""
+
+    key = (str(path.resolve()), int(size), int(mtime_ns))
+    with _ASSET_HASH_LOCK:
+        cached = _ASSET_HASH_CACHE.get(key)
+    if cached is not None:
+        return cached
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(4 * 1024 * 1024), b""):
+            digest.update(block)
+    actual = digest.hexdigest()
+    with _ASSET_HASH_LOCK:
+        for old_key in [item for item in _ASSET_HASH_CACHE if item[0] == key[0]]:
+            _ASSET_HASH_CACHE.pop(old_key, None)
+        _ASSET_HASH_CACHE[key] = actual
+    return actual
+
+
+def detector_asset_status(spec: DetectorSpec) -> dict[str, Any]:
+    """Return the complete, cached integrity status for one detector OM."""
+
+    match = _TIER_RE.search(Path(spec.path).name)
+    row: dict[str, Any] = {
+        "path": spec.path,
+        "bytes": spec.bytes,
+        "sha256": spec.sha256,
+        "actual_bytes": None,
+        "actual_sha256": None,
+        "exists": False,
+        "file_present": False,
+        "size_match": False,
+        "hash_match": False,
+        "kind": "om",
+        "tier": match.group(1).upper() if match else None,
+        "status": "missing",
+        "available": False,
+        "runnable": False,
+        "reason": "OM 文件缺失",
+    }
+    try:
+        path = spec.asset_path()
+    except (OSError, ValueError) as exc:
+        row.update({"status": "invalid_path", "reason": str(exc)})
+        return row
+    try:
+        stat = path.stat()
+    except OSError as exc:
+        row["reason"] = f"OM 文件不可用: {exc}"
+        return row
+    row["file_present"] = path.is_file()
+    row["exists"] = row["file_present"]
+    row["actual_bytes"] = int(stat.st_size)
+    if not row["file_present"]:
+        row["status"] = "not_regular_file"
+        row["reason"] = "OM 路径不是普通文件"
+        return row
+    row["size_match"] = int(stat.st_size) == spec.bytes
+    if not row["size_match"]:
+        row["status"] = "size_mismatch"
+        row["reason"] = (
+            f"OM 字节数不匹配: expected {spec.bytes}, got {int(stat.st_size)}"
+        )
+        return row
+    try:
+        actual_sha = _cached_sha256(
+            path,
+            size=stat.st_size,
+            mtime_ns=stat.st_mtime_ns,
+        )
+    except OSError as exc:
+        row["status"] = "unreadable"
+        row["reason"] = f"OM SHA-256 无法读取: {exc}"
+        return row
+    row["actual_sha256"] = actual_sha
+    row["hash_match"] = actual_sha == spec.sha256
+    if not row["hash_match"]:
+        row["status"] = "hash_mismatch"
+        row["reason"] = "OM SHA-256 不匹配"
+        return row
+    row.update(
+        {
+            "status": "ready",
+            "available": True,
+            "runnable": True,
+            "reason": None,
+        }
+    )
+    return row
+
+
 def detector_catalog() -> list[dict[str, Any]]:
-    """Return a compact bootstrap catalog without hashing every OM."""
+    """Return the detector catalog after cached full SHA-256 verification."""
+
     _, specs = load_detector_catalog()
     result = []
     for spec in specs.values():
-        try:
-            path = spec.asset_path()
-            available = path.is_file() and path.stat().st_size == spec.bytes
-            reason = None if available else "OM 文件缺失或字节数不匹配"
-        except (OSError, ValueError) as exc:
-            available = False
-            reason = str(exc)
+        asset = detector_asset_status(spec)
         result.append({
             "id": spec.id,
             "display_name": spec.display_name,
             "family": spec.family,
-            "status": spec.status,
-            "available": available,
-            "reason": reason,
+            "status": asset["status"],
+            "catalog_status": spec.status,
+            "geometry": spec.geometry,
+            "available": asset["available"],
+            "runnable": asset["runnable"],
+            "reason": asset["reason"],
+            "file_present": asset["file_present"],
+            "size_match": asset["size_match"],
+            "hash_match": asset["hash_match"],
+            "artifact_status": asset,
             "input_shape": list(spec.input_shape),
             "score_threshold": spec.score_threshold,
             "notice": spec.notice,
@@ -255,38 +378,25 @@ def _priors(spec: DetectorSpec) -> np.ndarray:
     return np.concatenate(rows).astype(np.float32)
 
 
-def prepare_input(
-    image_rgb: np.ndarray,
+def _transform_for_image(
+    image_shape: tuple[int, int],
     spec: DetectorSpec,
-) -> tuple[np.ndarray, InputTransform]:
-    """Direct-stretch a detector input and retain its inverse coordinate transform."""
-    if not isinstance(image_rgb, np.ndarray) or image_rgb.ndim != 3 or image_rgb.shape[2] < 3:
-        raise ValueError("手掌检测需要 RGB 图像")
-    rgb = np.ascontiguousarray(image_rgb[:, :, :3], dtype=np.uint8)
-    source_height, source_width = rgb.shape[:2]
+) -> InputTransform:
+    """Build the exact forward geometry used by preprocessing."""
+    source_height, source_width = (int(image_shape[0]), int(image_shape[1]))
+    if source_height <= 0 or source_width <= 0:
+        raise ValueError("detector image dimensions must be positive")
     target_height, target_width = spec.input_shape[2:]
-    scale_x = target_width / source_width
-    scale_y = target_height / source_height
-    pad_x = 0.0
-    pad_y = 0.0
-    resized = cv2.resize(
-        rgb,
-        (target_width, target_height),
-        interpolation=cv2.INTER_LINEAR if spec.family == "nanodet" else cv2.INTER_CUBIC,
-    )
-    if spec.family == "nanodet":
-        bgr = cv2.cvtColor(resized, cv2.COLOR_RGB2BGR)
-        mean = np.asarray([103.53, 116.28, 123.675], dtype=np.float32)
-        std = np.asarray([57.375, 57.12, 58.395], dtype=np.float32)
-        normalized = (bgr.astype(np.float32) - mean) / std
-    else:
-        normalized = resized.astype(np.float32) / 255.0
-        normalized = (normalized - np.asarray([0.485, 0.456, 0.406], dtype=np.float32)) / np.asarray(
-            [0.229, 0.224, 0.225], dtype=np.float32
-        )
-    tensor = np.ascontiguousarray(normalized.transpose(2, 0, 1)[None], dtype=np.float32)
-    return tensor, InputTransform(
-        mode="direct_stretch",
+    if spec.geometry != "palm_letterbox":
+        raise ValueError(f"unsupported detector geometry: {spec.geometry}")
+    scale = min(target_width / source_width, target_height / source_height)
+    scale_x = scale_y = float(scale)
+    resized_width = max(1, min(target_width, int(round(source_width * scale_x))))
+    resized_height = max(1, min(target_height, int(round(source_height * scale_y))))
+    pad_x = float((target_width - resized_width) // 2)
+    pad_y = float((target_height - resized_height) // 2)
+    return InputTransform(
+        mode="palm_letterbox",
         scale_x=scale_x,
         scale_y=scale_y,
         pad_x=pad_x,
@@ -298,8 +408,57 @@ def prepare_input(
     )
 
 
+def prepare_input(
+    image_rgb: np.ndarray,
+    spec: DetectorSpec,
+) -> tuple[np.ndarray, InputTransform]:
+    """Prepare a detector tensor and retain its inverse coordinate transform."""
+    if not isinstance(image_rgb, np.ndarray) or image_rgb.ndim != 3 or image_rgb.shape[2] < 3:
+        raise ValueError("手掌检测需要 RGB 图像")
+    rgb = np.ascontiguousarray(image_rgb[:, :, :3], dtype=np.uint8)
+    transform = _transform_for_image(rgb.shape[:2], spec)
+    interpolation = RESIZE_INTERPOLATIONS.get(spec.resize_interpolation)
+    if interpolation is None:
+        raise ValueError(f"unsupported resize interpolation: {spec.resize_interpolation}")
+    if spec.normalization not in NORMALIZATIONS:
+        raise ValueError(f"unsupported detector normalization: {spec.normalization}")
+    expected_preprocess = FAMILY_PREPROCESS_CONTRACTS.get(spec.family)
+    if expected_preprocess != (spec.resize_interpolation, spec.normalization):
+        raise ValueError(
+            f"{spec.family} preprocessing contract mismatch: "
+            f"{spec.resize_interpolation!r}/{spec.normalization!r}"
+        )
+    resized_width = int(round(transform.source_width * transform.scale_x))
+    resized_height = int(round(transform.source_height * transform.scale_y))
+    resized_part = cv2.resize(
+        rgb,
+        (resized_width, resized_height),
+        interpolation=interpolation,
+    )
+    resized = np.zeros(
+        (transform.target_height, transform.target_width, 3), dtype=np.uint8
+    )
+    left = int(transform.pad_x)
+    top = int(transform.pad_y)
+    resized[
+        top : top + resized_height, left : left + resized_width
+    ] = resized_part
+    if spec.normalization == "bgr_imagenet_0_255":
+        bgr = cv2.cvtColor(resized, cv2.COLOR_RGB2BGR)
+        mean = np.asarray([103.53, 116.28, 123.675], dtype=np.float32)
+        std = np.asarray([57.375, 57.12, 58.395], dtype=np.float32)
+        normalized = (bgr.astype(np.float32) - mean) / std
+    else:
+        normalized = resized.astype(np.float32) / 255.0
+        normalized = (
+            normalized - np.asarray([0.485, 0.456, 0.406], dtype=np.float32)
+        ) / np.asarray([0.229, 0.224, 0.225], dtype=np.float32)
+    tensor = np.ascontiguousarray(normalized.transpose(2, 0, 1)[None], dtype=np.float32)
+    return tensor, transform
+
+
 def preprocess(image_rgb: np.ndarray, spec: DetectorSpec) -> np.ndarray:
-    """Return only the direct-stretch tensor for callers that do not decode boxes."""
+    """Return only the declared geometry tensor for callers that do not decode."""
     return prepare_input(image_rgb, spec)[0]
 
 
@@ -357,11 +516,12 @@ def _decode_nanodet(
     _require(len(outputs) == 1, "NanoDet must expose one output")
     raw = np.asarray(outputs[0], dtype=np.float32)
     _require(tuple(raw.shape) == spec.output_shapes[0] and np.isfinite(raw).all(), f"手掌检测输出合同不匹配：{raw.shape}")
-    logits = raw[0, :, 2:].reshape(raw.shape[1], 4, spec.reg_max + 1)
+    class_count = len(spec.class_names)
+    logits = raw[0, :, class_count:].reshape(raw.shape[1], 4, spec.reg_max + 1)
     distances = (_softmax(logits) * np.arange(spec.reg_max + 1, dtype=np.float32)).sum(axis=-1) * _priors(spec)[:, 2:3]
     priors = _priors(spec)
     boxes = np.concatenate((priors[:, :2] - distances[:, :2], priors[:, :2] + distances[:, 2:]), axis=-1)
-    return transform.to_source_boxes(boxes), raw[0, :, :2]
+    return transform.to_source_boxes(boxes), raw[0, :, :class_count]
 
 
 def _decode_picodet(
@@ -392,23 +552,23 @@ def _decode_picodet(
 
 
 def _decoded_detections(boxes: np.ndarray, scores: np.ndarray, spec: DetectorSpec) -> list[PalmBox]:
+    _require(scores.shape[1] == len(spec.class_names), "detector class score count mismatch")
+    class_scores = scores[:, 0]
+    candidates = np.flatnonzero(class_scores >= spec.score_threshold)
+    if not candidates.size:
+        return []
+    ranked = candidates[np.argsort(-class_scores[candidates], kind="stable")]
+    candidates = ranked[: spec.nms_top_k]
+    kept = candidates[_nms(
+        boxes[candidates], class_scores[candidates], spec.nms_iou_threshold,
+        containment_threshold=spec.nms_containment_threshold,
+    )]
     result: list[PalmBox] = []
-    for label, palm_side in enumerate(PALM_SIDES):
-        class_scores = scores[:, label]
-        candidates = np.flatnonzero(class_scores >= spec.score_threshold)
-        if candidates.size:
-            ranked = candidates[np.argsort(-class_scores[candidates], kind="stable")]
-            candidates = ranked[: spec.nms_top_k]
-            kept = candidates[_nms(
-                boxes[candidates], class_scores[candidates], spec.nms_iou_threshold,
-                containment_threshold=spec.nms_containment_threshold,
-            )]
-            for index in kept:
-                left, top, right, bottom = (float(value) for value in boxes[index])
-                if right > left and bottom > top:
-                    result.append(PalmBox((left, top, right, bottom), float(class_scores[index]), palm_side))
-    result.sort(key=lambda item: (-item.score, item.xyxy[0], item.xyxy[1]))
-    return result[: spec.keep_top_k]
+    for index in kept:
+        left, top, right, bottom = (float(value) for value in boxes[index])
+        if right > left and bottom > top:
+            result.append(PalmBox((left, top, right, bottom), float(class_scores[index])))
+    return result[:MAX_PALM_DETECTIONS]
 
 
 def _decode(
@@ -422,22 +582,6 @@ def _decode(
     return _decoded_detections(boxes, scores, spec), boxes, scores
 
 
-def _direct_transform(image_shape: tuple[int, int], spec: DetectorSpec) -> InputTransform:
-    height, width = image_shape
-    target_height, target_width = spec.input_shape[2:]
-    return InputTransform(
-        mode="direct_stretch",
-        scale_x=target_width / width,
-        scale_y=target_height / height,
-        pad_x=0.0,
-        pad_y=0.0,
-        source_width=width,
-        source_height=height,
-        target_width=target_width,
-        target_height=target_height,
-    )
-
-
 def decode(
     outputs: list[np.ndarray] | np.ndarray,
     image_shape: tuple[int, int],
@@ -446,7 +590,7 @@ def decode(
 ) -> list[PalmBox]:
     spec = detector_spec(model_id)
     values = [outputs] if isinstance(outputs, np.ndarray) else outputs
-    return _decode(values, _direct_transform(image_shape, spec), spec)[0]
+    return _decode(values, _transform_for_image(image_shape, spec), spec)[0]
 
 
 def decode_with_debug(
@@ -457,13 +601,14 @@ def decode_with_debug(
 ) -> tuple[list[PalmBox], dict[str, object]]:
     spec = detector_spec(model_id)
     values = [outputs] if isinstance(outputs, np.ndarray) else outputs
-    detections, boxes, scores = _decode(values, _direct_transform(image_shape, spec), spec)
+    transform = _transform_for_image(image_shape, spec)
+    detections, boxes, scores = _decode(values, transform, spec)
     classes: list[dict[str, object]] = []
-    for label, palm_side in enumerate(PALM_SIDES):
+    for label, class_name in enumerate(spec.class_names):
         class_scores = scores[:, label]
         top_indices = np.argsort(-class_scores, kind="stable")[:3]
         classes.append({
-            "palm_side": palm_side,
+            "class_name": class_name,
             "max_score": float(class_scores[top_indices[0]]),
             "candidates_at_threshold": int(np.count_nonzero(class_scores >= spec.score_threshold)),
             "top_candidates": [
@@ -474,6 +619,11 @@ def decode_with_debug(
     return detections, {
         "detector_id": spec.id,
         "detector_family": spec.family,
+        "preprocess_mode": transform.mode,
+        "scale_x": transform.scale_x,
+        "scale_y": transform.scale_y,
+        "pad_x": transform.pad_x,
+        "pad_y": transform.pad_y,
         "score_threshold": spec.score_threshold,
         "nms_iou_threshold": spec.nms_iou_threshold,
         "classes": classes,
@@ -486,18 +636,14 @@ class PalmDetector:
         self.runner: object | None = None
 
     def _model_path(self) -> Path:
-        path = self.spec.asset_path()
-        if not path.is_file():
-            raise FileNotFoundError(f"手掌检测 OM 不存在：{path}")
-        if path.stat().st_size != self.spec.bytes:
-            raise ValueError("手掌检测 OM 字节数不匹配")
-        digest = hashlib.sha256()
-        with path.open("rb") as stream:
-            for block in iter(lambda: stream.read(4 * 1024 * 1024), b""):
-                digest.update(block)
-        if digest.hexdigest() != self.spec.sha256:
-            raise ValueError("手掌检测 OM SHA-256 不匹配")
-        return path
+        status = detector_asset_status(self.spec)
+        if not status["available"]:
+            if not status["file_present"]:
+                raise FileNotFoundError(
+                    f"手掌检测 OM 不存在：{status['path']}"
+                )
+            raise ValueError(f"手掌检测 OM 校验失败：{status['reason']}")
+        return self.spec.asset_path()
 
     def _run(self, image_rgb: np.ndarray) -> tuple[list[np.ndarray], InputTransform]:
         from .candidate_runners import _CandidateRunner
@@ -518,11 +664,11 @@ class PalmDetector:
         values, transform = self._run(image_rgb)
         detections, boxes, scores = _decode(values, transform, self.spec)
         classes: list[dict[str, object]] = []
-        for label, palm_side in enumerate(PALM_SIDES):
+        for label, class_name in enumerate(self.spec.class_names):
             class_scores = scores[:, label]
             top_indices = np.argsort(-class_scores, kind="stable")[:3]
             classes.append({
-                "palm_side": palm_side,
+                "class_name": class_name,
                 "max_score": float(class_scores[top_indices[0]]),
                 "candidates_at_threshold": int(np.count_nonzero(class_scores >= self.spec.score_threshold)),
                 "top_candidates": [
