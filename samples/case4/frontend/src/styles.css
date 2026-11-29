@@ -157,7 +157,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .page--live .live-main, .page--live .live-inspector { min-height: 0; }
   .page--live .image-stage { min-height: 0; }
 }
-.live-readiness { flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; overflow: hidden; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.live-readiness { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; overflow: hidden; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .live-readiness__item { min-width: 0; min-height: 76px; display: flex; align-items: center; gap: 12px; padding: 13px 16px; background: var(--paper); }
 .live-readiness__item > svg { width: 24px; height: 24px; flex: 0 0 auto; color: var(--blue-strong); }
 .live-readiness__item > span { min-width: 0; display: grid; gap: 4px; }
@@ -167,7 +167,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .live-main, .live-inspector { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .live-main > .panel, .live-inspector > .panel { min-height: 0; flex: 1 1 auto; }
 .live-main .panel, .live-inspector .panel { display: flex; flex-direction: column; }
-.capture-strip { min-height: 70px; flex-wrap: wrap; gap: 12px; padding: 14px 20px; border-bottom: 1px solid #e5ebef; }
+.capture-input-row { min-height: 78px; display: grid; grid-template-columns: auto minmax(220px, 1.25fr) minmax(160px, .7fr) auto; align-items: end; gap: 12px; padding: 14px 20px; border-bottom: 1px solid #e5ebef; }
+.capture-input-row > .button { align-self: end; min-height: var(--touch-min); white-space: nowrap; }
+.capture-input-row .field { min-width: 0; }
+.capture-input-row .camera-effective-resolution { justify-content: center; min-height: var(--touch-min); }
+.capture-strip { min-height: 54px; flex-wrap: wrap; gap: 12px; padding: 10px 20px; border-bottom: 1px solid #e5ebef; }
+.capture-strip--secondary { min-height: 46px; padding-top: 8px; padding-bottom: 8px; }
+.camera-controls--actions { justify-content: flex-end; }
 .capture-hint { color: var(--muted); font-size: 16px; }
 .file-chip { max-width: 360px; gap: 8px; min-height: var(--touch-min); padding: 0 12px; color: var(--blue-strong); background: var(--blue-soft); border-radius: 7px; font-size: var(--font-aux); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file-chip svg { width: 18px; flex: 0 0 auto; }
@@ -306,6 +312,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 @media (max-width: 1199px) {
   .live-readiness { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .capture-input-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .capture-input-row > .button { width: 100%; }
+  .capture-input-row .camera-effective-resolution { justify-content: flex-start; }
   .candidate-audit-list { grid-template-columns: 1fr; }
   .candidate-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-left: 15px; padding-right: 15px; }
   .candidate-filter-count { grid-column: 1 / -1; padding-bottom: 8px; }
@@ -318,6 +327,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 @media (max-width: 620px) {
   .live-readiness { grid-template-columns: 1fr; gap: 1px; }
+  .capture-input-row { grid-template-columns: 1fr; padding: 12px 15px; }
+  .capture-input-row .camera-effective-resolution { min-height: 36px; }
   .live-readiness__item { min-height: 64px; padding: 10px 13px; }
   .live-readiness__item strong { font-size: 15px; }
   .candidate-filters { grid-template-columns: 1fr; }

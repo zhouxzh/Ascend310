@@ -167,19 +167,17 @@ const pageFromHash = (): PageKey => {
   return NAV_ITEMS.some((item) => item.key === value) ? value : "live";
 };
 
-const preferredCameraResolution = (camera?: CameraDevice): string => {
-  if (!camera) return "640x480";
-  return ["640x480", "1280x720", "1920x1080", "320x240"].find((value) => camera.resolutions.includes(value))
-    || camera.resolutions[0]
-    || "640x480";
+const resolutionPixelArea = (value: string): number => {
+  const [width, height] = value.split("x").map(Number);
+  return Number.isFinite(width) && Number.isFinite(height) ? width * height : 0;
 };
 
-const preferredLiveResolution = (camera?: CameraDevice): string => {
-  if (!camera) return "640x480";
-  return ["640x480", "1280x720", "320x240"].find((value) => camera.resolutions.includes(value))
-    || camera.resolutions[0]
-    || "640x480";
+const preferredCameraResolution = (camera?: CameraDevice): string => {
+  if (!camera) return "";
+  return [...camera.resolutions].sort((first, second) => resolutionPixelArea(second) - resolutionPixelArea(first))[0] || "";
 };
+
+const preferredLiveResolution = preferredCameraResolution;
 
 let cameraSessionSequence = 0;
 
@@ -829,7 +827,7 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
   const [cameraRetryToken, setCameraRetryToken] = useState(0);
   const [detectionRetryToken, setDetectionRetryToken] = useState(0);
   const [cameraDevice, setCameraDevice] = useState(cameras[0]?.device || "");
-  const [resolution, setResolution] = useState(preferredLiveResolution(cameras[0]));
+  const [resolution, setResolution] = useState("");
   const [captureResolution, setCaptureResolution] = useState<string>();
   const inputRef = useRef<HTMLInputElement>(null);
   const [liveDetection, setLiveDetection] = useState<RecognitionResult>();
@@ -1133,6 +1131,11 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
     ...(index === 0 ? boxPresentation : neutralBox),
   }));
   const selectedCamera = cameras.find((each) => each.device === cameraDevice);
+  const selectCamera = (device: string) => {
+    const nextCamera = cameras.find((each) => each.device === device);
+    setCameraDevice(device);
+    setResolution(preferredLiveResolution(nextCamera));
+  };
   const inputState = !cameraListReady
     ? "摄像头服务未连接"
     : cameraError
@@ -1183,15 +1186,17 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
     <div className="live-layout">
       <section className="live-main">
         <Panel title="输入画面" eyebrow="CAPTURE" action={<span className="panel-note">支持上传与 V4L2 摄像头</span>}>
-          <div className="capture-strip">
+          <div className="capture-input-row">
             <input ref={inputRef} type="file" accept="image/*" className="visually-hidden" onChange={(event) => chooseFile(event.currentTarget.files?.[0])} />
             <Button variant="secondary" icon={Upload} onClick={() => inputRef.current?.click()}>选择图像</Button>
+            <SelectField label="摄像头" value={cameraDevice} onChange={(event) => selectCamera(event.target.value)} options={cameras.length ? cameras.map((each) => ({ value: each.device, label: `${each.name} · ${each.device}` })) : [{ value: "", label: "未检测到摄像头", disabled: true }]} />
+            <SelectField label="分辨率" value={resolution} onChange={(event) => setResolution(event.target.value)} options={(selectedCamera?.resolutions || []).map((item) => ({ value: item, label: item }))} />
+            <span className="camera-effective-resolution">实际输入：{captureResolution || "等待首帧"}</span>
+          </div>
+          <div className="capture-strip capture-strip--secondary">
             {file ? <><span className="file-chip"><FileImage aria-hidden="true" />{file.name}</span><Button variant="primary" icon={ScanLine} loading={busy} onClick={() => void runUpload()} disabled={!activeModel}>识别上传图像</Button></> : <span className="capture-hint">{cameraError ? "摄像头已发现，暂无可用画面" : cameraActive ? "摄像头已自动开启，无需手动拍照" : "可上传图像进行识别"}</span>}
           </div>
-          {cameraActive ? <div className="camera-controls">
-            <SelectField label="摄像头" value={cameraDevice} onChange={(event) => setCameraDevice(event.target.value)} options={cameras.length ? cameras.map((each) => ({ value: each.device, label: `${each.name} · ${each.device}` })) : [{ value: "", label: "未检测到摄像头", disabled: true }]} />
-            <SelectField label="分辨率" value={resolution} onChange={(event) => setResolution(event.target.value)} options={(selectedCamera?.resolutions || ["1280x720", "1920x1080"]).map((item) => ({ value: item, label: item }))} />
-            <span className="camera-effective-resolution">实际输入：{captureResolution || "等待首帧"}</span>
+          {cameraError || detectionError || recognitionError ? <div className="camera-controls camera-controls--actions">
             {cameraError ? <Button variant="secondary" icon={RefreshCw} onClick={() => setCameraRetryToken((value) => value + 1)}>重试摄像头</Button> : null}
             {!cameraError && (detectionError || recognitionError) ? <Button variant="secondary" icon={RefreshCw} onClick={() => { setDetectionError(undefined); setRecognitionError(undefined); setDetectionRetryToken((value) => value + 1); }}>重试检测</Button> : null}
           </div> : null}
@@ -1249,7 +1254,7 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
   const [mode, setMode] = useState<"self_service" | "assisted">("self_service");
   const [session, setSession] = useState<EnrollmentSession>();
   const [cameraDevice, setCameraDevice] = useState(cameras[0]?.device || "");
-  const [resolution, setResolution] = useState(preferredCameraResolution(cameras[0]));
+  const [resolution, setResolution] = useState("");
   const [busy, setBusy] = useState(false);
   const [reviewOriginal, setReviewOriginal] = useState(false);
   const [reviewSampleId, setReviewSampleId] = useState<string>();
@@ -1276,6 +1281,11 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
   const reviewActionsEnabled = isAssistedSession && session?.reviewActionsEnabled === true;
   const count = session?.samples.length || 0;
   const selectedCamera = cameras.find((camera) => camera.device === cameraDevice) || cameras[0];
+  const selectEnrollmentCamera = (device: string) => {
+    const nextCamera = cameras.find((camera) => camera.device === device);
+    setCameraDevice(device);
+    setResolution(preferredCameraResolution(nextCamera));
+  };
   const selectEnrollmentTarget = (target: string) => {
     setEnrollmentTarget(target);
     if (target === "__new__") {
@@ -1562,7 +1572,7 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
     <PageHeader eyebrow="02 / 注册" title="掌纹注册" description="默认先登记左掌，再继续登记同一人员的右掌；也可单独重录某一侧。画面中只保留一只掌心朝向摄像头的手，自动采集5张合格样本。" action={<Button variant="secondary" icon={Images} onClick={openTemplates}>掌纹模板管理</Button>} />
     <div className="enrollment-layout">
       <section className="enrollment-capture"><Panel title="自动采集画面" eyebrow="AUTO COLLECTION" action={<StatusPill tone={running ? "info" : session?.phase === "completed" ? "success" : session?.phase === "failed" ? "danger" : "neutral"}>{session?.phase || "ready"}</StatusPill>}>
-        <div className="camera-controls camera-controls--compact"><SelectField label="摄像头" value={cameraDevice} onChange={(event) => setCameraDevice(event.target.value)} options={cameras.length ? cameras.map((camera) => ({ value: camera.device, label: `${camera.name} · ${camera.device}` })) : [{ value: "", label: "未检测到摄像头", disabled: true }]} /><SelectField label="分辨率" value={resolution} onChange={(event) => setResolution(event.target.value)} options={(selectedCamera?.resolutions || ["1280x720", "1920x1080"]).map((item) => ({ value: item, label: item }))} /></div>
+        <div className="camera-controls camera-controls--compact"><SelectField label="摄像头" value={cameraDevice} onChange={(event) => selectEnrollmentCamera(event.target.value)} options={cameras.length ? cameras.map((camera) => ({ value: camera.device, label: `${camera.name} · ${camera.device}` })) : [{ value: "", label: "未检测到摄像头", disabled: true }]} /><SelectField label="分辨率" value={resolution} onChange={(event) => setResolution(event.target.value)} options={(selectedCamera?.resolutions || []).map((item) => ({ value: item, label: item }))} /></div>
         <ImageStage imageUrl={previewUrl} mirror title={enrollmentCameraError || session?.guide || "摄像头预览"} description={enrollmentCameraError || session?.guide || ""} active={running || previewActive} error={Boolean(enrollmentCameraError)} objectFit="contain" boxes={session?.detectionBoxes || enrollmentDetection?.hands} coordinateResolution={session?.actualResolution || enrollmentDetection?.captureResolution} countdown={session?.countdownRemaining} />
         {session?.phase === "reviewing" ? <div className="review-view"><div className="segmented"><button className={!reviewOriginal ? "is-active" : ""} onClick={() => setReviewOriginal(false)}>ROI</button><button className={reviewOriginal ? "is-active" : ""} onClick={() => setReviewOriginal(true)}>原图</button></div><SelectField label="审阅样本" value={reviewSample?.id || ""} onChange={(event) => setReviewSampleId(event.target.value)} options={session.samples.map((sample, index) => ({value: sample.id, label: `样本 ${index + 1}`}))} /></div> : null}
         <div className="enrollment-guide"><strong>{session?.guide || "自助模式采满 5 张后自动保存；管理员辅助模式支持审阅和剔除。"}</strong><small className="enrollment-mode">当前方式：{isAssistedSession ? reviewActionsEnabled ? "管理员审阅：可剔除样本或确认保存" : "管理员审阅（第 5 张后不会自动保存）" : "自助自动保存"}</small>{enrollmentDetectionError ? <span className="stage-error">{enrollmentDetectionError}</span> : null}{session?.lastError ? <span>{session.lastError}</span> : null}{session?.rejections && Object.keys(session.rejections).length ? <small>拒绝统计：{Object.entries(session.rejections).map(([reason, value]) => `${reason} ${value}`).join(" · ")}</small> : null}</div>

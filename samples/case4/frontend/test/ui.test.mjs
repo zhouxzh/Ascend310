@@ -175,14 +175,15 @@ test("identity success fixture matrix requires accepted true and matched outcome
   assert.doesNotMatch(app, /result\.outcome === "matched" \? "result-banner--success"/);
 });
 
-test("live toolbar shows three configuration cards and one video status", () => {
+test("live toolbar shows four configuration cards in one row and one video status", () => {
   assert.match(app, /当前运行配置/);
   assert.match(app, /采集输入/);
   assert.match(app, /手掌检测/);
   assert.match(app, /掌纹特征/);
+  assert.match(app, /掌心分类/);
   assert.doesNotMatch(app, /<small>识别状态<\/small>/);
   assert.match(app, /className="live-camera-status"/);
-  assert.match(styles, /grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /\.live-readiness\s*\{[^}]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/);
   assert.match(styles, /\.live-readiness__item\s*\{/);
   assert.match(styles, /\.image-stage__status-layer\s*\{/);
 });
@@ -293,6 +294,10 @@ test("live detector polls serially and laptop camera view preserves the full ima
   assert.match(app, /await api\.detectCamera\([\s\S]*?expectedSession\.token,[\s\S]*?controller\.signal/);
   assert.match(app, /if \(!stopped\) timer = setTimeout\(poll, 500\)/);
   assert.match(app, /const preferredLiveResolution/);
+  assert.match(app, /resolutionPixelArea\(second\) - resolutionPixelArea\(first\)/);
+  assert.match(app, /className="capture-input-row"/);
+  assert.match(app, /onChange=\{\(event\) => selectCamera\(event\.target\.value\)\}/);
+  assert.match(styles, /\.capture-input-row\s*\{[^}]*grid-template-columns:\s*auto minmax\(220px, 1\.25fr\) minmax\(160px, \.7fr\) auto/);
   assert.match(app, /const frameUrl = liveDetection\?\.previewUrl/);
   assert.match(app, /useCameraLease\([\s\S]*?cameraRetryToken/);
   assert.match(app, /cameraActive \? liveDetection\?\.previewUrl \|\| frameUrl : preview/);
