@@ -108,7 +108,7 @@ footer: "附录 8：实验异常解析"
 
 可能涉及整图融合、缓冲区或执行时序；尚未证明某个独立算子内核有缺陷。
 
-<div class="source">详细协议：<code>samples/case4/docs/08-detector-onnx-om-consolidated-20261113.md</code></div>
+<div class="source">详细协议：<code>samples/case4/docs/archive/08-detector-onnx-om-consolidated-20261113.md</code></div>
 
 ---
 
