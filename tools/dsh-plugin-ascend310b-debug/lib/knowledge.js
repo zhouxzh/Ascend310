@@ -40,12 +40,13 @@ export const PROBE_BUCKETS = Object.freeze({
 		id: 'conversion',
 		question: 'ONNX 到 OM 的转换是否以正确的 SoC 与输入合同完成？',
 		commands: [
-			'soc_version 来自 npu-smi，例如 Ascend310B4',
-			'atc --framework=5 --model=<model.onnx> --output=<model> --soc_version=<SOC> --input_shape=<contract>',
-			'ls -l <model>.om && sha256sum <model>.om'
+			'soc_version 来自 npu-smi，例如 Ascend310B4；算力档位必须单独记录为 8T 或 20T',
+			'CANN 版本来自 version.cfg 或 compiler/version.info',
+			'atc --framework=5 --model=<model.onnx> --output=<model>_<tier>_cann<cannMajorMinor> --soc_version=<SOC> --input_shape=<contract>',
+			'ls -l <model>_<tier>_cann<cannMajorMinor>.om && sha256sum <model>_<tier>_cann<cannMajorMinor>.om'
 		],
-		passes: 'ATC 退出码为 0，OM 存在且摘要被记录。',
-		fails: '非零退出、算子不支持、输入形状不匹配或 SoC 指定错误。'
+		passes: 'ATC 退出码为 0，OM 存在、摘要被记录，且文件名同时带SoC、算力档位和CANN版本后缀。',
+		fails: '非零退出、算子不支持、输入形状不匹配、SoC指定错误，或OM缺少算力/CANN版本后缀。'
 	},
 	load: {
 		id: 'load',
@@ -228,15 +229,15 @@ export const ENTRIES = Object.freeze([
 			'目标 SoC、输入形状/布局、算子集合或 CANN 版本与该模型不匹配。转换失败与模型能否运行是两个独立结论。',
 		steps: [
 			{ probe: 'device', do: '从 npu-smi 读出实际芯片名，构造成 --soc_version（310B4 -> Ascend310B4）。', stop: 'SoC 名必须以板端为准，不能沿用其他设备的示例。' },
-			{ probe: 'cann', do: '确认 atc 来自本次 source 的 Toolkit，记录 atc --version 与 CANN version.cfg。', stop: '版本不完整时先补版本记录，否则失败无法归因。' },
-			{ probe: 'conversion', do: '用模型自己的输入合同重新转换，保存完整命令与退出码。', stop: '失败时保留原始日志，不要手工伪造 OM。' },
+			{ probe: 'cann', do: '确认 atc 来自本次 source 的 Toolkit，记录 atc --version 与 CANN version.cfg/version.info。', stop: 'CANN版本不完整时先补记录，版本不完整不得生成可复用OM。' },
+			{ probe: 'conversion', do: '用模型自己的输入合同和当前8T/20T档位重新转换，输出名必须带SoC、算力档位和CANN版本后缀。', stop: '失败时保留原始日志，不要手工伪造OM或复用另一档位/另一CANN版本的OM。' },
 			{ probe: 'conversion', do: '若特定算子失败，缩小到最小图复现，再判断是算子缺失还是精度模式问题。', stop: '不要用另一个模型的 OM 顶替。' }
 		],
 		commands: [
 			'npu-smi info',
 			'source /usr/local/Ascend/ascend-toolkit/set_env.sh',
 			'atc --version',
-			'atc --framework=5 --model=<model.onnx> --output=<model> --soc_version=Ascend310B4 --input_shape=<name:1,3,H,W>'
+			'atc --framework=5 --model=<model.onnx> --output=<model>_<tier>_cann<cannMajorMinor> --soc_version=Ascend310B4 --input_shape=<name:1,3,H,W>'
 		],
 		versionPredicates: ['cann-at-least-8.3'],
 		references: ['src/book/chapter2.md', 'src/appendix/appendix7.md', 'samples/case2/scripts/convert_onnx_to_om.py']
@@ -258,7 +259,7 @@ export const ENTRIES = Object.freeze([
 		commands: [
 			'python -c "import acl; print(acl.__file__)"',
 			'npu-smi info',
-			'ls -l <model>.om && sha256sum <model>.om'
+			'ls -l <model>_<tier>_cann<cannMajorMinor>.om && sha256sum <model>_<tier>_cann<cannMajorMinor>.om'
 		],
 		references: ['src/book/chapter4.md', 'samples/case9/docs']
 	},

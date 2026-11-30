@@ -2744,6 +2744,7 @@ export function apply(ctx, config) {
 							}
 						},
 						facts: { type: 'object', additionalProperties: true },
+						atcArtifact: { type: 'object', additionalProperties: true },
 						samples: { type: 'array', required: true, items: SAMPLE_SCHEMA }
 					}
 				},
@@ -2809,6 +2810,7 @@ export function apply(ctx, config) {
 					steps: outOfScope ? [] : plan.steps,
 					probes: outOfScope ? [] : plan.probes,
 					facts,
+					atcArtifact: plan.atcArtifact,
 					samples: outOfScope ? [] : samples.map(publicSample)
 				};
 			},

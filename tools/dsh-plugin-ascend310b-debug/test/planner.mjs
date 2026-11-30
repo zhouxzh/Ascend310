@@ -52,6 +52,10 @@ check(
 const text = renderPlan(plan);
 check(text.includes('停止条件'), '渲染文本应包含停止条件');
 check(text.includes('未采集(untested)') || text.includes('已采集'), '渲染文本应标明每步的采集状态');
+const atcPlan = buildPlan({ area: 'atc', facts: eight.facts });
+check(atcPlan.atcArtifact.ready, 'ATC plan must expose a complete artifact suffix when SoC/tier/CANN facts exist');
+check(atcPlan.atcArtifact.suffix.includes('8t') && atcPlan.atcArtifact.suffix.includes('cann8.0'), 'ATC artifact suffix must carry tier and CANN major/minor version');
+check(renderPlan(atcPlan).includes('ATC产物兼容后缀'), 'ATC plan rendering must state the compatibility suffix rule');
 
 const unmatched = buildPlan({ symptom: 'zzzz' });
 check(unmatched.matchedNothing, '无匹配时 matchedNothing 应为 true');

@@ -14,6 +14,7 @@
  * @module dsh-plugin-ascend310b-debug/plan
  */
 
+import { atcArtifactContract } from './compat.js';
 import { AREAS, ENTRIES, GATE_ORDER, PROBE_BUCKETS, VERSION_PREDICATES } from './knowledge.js';
 
 /**
@@ -222,6 +223,7 @@ export function buildPlan(request = {}) {
 	return {
 		matched,
 		gate,
+		atcArtifact: atcArtifactContract(facts),
 		gateOrder: GATE_ORDER,
 		steps: renderSteps(matched, facts),
 		probes: probes.filter(Boolean),
@@ -252,6 +254,18 @@ export function renderPlan(plan) {
 		return lines.join('\n');
 	}
 	lines.push('', `起点门：${plan.gate}（按固定顺序推进，前一门未过不要进入下一门）`);
+	if (plan.matched.some((entry) => entry.area === 'atc')) {
+		const artifact = plan.atcArtifact;
+		lines.push('', '### ATC产物兼容后缀');
+		lines.push(`- ${artifact.message}`);
+		if (artifact.ready) {
+			lines.push(`- 文件名示例：\`model_${artifact.suffix}.om\``);
+			lines.push('- ATC命令仍单独指定实际`--soc_version`；文件名只要求`8t/20t`和CANN主次版本。');
+			lines.push('- 不同算力档位或CANN版本之间不得复用同名OM。');
+		} else {
+			lines.push('- 在补齐算力档位和CANN版本前，不生成可复用的OM文件。');
+		}
+	}
 	lines.push('', '### 归因（按层记录，不要把一层的失败写成整机不支持）');
 	for (const entry of plan.matched) {
 		lines.push(`- **${entry.title}**（领域 ${entry.area}，阶段 ${entry.stage}）`);

@@ -286,6 +286,18 @@ node scripts/render-panel-preview.mjs <探测记录文件> data/panel-preview.ht
 
 调试计划中出现的 `source`、`python -c`、`atc`、`conda activate`、`wget` 和管道命令是教程实际步骤；只读工具不会执行它们，必须改用 `ascend_board_run`，并在 `dryRun` 通过后显式运行。
 
+### ATC产物兼容后缀
+
+310B的OM文件不能跨算力档位或CANN版本复用。文件名统一使用简化后缀，例如CANN 9.1.0、8T板：
+
+```text
+model_8t_cann9.1.om
+```
+
+ATC命令仍单独指定实际`--soc_version`；文件名只带算力档位和CANN主次版本。输出OM必须有SHA-256和完整ATC命令。
+
+若算力档位或CANN版本缺失，插件会标记`missing`并拒绝给出可复用的OM命名；不得用另一档位或另一CANN版本的同名OM顶替。
+
 ## 前端截图
 
 `ascend_ui_capture` 在宿主机用 Edge/Chrome 无头模式访问开发板 HTTP 页面并保存 PNG：

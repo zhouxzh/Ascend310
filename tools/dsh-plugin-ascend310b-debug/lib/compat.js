@@ -645,6 +645,37 @@ export function assessUnifiedEnvironment(facts, { caseId = null } = {}) {
 	};
 }
 
+/**
+ * Build the compatibility suffix that must accompany every 310B ATC artifact.
+ * OM files are not portable across SoC tier or CANN release, so both belong in
+ * the filename and conversion evidence.
+ */
+export function atcArtifactContract(facts = {}) {
+	const soc = typeof facts?.soc?.value === 'string' ? facts.soc.value.trim() : '';
+	const tier = typeof facts?.socTier?.value === 'string'
+		? facts.socTier.value.trim()
+		: TIERS[soc]?.tier ?? '';
+	const cann = typeof facts?.cannVersion?.value === 'string' ? facts.cannVersion.value.trim() : '';
+	const cannShort = /^(\d+\.\d+)/u.exec(cann)?.[1] ?? '';
+	const missing = [];
+	if (!/^(?:8T|20T)$/u.test(tier)) missing.push('socTier');
+	if (cannShort === '') missing.push('cannVersion');
+	const suffix = missing.length === 0
+		? `${tier.toLowerCase()}_cann${cannShort}`
+		: null;
+	return {
+		soc: soc || null,
+		tier: tier || null,
+		cann: cann || null,
+		suffix,
+		missing,
+		ready: missing.length === 0,
+		message: missing.length === 0
+			? `OM文件名必须带后缀 _${suffix}；不得与另一算力档位或CANN版本共用。`
+			: `无法生成不可混用的ATC产物名：缺少 ${missing.join('、')}；先完整探测板端。`
+	};
+}
+
 /** The five acceptance gates the repository documents for a full-stack upgrade. */
 export const ACCEPTANCE_GATES = Object.freeze([
 	'设备与驱动',

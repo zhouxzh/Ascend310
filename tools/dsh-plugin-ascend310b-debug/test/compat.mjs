@@ -18,6 +18,7 @@ import {
 	parseVersion,
 	releaseLineFor,
 	UNIFIED_REQUIRED_PACKAGES,
+	atcArtifactContract,
 	packagesForCase
 } from '../lib/compat.js';
 import { parseProbeOutput } from '../lib/probe.js';
@@ -143,6 +144,16 @@ const unifiedWrongVersion = assessUnifiedEnvironment({
 	ascendEnvPackages: { value: completePackages }
 });
 equal(unifiedWrongVersion.verdict, 'failed', '统一环境不能使用未获 CANN 8.0 官方矩阵覆盖的 Python 3.11');
+const atcArtifact = atcArtifactContract({
+	soc: { value: 'Ascend310B4' },
+	socTier: { value: '8T' },
+	cannVersion: { value: '9.1.0' }
+});
+equal(atcArtifact.suffix, '8t_cann9.1', 'ATC artifact suffix must use the concise tier and CANN major/minor form');
+equal(atcArtifact.ready, true, 'complete tier/CANN evidence must produce a reusable ATC suffix');
+const atcArtifactMissing = atcArtifactContract({ soc: { value: 'Ascend310B4' } });
+equal(atcArtifactMissing.ready, false, 'ATC artifact suffix must fail closed when tier/CANN evidence is missing');
+check(atcArtifactMissing.missing.includes('cannVersion'), 'missing CANN evidence must be named explicitly');
 check(packagesForCase('case9').includes('mindspore'), 'case9 must request MindSpore only when selected');
 check(!packagesForCase('case1').includes('mindspore'), 'case1 must not require MindSpore');
 const coreOnlyFacts = {
