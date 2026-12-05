@@ -1,5 +1,18 @@
 # 发布检查表
 
+## 当前发布状态
+
+| 字段 | 当前值 |
+| --- | --- |
+| `release_id` | `case4-1.1.0-pending` |
+| `status` | `release_blocked` |
+| `git_revision` | `null` |
+| 本地与前端验证 | Python `97 passed, 156 skipped`，前端`35 passed`，构建和bundle校验通过 |
+| 双板服务 | 8T/20T均返回`health=ok`，CCNet和5个CompNet可运行 |
+| 当前阻断 | 未写入固定公开commit；Tongji未形成本轮可评测现场；8T有`DRV_LPM_FAULT`；真实任务与人工验收未完成；许可需最终复核 |
+
+以上状态来自[发布清单](../release_manifest.json)与[验证结果](08-validation-and-results.md)。只有下述检查全部有证据并更新发布清单后，才能把`1.1.0`标记为发布完成。
+
 ## 判定规则
 
 每项由可追溯证据支持后勾选。来源完整性、转换、ACL、数值、任务质量、性能、UI/API和硬件验收分别判定；某一项通过不替代其他项。8T、20T及不同光谱分别建立记录。测试日期只作为证据元数据，不构成软件、校准或制品有效期。
@@ -25,6 +38,6 @@
 
 - [ ] 按[数据安全与保留](10-data-security-and-retention.md)审查网络边界、明文存储、授权、备份、保留和清理；核对模板删除后的图像清理及失败重试，不凭模板消失认定全部图像已删除。
 - [ ] 按[验证与结果](08-validation-and-results.md)逐层归档真实结果、环境与适用范围，不合并不同档位，不用smoke代替准确率或性能。
-- [ ] [证据索引](11-evidence-index.md)可追溯源码、模型、输入协议和板端报告；截图manifest及哈希与交付物一致。
+- [ ] [模型发布记录](evidence/hf-model-publication-20261205.md)、[证据边界](evidence/README.md)和[UI截图manifest](evidence/ui-capture-manifest.json)可追溯源码、模型、输入协议和板端报告；截图哈希与交付物一致。
 - [ ] 失败及剩余限制进入[问题台账](05-troubleshooting.md)；ACL异常、退出139、reset、资源残留、哈希不符及摄像头释放失败已停止并定位。`Health: Alarm`只作诊断字段，不单独判定通过或失败。
 - [ ] 来源、实测和人工审查均满足后，才以最终固定commit生成发布清单及归档并重新完成来源验收；未满足时不签发发布通过结论。

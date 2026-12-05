@@ -71,7 +71,7 @@
     "detector_catalog": "8 single-class detectors with separate 20T/8T artifacts; 20T ATC 1 new NanoDet, 8T ATC 6 new PicoDet; xs-416 retry passed"
   },
   "historical_verification": {
-    "record": "Historical validation measurements remain in docs/evidence/ and docs/archive/ and are not release approval for this source state."
+    "record": "Current public evidence metadata is under docs/evidence/; historical measurements are summarized in docs/08-validation-and-results.md and are not release approval for this source state."
   },
   "blockers": [
     "No immutable public Git commit has been assigned and the public fixed-commit rebuild has not been completed.",

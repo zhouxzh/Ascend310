@@ -19,7 +19,7 @@
 - `lin_dxin_*__8t__cann8.0.0.om`、`ppnet_*__8t__cann8.0.0.om`、`kenan_*__8t__cann8.0.0.om`：当前保留的历史8T异构研究OM；Holzweber三项已从当前资产删除，历史证据仍在归档中。
 - `palm-reject-*__20t__cann8.0.0.om`：历史20T掌心/拒绝分类OM；8T variant必须使用独立的`__8t__cann8.0.0.om`文件，不能复用20T文件。
 
-文件名、档位、CANN、字节数、SHA-256、来源修订和再分发状态见[OM制品与算力档位清单](../../docs/12-om-inventory.md)及各manifest。若生成档位或CANN版本未知，不能自行补后缀，应先补来源证据并使用`cann8.x.unknown`等明确状态。
+文件名、档位、CANN、字节数、SHA-256、来源修订和再分发状态见[模型、数据与训练](../../docs/07-models-data-and-training.md)以及`models/registry.json`、`candidate_manifest.json`、`candidate_runtime_manifest.json`、`detector_manifest.json`和`om_manifest.json`。若生成档位或CANN版本未知，不能自行补后缀，应先补来源证据并使用`cann8.x.unknown`等明确状态。
 
 OM二进制不会提交到源码Git仓库。复制或下载完成后，在项目根目录执行：
 
