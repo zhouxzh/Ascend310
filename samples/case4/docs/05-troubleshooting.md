@@ -100,6 +100,8 @@
 
 8T在测试后发生一次板级重启并记录`DRV_LPM_FAULT`，服务按正式启动脚本恢复后`health=ok`。该事件仍是设备稳定性问题，不能用重启后的健康检查替代长稳测试。20T与8T的模型、摄像头、模板、校准和性能结论始终分档保存。
 
+历史`release-preflight-20261127`曾记录20T板端Python测试`217 passed`和4个依赖弃用警告，但同一预检明确`inference_smoke=not_run`，且使用旧`production`profile和后来删除的direct-stretch检测器。因此该数字只能说明当时的Python测试结果，不能作为当前单`test`模式或NPU推理验收。
+
 ## 问题索引
 
 | ID | 状态 | 级别 | 结论 |

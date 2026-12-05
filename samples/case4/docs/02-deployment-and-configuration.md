@@ -65,6 +65,8 @@ hf download <model-repo> <file-from-release-manifest> \
 
 模板路径固定为发行根的`data/templates/`。旧模板密钥、模板目录与加密开关不构成有效安全配置，不应依赖它们启用加密。识别和注册阈值由[注册与校准](06-enrollment-and-calibration.md)统一管理。
 
+源码树不携带历史`reports/`；服务或离线工具启动时会按需要创建该目录。发布采用的汇总指标和边界记录在[验证结果与当前限制](08-validation-and-results.md)，不通过复制旧运行目录来证明当前版本。
+
 ## 手动启动与就绪检查
 
 以下只在目标板执行。先替换并核对发行根、档位和资产ID；当前目录须是可启动发行根，不是仓库顶层、用户主目录或任务工作区：

@@ -13,6 +13,12 @@
 
 前两行属于31项候选审计记录，不能与候选总数相加。当前运行时目录实际合并为39个唯一ID：31项候选加8个检测器；其中服务本次确认可运行8项，不等于31项都具有完整质量结果。
 
+31项候选的静态状态分布为：`om_ready` 1项、`om_ready_quality_issues` 8项、`conversion_pending` 2项、`needs_reimplementation` 7项、`not_supported` 3项、`not_applicable` 1项、`unknown` 9项。状态只说明当前审计位置，不等同于任务准确率或永久硬件结论。
+
+31项中，最新的28项静态扫描结果为`audit_pass` 6项、`blocked_license` 10项、`blocked_source` 8项、`not_applicable` 4项；另外3项`palm_reject_*`属于运行时异构候选，不在该静态扫描集合。28项报告里的ATC、ACL、数值、质量、性能和生命周期门均为`not_started`，因此`audit_pass`只表示来源、清单、声明制品和输入输出合同通过，不是再分发许可、板端执行或质量批准。只有6/28存在当时可验证的本地制品；其余22项仍是权重、制品或合同阻断。
+
+历史转换元数据若来自旧`reports/model_conversion.json`，可能只覆盖CCNet和泛化CompNet，并含旧部署路径，不能作为当前五模型分档资产证明。运行时资产校验在文件缺失时会回退到代码内记录的哈希，随后仍必须按当前manifest核验。
+
 服务是否允许一个模型进入对应任务菜单，由以下条件共同决定：
 
 1. 存在匹配的任务适配器。
@@ -114,6 +120,16 @@ Tongji评测协议为`palmprint-verification-v2`：600掌身份、120校准/480�
 
 当前模型合同为输入float32 `[1,3,416,416]`、输出logits `[1,2]`，类别顺序`[palm,reject]`。离线test质量与C922摄像头实时质量是两个证据域，不能互相替代。
 
+最终训练矩阵记录的代码commit为`90416edcf9efc5d22adc24cd541c54b32ccd217c`，三骨干均选择`lr=7e-4`、`weight_decay=5e-4`、`label_smoothing=0.10`，最多30轮且`patience=8`：
+
+| 骨干 | 最佳轮次 | 验证集选择指标 | `best.pt` SHA-256 |
+| --- | ---: | --- | --- |
+| EfficientNet-B0 | 12 | validation ROC-AUC | `a9418519ccf3f2be02cc2cbd59c08afeaa1f0989dc2b71c9fc8c41582cd15505` |
+| LCNet-100 | 19 | validation ROC-AUC | `d853de701844fc7de757e94a066e2ab777e4525d01f2b8ccd0c85910c8a16b0b` |
+| NanoDet ShuffleNetV2 | 4 | validation ROC-AUC | `439be630dae7f59ea11eafbd37eb8369a6548aef255bf1b06bce222200bd9621` |
+
+这些`best.pt`是训练报告中的本地工件，不随源码发布；对外可复现的运行制品以HF模型仓库中的ONNX/OM和清单哈希为准。训练、导出和板端评测是三个门，最终训练提交不能替代ONNX导出commit、OM哈希、完整test指标或摄像头端到端验收。
+
 ### 检测数据
 
 检测模型来源和训练批次不能从文件名推断。PicoDet与NanoDet的当前来源、revision、许可和制品哈希必须分别从检测器清单、候选清单或发布记录核对。缺少逐项来源时保持`unknown`，不能用OM哈希代替训练代码和数据许可。
@@ -127,5 +143,7 @@ ATC只允许在目标Ascend 310B板上执行。每次转换必须保存：
 3. 生成OM的路径、字节数和SHA-256。
 4. ACL加载、执行、输出有限性和释放结果。
 5. 数值比较及任务评测结果，若未执行则写`untested`。
+
+历史CCNet和泛化CompNet的`mixed_fp16` ATC在Ascend310B4 / 8T、CANN 8.0.0成功，但origin FP32路径因`MaxPoolV3 DT_FLOAT`不受支持而失败。该事实只阻断对应FP32转换路径，不能扩展为模型或310B整体不支持；当前在线合同固定为`mixed_fp16`。
 
 转换成功不代表数值一致，ACL成功不代表任务质量，数值通过也不代表性能达标。各门禁独立记录，8T和20T分别保存。
