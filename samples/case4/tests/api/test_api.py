@@ -8,12 +8,13 @@ dependencies are absent; on the board they exercise the real route table and
 the model/backend guards without opening a camera or running an OM model.
 """
 
+import hashlib
 import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 
 _RUNTIME_AVAILABLE = all(
@@ -28,10 +29,10 @@ class ApiContractTests(unittest.TestCase):
         from fastapi.testclient import TestClient
 
         from palmprint_workbench.api import server as api_server
-        from palmprint_workbench.config import MANUAL_TEST_PROFILE, RELEASE_PROFILE
+        from palmprint_workbench.config import WORKBENCH_MODE
 
         cls.api_server = api_server
-        cls.manual_test_profile = RELEASE_PROFILE == MANUAL_TEST_PROFILE
+        cls.workbench_mode = WORKBENCH_MODE
         cls.client = TestClient(api_server.app)
 
     def setUp(self):
@@ -51,7 +52,9 @@ class ApiContractTests(unittest.TestCase):
             "template_store_ready",
             "template_store",
             "inference_smoke",
-            "admitted_model_ids",
+            "runnable_model_ids",
+            "model_assets",
+            "readiness",
             "release_id",
             "detector_debug_capture",
         ):
@@ -65,6 +68,7 @@ class ApiContractTests(unittest.TestCase):
         self.assertGreaterEqual(len(detector_ids), 1)
         self.assertIn(payload["defaults"]["detector_id"], detector_ids)
         self.assertTrue(all(item["geometry"] == "palm_letterbox" for item in payload["detectors"]))
+        self.assertEqual(payload["workbench_mode"], "test")
         self.assertEqual(payload["defaults"]["backend"], "npu")
         self.assertEqual(payload["defaults"]["precision"], "mixed_fp16")
         self.assertTrue(all("cpu" not in item.get("available_backends", []) for item in payload["models"]))
@@ -72,10 +76,7 @@ class ApiContractTests(unittest.TestCase):
         compnet_ids = {
             item.get("id") for item in payload["models"] if str(item.get("id", "")).startswith("compnet_")
         }
-        if self.manual_test_profile:
-            self.assertEqual(len(compnet_ids), 5)
-        else:
-            self.assertEqual(compnet_ids, set())
+        self.assertEqual(len(compnet_ids), 5)
         self.assertTrue(all(item.get("usable_for_recognition") is True for item in payload["models"]))
         self.assertTrue(all(item.get("status", {}).get("npu_mixed_fp16") == "ready" for item in payload["models"]))
         self.assertIn("defaults", payload)
@@ -126,8 +127,8 @@ class ApiContractTests(unittest.TestCase):
                 "palm_side": "left",
             },
         )
-        self.assertEqual(response.status_code, 503)
-        self.assertIn("离线研究资产", response.json()["detail"])
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("未知模型", response.json()["detail"])
 
     def test_cpu_backend_is_rejected_for_enrollment(self):
         response = self.client.post(
@@ -142,7 +143,7 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
         self.assertIn("backend=npu", response.json()["detail"])
 
-    def test_origin_precision_and_pending_candidate_are_rejected(self):
+    def test_origin_precision_is_rejected_but_task_adapted_candidate_is_selectable(self):
         origin = self.client.post(
             "/api/enrollment-sessions",
             json={
@@ -155,18 +156,20 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(origin.status_code, 422)
         self.assertIn("mixed_fp16", origin.json()["detail"])
 
-        with patch.object(self.api_server, "RELEASE_PROFILE", "production"):
-            pending = self.client.post(
-                "/api/enrollment-sessions",
-                json={
-                    "model_id": "compnet_tongji_600",
-                    "backend": "npu",
-                    "precision": "mixed_fp16",
-                    "palm_side": "left",
-                    "mode": "self_service",
-                },
-            )
-        self.assertIn(pending.status_code, {422, 503})
+        candidate = self.client.post(
+            "/api/enrollment-sessions",
+            json={
+                "model_id": "compnet_tongji_600",
+                "backend": "npu",
+                "precision": "mixed_fp16",
+                "palm_side": "left",
+                "mode": "self_service",
+            },
+        )
+        self.assertEqual(candidate.status_code, 200)
+        self.client.delete(
+            f"/api/enrollment-sessions/{candidate.json()['id']}"
+        )
 
     def test_enrollment_accepts_manual_left_and_right_hand(self):
         for side in ("left", "right"):
@@ -364,6 +367,187 @@ class ApiContractTests(unittest.TestCase):
             with self.api_server._SESSION_LOCK:
                 self.api_server._SESSIONS.pop(session_id, None)
 
+    def test_assisted_upload_cleans_capture_when_cancelled_during_processing(self):
+        import numpy as np
+
+        created = self.client.post(
+            "/api/enrollment-sessions",
+            json={
+                "model_id": "ccnet", "backend": "npu", "precision": "mixed_fp16",
+                "palm_side": "left", "mode": "assisted",
+            },
+        )
+        self.assertEqual(created.status_code, 200)
+        session_id = created.json()["id"]
+        session = self.api_server._SESSIONS[session_id]
+        image = np.zeros((8, 8, 3), dtype=np.uint8)
+        result = SimpleNamespace(
+            roi=image,
+            preview=image,
+            quality={},
+            geometry={},
+        )
+        processed = {
+            "result": result,
+            "capture_id": "cancelled-during-processing",
+            "preview_url": None,
+            "roi_url": None,
+            "quality": {},
+            "geometry": {},
+            "actual_resolution": "8x8",
+        }
+
+        async def uploaded_form(_request):
+            return {"image": object()}
+
+        async def uploaded_image(_form):
+            return image
+
+        def cancel_after_processing(*_args, **_kwargs):
+            with self.api_server._SESSION_LOCK:
+                session.phase = "cancelled"
+                self.api_server._SESSIONS.pop(session_id, None)
+            return processed
+
+        try:
+            with patch.object(
+                self.api_server, "_multipart_form", new=uploaded_form
+            ), patch.object(
+                self.api_server, "_image_from_form", new=uploaded_image
+            ), patch.object(
+                self.api_server,
+                "_prepare_enrollment_sample",
+                side_effect=cancel_after_processing,
+            ), patch.object(
+                self.api_server.WORKBENCH.captures, "cleanup", return_value=True
+            ) as cleanup:
+                response = self.client.post(
+                    f"/api/enrollment-sessions/{session_id}/samples"
+                )
+            self.assertEqual(response.status_code, 409)
+            self.assertIn("注册会话已结束", response.json()["detail"])
+            self.assertEqual(session.samples, [])
+            cleanup.assert_called_once_with("cancelled-during-processing")
+        finally:
+            with self.api_server._SESSION_LOCK:
+                self.api_server._SESSIONS.pop(session_id, None)
+
+    def test_assisted_upload_cleans_capture_when_capacity_fills_during_processing(self):
+        import numpy as np
+
+        created = self.client.post(
+            "/api/enrollment-sessions",
+            json={
+                "model_id": "ccnet", "backend": "npu", "precision": "mixed_fp16",
+                "palm_side": "left", "mode": "assisted",
+            },
+        )
+        self.assertEqual(created.status_code, 200)
+        session_id = created.json()["id"]
+        session = self.api_server._SESSIONS[session_id]
+        image = np.zeros((8, 8, 3), dtype=np.uint8)
+        result = SimpleNamespace(
+            roi=image,
+            preview=image,
+            quality={},
+            geometry={},
+        )
+        processed = {
+            "result": result,
+            "capture_id": "full-during-processing",
+            "preview_url": None,
+            "roi_url": None,
+            "quality": {},
+            "geometry": {},
+            "actual_resolution": "8x8",
+        }
+        session.samples = [
+            self.api_server.EnrollmentSample(
+                sample_id=f"existing-{index}",
+                roi=image,
+                capture_id=f"existing-capture-{index}",
+                preview_url=None,
+                roi_url=None,
+                quality={},
+                geometry={},
+            )
+            for index in range(self.api_server.MAX_ENROLL_SAMPLES - 1)
+        ]
+
+        async def uploaded_form(_request):
+            return {"image": object()}
+
+        async def uploaded_image(_form):
+            return image
+
+        def fill_capacity_after_processing(*_args, **_kwargs):
+            with self.api_server._SESSION_LOCK:
+                session.samples.append(
+                    self.api_server.EnrollmentSample(
+                        sample_id="concurrent-sample",
+                        roi=image,
+                        capture_id="concurrent-capture",
+                        preview_url=None,
+                        roi_url=None,
+                        quality={},
+                        geometry={},
+                    )
+                )
+            return processed
+
+        try:
+            with patch.object(
+                self.api_server, "_multipart_form", new=uploaded_form
+            ), patch.object(
+                self.api_server, "_image_from_form", new=uploaded_image
+            ), patch.object(
+                self.api_server,
+                "_prepare_enrollment_sample",
+                side_effect=fill_capacity_after_processing,
+            ), patch.object(
+                self.api_server.WORKBENCH.captures, "cleanup", return_value=True
+            ) as cleanup:
+                response = self.client.post(
+                    f"/api/enrollment-sessions/{session_id}/samples"
+                )
+            self.assertEqual(response.status_code, 409)
+            self.assertIn("最多", response.json()["detail"])
+            self.assertEqual(
+                len(session.samples), self.api_server.MAX_ENROLL_SAMPLES
+            )
+            cleanup.assert_called_once_with("full-during-processing")
+        finally:
+            with self.api_server._SESSION_LOCK:
+                self.api_server._SESSIONS.pop(session_id, None)
+
+    def test_completed_enrollment_session_is_not_expired_or_cleaned(self):
+        session = self.api_server.EnrollmentState(
+            "completed-expiry-retention",
+            self.api_server.EnrollmentOptions(mode="assisted"),
+            capture_ids=["keep-completed-capture"],
+            phase="completed",
+            created_at=self.api_server.time.time() - 31 * 60,
+        )
+        with self.api_server._SESSION_LOCK:
+            self.api_server._SESSIONS[session.session_id] = session
+        try:
+            with patch.object(
+                self.api_server,
+                "_cleanup_enrollment_captures",
+                return_value=True,
+            ) as cleanup:
+                response = self.client.get(
+                    f"/api/enrollment-sessions/{session.session_id}"
+                )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["phase"], "completed")
+            self.assertIn(session.session_id, self.api_server._SESSIONS)
+            self.assertEqual(session.capture_ids, ["keep-completed-capture"])
+            cleanup.assert_not_called()
+        finally:
+            with self.api_server._SESSION_LOCK:
+                self.api_server._SESSIONS.pop(session.session_id, None)
+
     def test_evaluation_can_be_cancelled_before_worker_starts(self):
         with patch.object(
             self.api_server, "_validate_options"
@@ -525,6 +709,142 @@ class ApiContractTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(observed["assume_roi"])
+
+    def test_live_camera_analysis_uses_one_captured_frame_and_returns_frame_id(self):
+        import numpy as np
+
+        frame = SimpleNamespace(
+            rgb=np.zeros((48, 64, 3), dtype=np.uint8),
+            timestamp_ns=123456789,
+            frame_format="MJPG",
+        )
+        observed: dict[str, object] = {}
+
+        def recognize(image, options, **kwargs):
+            observed["image"] = image
+            observed["assume_roi"] = options.assume_roi
+            observed["archive"] = kwargs.get("archive")
+            return {"status": "未检测到手掌", "hands": [], "timing": {"total ms": 1.0}}
+
+        contract = SimpleNamespace(
+            physical_id="usb-camera-1",
+            modality="palmprint",
+            spectrum="visible",
+        )
+        with patch.object(
+            self.api_server, "_camera_session_contract", return_value=contract
+        ), patch.object(
+            self.api_server, "_validate_options"
+        ), patch.object(
+            self.api_server.WORKBENCH,
+            "next_live_analysis_frame",
+            return_value=(
+                frame,
+                {
+                    "queued_frames": 0,
+                    "captured_frames": 1,
+                    "delivered_frames": 1,
+                    "queue_capacity": 24,
+                },
+            ),
+        ) as next_frame, patch.object(
+            self.api_server,
+            "_recognition_payload",
+            side_effect=recognize,
+        ), patch.object(
+            self.api_server,
+            "_preview_jpeg",
+            return_value=(b"jpeg", (64, 48)),
+        ):
+            response = self.client.post(
+                "/api/cameras/%2Fdev%2Fvideo0/live-analysis?session=test-session",
+                json={
+                    "model_id": "ccnet",
+                    "backend": "npu",
+                    "precision": "mixed_fp16",
+                    "assume_roi": True,
+                    "resolution": "64x48",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["frame_id"].startswith("live-123456789-"))
+        self.assertEqual(payload["frame_timestamp_ns"], 123456789)
+        self.assertEqual(payload["capture_resolution"], "64x48")
+        self.assertEqual(payload["preview_resolution"], "64x48")
+        self.assertEqual(
+            payload["requested_capture_fps"],
+            self.api_server.LIVE_ANALYSIS_CAPTURE_FPS,
+        )
+        self.assertIsNone(payload["capture_fps"])
+        self.assertTrue(payload["preview_url"].startswith("data:image/jpeg;base64,"))
+        self.assertFalse(observed["assume_roi"])
+        self.assertFalse(observed["archive"])
+        self.assertIs(observed["image"], frame.rgb)
+        self.assertEqual(
+            payload["stream"],
+            {
+                "queued_frames": 0,
+                "captured_frames": 1,
+                "delivered_frames": 1,
+                "queue_capacity": 24,
+            },
+        )
+        next_frame.assert_called_once_with(
+            "/dev/video0",
+            64,
+            48,
+            session="test-session",
+            fps=self.api_server.LIVE_ANALYSIS_CAPTURE_FPS,
+            camera_contract=ANY,
+        )
+
+    def test_manual_classifier_sample_is_labelled_and_saved_under_reports(self):
+        import numpy as np
+
+        frame = SimpleNamespace(
+            rgb=np.zeros((48, 64, 3), dtype=np.uint8),
+            frame_format="MJPG",
+        )
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            self.api_server,
+            "REPORT_DIR",
+            Path(temporary),
+        ), patch.object(
+            self.api_server,
+            "_camera_contract",
+            return_value=SimpleNamespace(),
+        ), patch.object(
+            self.api_server.WORKBENCH,
+            "capture_camera_frame",
+            return_value=frame,
+        ):
+            response = self.client.post(
+                "/api/cameras/%2Fdev%2Fvideo0/manual-samples"
+                "?session=manual-sample-session",
+                json={"resolution": "64x48", "label": "back"},
+            )
+            self.assertEqual(response.status_code, 200)
+            payload = response.json()
+            image_path = Path(payload["path"])
+            self.assertEqual(payload["label"], "back")
+            self.assertEqual(payload["meaning"], "手背")
+            self.assertTrue(image_path.is_file())
+            self.assertIn("manual-palm-samples", image_path.parts)
+            self.assertEqual(
+                payload["sha256"],
+                hashlib.sha256(image_path.read_bytes()).hexdigest(),
+            )
+            self.assertTrue(Path(payload["metadata_path"]).is_file())
+
+    def test_manual_classifier_sample_rejects_unknown_label(self):
+        response = self.client.post(
+            "/api/cameras/%2Fdev%2Fvideo0/manual-samples"
+            "?session=manual-sample-session",
+            json={"resolution": "64x48", "label": "side"},
+        )
+        self.assertEqual(response.status_code, 422)
 
     def test_camera_frame_and_recognition_reuse_requested_session_token(self):
         import numpy as np
@@ -740,7 +1060,7 @@ class ApiContractTests(unittest.TestCase):
         response = self.client.get("/api/route-that-does-not-exist")
         self.assertEqual(response.status_code, 404)
 
-    def test_candidate_inventory_is_separate_from_production_models(self):
+    def test_candidate_inventory_is_separate_from_task_adapted_models(self):
         with patch.object(
             self.api_server, "_candidate_inventory", return_value=[]
         ), patch.object(
@@ -761,14 +1081,24 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(payload["archived_candidate_ids"], [])
         self.assertEqual(payload["archived"]["items"], [])
 
-    def test_candidate_audit_returns_all_rows_and_archived_envelope(self):
+    def test_candidate_audit_separates_active_task_adapters_from_archive(self):
         response = self.client.get("/api/candidates")
         self.assertEqual(response.status_code, 200)
         payload = response.json()
         self.assertEqual(payload["candidate_count"], 31)
         self.assertEqual(len(payload["items"]), 31)
-        self.assertEqual(payload["archived_count"], 25)
-        self.assertEqual(len(payload["archived"]["items"]), 25)
+        self.assertEqual(
+            set(payload["active_candidate_ids"]),
+            {
+                "compnet_tongji_600",
+                "compnet_iitd_460",
+                "compnet_rest_358",
+                "compnet_xjtu_flash_200",
+                "compnet_xjtu_natural_200",
+            },
+        )
+        self.assertEqual(payload["archived_count"], 26)
+        self.assertEqual(len(payload["archived"]["items"]), 26)
         self.assertEqual(
             set(payload["archived_candidate_ids"]),
             {
@@ -776,11 +1106,70 @@ class ApiContractTests(unittest.TestCase):
                 for item in payload["archived"]["items"]
             },
         )
-        ccnet = next(item for item in payload["items"] if item["id"] == "ccnet")
-        self.assertTrue(ccnet["production_enabled"])
-        self.assertTrue(ccnet["runtime_selected"])
-        self.assertEqual(ccnet["audit_metadata"]["id"], "ccnet")
-        self.assertIn("input_contract", ccnet["audit_metadata"])
+        compnet = next(
+            item for item in payload["items"] if item["id"] == "compnet_tongji_600"
+        )
+        self.assertTrue(compnet["runtime_selected"])
+        self.assertFalse(compnet["archived"])
+        self.assertEqual(
+            compnet["task_type"],
+            "embedding",
+        )
+        self.assertEqual(compnet["audit_metadata"]["id"], "compnet_tongji_600")
+        self.assertIn("input_contract", compnet["audit_metadata"])
+
+    def test_palm_gate_receives_raw_rgb_box_before_embedding_roi(self):
+        import numpy as np
+
+        image = np.full((80, 120, 3), [11, 99, 211], dtype=np.uint8)
+        raw_crop = image[10:70, 20:100].copy()
+        detector_box = SimpleNamespace(xyxy=(20.0, 10.0, 100.0, 70.0), score=0.9)
+        options = self.api_server.RecognitionOptions(
+            model_id="ccnet",
+            detector_id="picodet-letterbox-picodet-m-416",
+            palm_gate_id="palm_reject_efficientnet_b0",
+            backend="npu",
+            precision="mixed_fp16",
+            threshold=0.60,
+        )
+        geometry = {"bbox_xyxy": [20, 10, 100, 70], "roi_mode": "detected_bbox"}
+        with patch.object(
+            self.api_server,
+            "_validate_options",
+        ), patch.object(
+            self.api_server.service_layer,
+            "detect_palms",
+            return_value=[detector_box],
+        ), patch.object(
+            self.api_server,
+            "candidate_spec",
+            return_value={"threshold": 0.1},
+        ), patch.object(
+            self.api_server,
+            "run_candidate",
+            return_value={"palm_probability": 0.01, "reject_probability": 0.99},
+        ) as run_gate, patch.object(
+            self.api_server.WORKBENCH.preprocessor,
+            "extract_hand_box_rgb",
+            return_value=(raw_crop, geometry, ""),
+        ), patch.object(
+            self.api_server.WORKBENCH.preprocessor,
+            "extract_box",
+        ) as embedding_roi:
+            payload = self.api_server._recognition_payload(
+                image,
+                options,
+                archive=False,
+                source="upload",
+            )
+
+        hand = payload["hands"][0]
+        self.assertEqual(hand["outcome"], "not_palm")
+        self.assertEqual(run_gate.call_args.args[1].shape, (60, 80, 3))
+        self.assertTrue(np.array_equal(run_gate.call_args.args[1][0, 0], [11, 99, 211]))
+        self.assertEqual(hand["palm_gate"]["input_contract"]["source"], "detected_rgb_bbox")
+        self.assertEqual(hand["palm_gate"]["input_contract"]["source_shape"], [60, 80, 3])
+        embedding_roi.assert_not_called()
 
     def test_palm_reject_gate_rejects_dorsal_hand_probability(self):
         info, passed = self.api_server._palm_gate_decision(
@@ -802,14 +1191,40 @@ class ApiContractTests(unittest.TestCase):
             model_id="palm_reject_lcnet_100",
         )
         self.assertTrue(accepted_flag)
-        self.assertTrue(accepted["passed"])
         self.assertEqual(accepted["model_id"], "palm_reject_lcnet_100")
+        self.assertEqual(accepted["threshold"], 0.20)
         options = self.api_server.RecognitionOptions()
         self.assertEqual(options.palm_gate_id, "palm_reject_efficientnet_b0")
 
-    def test_manual_threshold_controls_identity_decision_without_calibration(
-        self,
-    ):
+    def test_raw_rgb_default_gate_uses_model_threshold_not_old_safety_floor(self):
+        info, passed = self.api_server._palm_gate_decision(
+            {
+                "palm_probability": 0.16052906215190887,
+                "reject_probability": 0.8394709378480911,
+            },
+            threshold=0.1597617268562317,
+        )
+        self.assertTrue(passed)
+        self.assertEqual(info["threshold"], 0.1597617268562317)
+        self.assertEqual(info["model_id"], "palm_reject_efficientnet_b0")
+
+    def test_palm_gate_threshold_is_explicit_and_has_no_hidden_floor(self):
+        options = self.api_server.RecognitionOptions(palm_gate_threshold=0.02)
+        self.assertEqual(options.palm_gate_threshold, 0.02)
+        info, passed = self.api_server._palm_gate_decision(
+            {"palm_probability": 0.03, "reject_probability": 0.97},
+            threshold=options.palm_gate_threshold,
+        )
+        self.assertTrue(passed)
+        self.assertEqual(info["threshold"], 0.02)
+        self.assertFalse(
+            hasattr(self.api_server, "PALM_REJECT_IDENTITY_THRESHOLD")
+        )
+        self.assertFalse(
+            hasattr(self.api_server, "PALM_REJECT_SAFETY_THRESHOLD")
+        )
+
+    def test_identity_threshold_decision_uses_supplied_source(self):
         accepted = {
             "matches": [{"palm_id": "P-1:left"}],
             "score": 0.707,
@@ -829,7 +1244,7 @@ class ApiContractTests(unittest.TestCase):
             "palm_probability": 0.20,
             "reject_probability": 0.80,
             "threshold": 0.20,
-            "passed": True,
+            "passed": False,
         }
         palm_gate = {
             "palm_probability": 0.455,
@@ -837,37 +1252,28 @@ class ApiContractTests(unittest.TestCase):
             "threshold": 0.20,
             "passed": True,
         }
-        with patch.object(
-            self.api_server,
-            "RELEASE_PROFILE",
-            self.api_server.MANUAL_TEST_PROFILE,
-        ):
-            outcome, status, accepted_flag = (
-                self.api_server._recognition_decision(
-                    accepted,
-                    threshold=0.60,
-                    calibration=None,
-                    palm_gate=palm_gate,
-                )
+        outcome, status, accepted_flag = self.api_server._recognition_decision(
+            accepted,
+            threshold=0.60,
+            threshold_source="request",
+            palm_gate=palm_gate,
+        )
+        rejected_outcome, _, rejected_flag = self.api_server._recognition_decision(
+            rejected,
+            threshold=0.60,
+            threshold_source="request",
+            palm_gate=palm_gate,
+        )
+        classifier_outcome, _, classifier_flag = (
+            self.api_server._recognition_decision(
+                classifier_rejected,
+                threshold=0.60,
+                threshold_source="request",
+                palm_gate=low_palm_gate,
             )
-            rejected_outcome, _, rejected_flag = (
-                self.api_server._recognition_decision(
-                    rejected,
-                    threshold=0.60,
-                    calibration=None,
-                    palm_gate=palm_gate,
-                )
-            )
-            classifier_outcome, _, classifier_flag = (
-                self.api_server._recognition_decision(
-                    classifier_rejected,
-                    threshold=0.60,
-                    calibration=None,
-                    palm_gate=low_palm_gate,
-                )
-            )
+        )
         self.assertEqual((outcome, accepted_flag), ("matched", True))
-        self.assertIn("掌心与掌纹融合匹配", status)
+        self.assertIn("阈值来源：request", status)
         self.assertEqual(
             (rejected_outcome, rejected_flag),
             ("below_threshold", False),
@@ -876,100 +1282,115 @@ class ApiContractTests(unittest.TestCase):
             (classifier_outcome, classifier_flag),
             ("below_threshold", False),
         )
-        with patch.object(self.api_server, "RELEASE_PROFILE", "production"):
-            production = self.api_server._recognition_decision(
-                accepted,
-                threshold=0.55,
-                calibration=None,
-            )
-        self.assertEqual(production[0], "candidates_only")
-        self.assertIsNone(production[2])
 
-    def test_detector_catalog_is_profile_gated_without_hiding_rows(self):
+    def test_threshold_resolution_reports_request_and_manifest_provenance(self):
+        requested = self.api_server.RecognitionOptions(
+            model_id="ccnet",
+            backend="npu",
+            precision="mixed_fp16",
+            threshold=0.63,
+        )
+        self.assertEqual(
+            self.api_server._resolved_threshold(requested),
+            {
+                "value": 0.63,
+                "source": "request",
+                "calibrated": False,
+                "detail": "操作者在本次请求中指定的教学测试阈值。",
+            },
+        )
+
+        zero = self.api_server.RecognitionOptions(
+            model_id="ccnet",
+            backend="npu",
+            precision="mixed_fp16",
+            threshold=0.0,
+        )
+        self.assertEqual(self.api_server._resolved_threshold(zero)["value"], 0.0)
+        self.assertEqual(
+            self.api_server._resolved_threshold(zero)["source"],
+            "request",
+        )
+
+        manifest = {
+            "value": 0.71,
+            "source": "model_manifest",
+            "calibrated": False,
+            "detail": "manifest threshold",
+        }
+        options = self.api_server.RecognitionOptions(
+            model_id="compnet_tongji_600",
+            backend="npu",
+            precision="mixed_fp16",
+        )
+        with patch.object(
+            self.api_server.WORKBENCH.registry,
+            "model_threshold_info",
+            return_value=manifest,
+        ):
+            self.assertEqual(self.api_server._resolved_threshold(options), manifest)
+
+    def test_detector_catalog_uses_artifact_availability_without_profile_gate(self):
         rows = [
             {
-                "id": "manual-detector",
+                "id": "available-detector",
                 "available": True,
-                "runnable": True,
-                "catalog_status": "manual_test_pending",
+                "runnable": False,
+                "catalog_status": "untested",
                 "reason": None,
-            }
+            },
+            {
+                "id": "missing-detector",
+                "available": False,
+                "runnable": True,
+                "catalog_status": "untested",
+                "reason": None,
+            },
         ]
         with patch.object(
             self.api_server.service_layer,
             "detector_catalog",
             side_effect=lambda: [dict(item) for item in rows],
         ):
-            with patch.object(
-                self.api_server, "RELEASE_PROFILE", "production"
-            ):
-                production = self.api_server._detector_catalog_payload()
-            with patch.object(
-                self.api_server,
-                "RELEASE_PROFILE",
-                self.api_server.MANUAL_TEST_PROFILE,
-            ):
-                manual = self.api_server._detector_catalog_payload()
-        self.assertEqual(len(production), 1)
-        self.assertFalse(production[0]["runnable"])
-        self.assertIn("production", production[0]["reason"])
-        self.assertEqual(len(manual), 1)
-        self.assertTrue(manual[0]["runnable"])
+            payload = self.api_server._detector_catalog_payload()
+        self.assertTrue(payload[0]["runnable"])
+        self.assertIsNone(payload[0]["reason"])
+        self.assertFalse(payload[1]["runnable"])
+        self.assertEqual(payload[1]["reason"], "检测器OM不可用")
 
-    def test_manual_inventory_keeps_compnet_out_of_production_admission(self):
-        with patch.object(
-            self.api_server,
-            "RELEASE_PROFILE",
-            self.api_server.MANUAL_TEST_PROFILE,
-        ):
-            response = self.client.get("/api/model-inventory")
+    def test_task_adapted_inventory_contains_compnet_without_admission_fields(self):
+        response = self.client.get("/api/model-inventory")
         self.assertEqual(response.status_code, 200)
         rows = {item["id"]: item for item in response.json()["items"]}
         candidate = rows["compnet_tongji_600"]
-        self.assertFalse(candidate["production_admitted"])
-        self.assertEqual(candidate["execution_scope"], "manual_test")
-        self.assertIn("manual_test_models", candidate["manifest_membership"])
-        self.assertNotIn("production_models", candidate["manifest_membership"])
+        self.assertEqual(candidate["category"], "runtime")
+        self.assertEqual(candidate["execution_scope"], "model")
+        self.assertIn("candidate_runtime_models", candidate["manifest_membership"])
+        self.assertIn("candidate_manifest", candidate["manifest_membership"])
 
-    def test_runtime_specs_include_manual_candidates_only_in_manual_profile(
-        self,
-    ):
+    def test_runtime_specs_use_task_adapted_registry_without_profile_arguments(self):
         with patch.object(
             self.api_server.WORKBENCH.registry,
             "all",
             return_value=[],
         ) as registry_all:
-            with patch.object(
-                self.api_server,
-                "RELEASE_PROFILE",
-                self.api_server.MANUAL_TEST_PROFILE,
-            ):
-                self.api_server._runtime_specs()
-            registry_all.assert_called_once_with(include_manual_test=True)
+            self.assertEqual(self.api_server._runtime_specs(), [])
+        registry_all.assert_called_once_with()
 
-        with patch.object(
-            self.api_server.WORKBENCH.registry,
-            "all",
-            return_value=[],
-        ) as registry_all:
-            with patch.object(
-                self.api_server,
-                "RELEASE_PROFILE",
-                "production",
-            ):
-                self.api_server._runtime_specs()
-            registry_all.assert_called_once_with(include_manual_test=False)
-
-    def test_model_inventory_unions_manifests_and_preserves_membership(self):
+    def test_model_inventory_unions_manifests_with_runtime_scopes(self):
         from palmprint_workbench.domain.registry import BoardEnvironment
 
         with patch.object(
             self.api_server.WORKBENCH.registry,
             "board_environment",
             return_value=BoardEnvironment(
-                "Ascend 310B1", "20T", "api inventory unit test", True
+                "Ascend 310B1",
+                "20T",
+                "api inventory unit test",
+                True,
+                cann_version="8.0.0",
             ),
-        ), patch.object(self.api_server, "RELEASE_PROFILE", "production"):
+        ):
             response = self.client.get("/api/model-inventory")
         self.assertEqual(response.status_code, 200)
         payload = response.json()
@@ -980,28 +1401,24 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(
             payload["counts"]["manifest_membership"],
             {
-                "production_models": 1,
-                "detector_manifest": 7,
+                "runtime_models": 1,
+                "candidate_runtime_models": 5,
+                "detector_manifest": 8,
                 "candidate_manifest": 31,
-                "candidate_runtime_manifest": 9,
+                "candidate_runtime_manifest": 6,
             },
         )
         self.assertEqual(
             payload["counts"]["categories"],
             {
-                "candidate": 22,
-                "candidate_runtime": 9,
-                "detector": 7,
-                "production": 1,
+                "runtime": 6,
+                "candidate": 19,
+                "candidate_runtime": 6,
+                "detector": 8,
             },
         )
-        self.assertFalse(payload["test_execution_enabled"])
-        mobile = by_id["holzweber_mobilenet_v2_tongji"]
-        self.assertEqual(
-            mobile["manifest_membership"], ["candidate_runtime_manifest"]
-        )
-        self.assertTrue(mobile["source"])
-        self.assertTrue(mobile["revision"])
+        self.assertTrue(payload["test_execution_enabled"])
+        self.assertEqual(payload["test_endpoint"], "/api/test/candidate-runs")
         self.assertEqual(
             {
                 candidate_id
@@ -1010,9 +1427,6 @@ class ApiContractTests(unittest.TestCase):
                 in item["manifest_membership"]
             },
             {
-                "holzweber_resnet18_tongji",
-                "holzweber_mobilenet_v2_tongji",
-                "holzweber_roi_lanet",
                 "lin_dxin_resnet18_pair",
                 "ppnet",
                 "kenan_cnn_palmar_veins",
@@ -1021,42 +1435,40 @@ class ApiContractTests(unittest.TestCase):
                 "palm_reject_nanodet_shufflenetv2_x1",
             },
         )
-        self.assertTrue(by_id["ccnet"]["production_admitted"])
-        self.assertTrue(by_id["ccnet"]["production_enabled"])
         self.assertEqual(
             by_id["ccnet"]["manifest_membership"],
-            ["production_models", "candidate_manifest"],
+            ["runtime_models", "candidate_manifest"],
         )
-        self.assertTrue(
-            all(
-                {
-                    "id",
-                    "display_name",
-                    "category",
-                    "task_type",
-                    "modality",
-                    "input_contract",
-                    "input_shape",
-                    "output_kind",
-                    "backend_variants",
-                    "precision_variants",
-                    "source",
-                    "revision",
-                    "license",
-                    "production_admitted",
-                    "production_enabled",
-                    "manual_test_pending",
-                    "execution_scope",
-                    "available",
-                    "runnable",
-                    "reasons",
-                    "artifacts",
-                    "input_kind",
-                }
-                <= set(item)
-                for item in rows
-            )
-        )
+        required_fields = {
+            "id",
+            "display_name",
+            "category",
+            "task_type",
+            "modality",
+            "input_contract",
+            "input_shape",
+            "output_kind",
+            "backend_variants",
+            "precision_variants",
+            "available_backends",
+            "precision_options",
+            "source",
+            "revision",
+            "license",
+            "runtime_available",
+            "validation_pending",
+            "execution_scope",
+            "intended_execution_scope",
+            "available",
+            "runnable",
+            "reasons",
+            "artifacts",
+            "artifact_status",
+            "input_kind",
+            "manifest_membership",
+            "test_execution_enabled",
+        }
+        self.assertTrue(all(required_fields <= set(item) for item in rows))
 
     def test_model_inventory_reports_detector_tier_mismatch_as_not_runnable(self):
         from palmprint_workbench.domain.registry import BoardEnvironment
@@ -1072,7 +1484,7 @@ class ApiContractTests(unittest.TestCase):
         detectors = [
             item for item in payload["items"] if item["category"] == "detector"
         ]
-        self.assertEqual(len(detectors), 7)
+        self.assertEqual(len(detectors), 8)
         self.assertTrue(detectors)
         for detector in detectors:
             self.assertFalse(detector["runnable"])
@@ -1087,7 +1499,7 @@ class ApiContractTests(unittest.TestCase):
             {
                 "id": "missing-detector",
                 "display_name": "Missing Detector",
-                "catalog_status": "manual_test_pending",
+                "catalog_status": "untested",
                 "geometry": "palm_letterbox",
                 "family": "picodet",
                 "input_shape": [1, 3, 320, 320],
@@ -1112,7 +1524,7 @@ class ApiContractTests(unittest.TestCase):
             {
                 "id": "hash-failed-detector",
                 "display_name": "Hash Failed Detector",
-                "catalog_status": "manual_test_pending",
+                "catalog_status": "untested",
                 "geometry": "palm_letterbox",
                 "family": "picodet",
                 "input_shape": [1, 3, 320, 320],
@@ -1174,17 +1586,15 @@ class ApiContractTests(unittest.TestCase):
             )
             self.assertTrue(rows[model_id]["reasons"])
 
-    def test_candidate_runtime_inventory_is_separate_and_contractual(self):
+    def test_candidate_runtime_inventory_is_task_contractual(self):
         response = self.client.get("/api/candidate-runtimes")
         self.assertEqual(response.status_code, 200)
         payload = response.json()
-        self.assertFalse(payload["production_registry_modified"])
+        self.assertTrue(payload["test_execution_enabled"])
+        self.assertEqual(payload["test_endpoint"], "/api/test/candidate-runs")
         self.assertEqual(
             {item["id"] for item in payload["items"]},
             {
-                "holzweber_resnet18_tongji",
-                "holzweber_mobilenet_v2_tongji",
-                "holzweber_roi_lanet",
                 "lin_dxin_resnet18_pair",
                 "ppnet",
                 "kenan_cnn_palmar_veins",
@@ -1197,48 +1607,28 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(len(pair["input_shape"]), 2)
         self.assertEqual(pair["output_kind"], "embedding_pair")
 
-    def test_legacy_candidate_execution_route_stays_blocked(self):
-        for profile in ("production", self.api_server.MANUAL_TEST_PROFILE):
-            with self.subTest(profile=profile), patch.object(
-                self.api_server, "RELEASE_PROFILE", profile
-            ):
-                response = self.client.post(
-                    "/api/candidate-runs",
-                    files={"image": ("palm.png", b"not-decoded", "image/png")},
-                    data={"candidate_id": "ppnet"},
-                )
-            self.assertEqual(response.status_code, 409)
-            self.assertEqual(
-                response.json()["detail"]["code"],
-                "candidate_execution_offline_only",
-            )
-            self.assertEqual(
-                response.json()["detail"]["inventory_endpoint"],
-                "/api/candidate-runtimes",
-            )
+    def test_candidate_run_alias_and_test_endpoint_use_one_pipeline(self):
+        async def shared_payload(request):
+            return {
+                "status": "completed",
+                "path": request.url.path,
+                "workbench_mode": self.api_server.WORKBENCH_MODE,
+            }
 
-    def test_candidate_test_route_is_production_blocked(self):
-        with patch.object(self.api_server, "RELEASE_PROFILE", "production"), patch.object(
-            self.api_server, "run_candidate"
-        ) as run:
-            response = self.client.post(
-                "/api/test/candidate-runs",
-                files={"image": ("palm.png", b"not-decoded", "image/png")},
-                data={"candidate_id": "ppnet"},
-            )
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(
-            response.json()["detail"]["code"],
-            "candidate_execution_requires_manual_test",
-        )
-        run.assert_not_called()
-
-    def test_candidate_test_route_rejects_non_runtime_candidate_in_manual_test(self):
         with patch.object(
             self.api_server,
-            "RELEASE_PROFILE",
-            self.api_server.MANUAL_TEST_PROFILE,
-        ), patch.object(self.api_server, "run_candidate") as run:
+            "_candidate_test_run_payload",
+            new=shared_payload,
+        ):
+            for path in ("/api/candidate-runs", "/api/test/candidate-runs"):
+                with self.subTest(path=path):
+                    response = self.client.post(path)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.json()["status"], "completed")
+                    self.assertEqual(response.json()["path"], path)
+
+    def test_candidate_test_route_rejects_non_runtime_candidate(self):
+        with patch.object(self.api_server, "run_candidate") as run:
             response = self.client.post(
                 "/api/test/candidate-runs",
                 files={"image": ("palm.png", b"not-decoded", "image/png")},
@@ -1250,7 +1640,7 @@ class ApiContractTests(unittest.TestCase):
         )
         run.assert_not_called()
 
-    def test_candidate_test_route_runs_mocked_candidate_only_in_manual_test(self):
+    def test_candidate_test_route_runs_task_adapted_candidate(self):
         import numpy as np
 
         result = {
@@ -1260,7 +1650,7 @@ class ApiContractTests(unittest.TestCase):
             "total_ms": 2.5,
         }
         artifact = {
-            "path": "models/om/ppnet_ppnet_tongji_600_mixed_fp16.om",
+            "path": "models/om/ppnet_ppnet_tongji_600__8t__cann8.0.0__mixed_fp16.om",
             "bytes": 45455516,
             "sha256": "b" * 64,
             "exists": True,
@@ -1278,16 +1668,12 @@ class ApiContractTests(unittest.TestCase):
         }
         with patch.object(
             self.api_server,
-            "RELEASE_PROFILE",
-            self.api_server.MANUAL_TEST_PROFILE,
-        ), patch.object(
-            self.api_server,
             "candidate_asset_status",
             return_value=artifact,
         ), patch.object(
             self.api_server,
             "verify_candidate_asset",
-            return_value=Path("models/om/ppnet_ppnet_tongji_600_mixed_fp16.om"),
+            return_value=Path("models/om/ppnet_ppnet_tongji_600__8t__cann8.0.0__mixed_fp16.om"),
         ), patch.object(
             self.api_server,
             "_decode_image_bytes",
@@ -1337,10 +1723,6 @@ class ApiContractTests(unittest.TestCase):
         }
         with patch.object(
             self.api_server,
-            "RELEASE_PROFILE",
-            self.api_server.MANUAL_TEST_PROFILE,
-        ), patch.object(
-            self.api_server,
             "candidate_asset_status",
             return_value=artifact,
         ), patch.object(
@@ -1388,10 +1770,6 @@ class ApiContractTests(unittest.TestCase):
             "reason": None,
         }
         with patch.object(
-            self.api_server,
-            "RELEASE_PROFILE",
-            self.api_server.MANUAL_TEST_PROFILE,
-        ), patch.object(
             self.api_server,
             "candidate_asset_status",
             return_value=artifact,
@@ -1530,27 +1908,81 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(observed["threadpool"])
 
-    def test_legacy_static_compnet_cannot_be_promoted_by_marker(self):
-        spec = self.api_server.WORKBENCH.registry.get("compnet")
-        payload = self.api_server._model_payload(spec)
-        self.assertFalse(payload["usable_for_recognition"])
-        self.assertIn("候选级", payload["eligibility_reason"])
+    def test_uploaded_recognition_uses_requested_palm_gate_contract(self):
+        import numpy as np
 
-    def test_comparison_is_offline_only(self):
-        response = self.client.post(
-            "/api/comparisons",
-            json={"candidate_ids": ["ccnet"], "dataset_id": "tongji", "precision": "mixed_fp16"},
-        )
-        self.assertEqual(response.status_code, 409)
-        self.assertIn("tools.offline", response.json()["detail"])
+        image = np.zeros((8, 8, 3), dtype=np.uint8)
+        requested_gate = "palm_reject_lcnet_100"
+        with patch.object(self.api_server, "_validate_options") as validate, patch.object(
+            self.api_server,
+            "_decode_image_bytes",
+            return_value=image,
+        ), patch.object(
+            self.api_server,
+            "_recognition_payload",
+            return_value={"status": "ok"},
+        ) as recognize:
+            response = self.client.post(
+                "/api/recognitions",
+                files={"image": ("palm.png", b"image", "image/png")},
+                data={
+                    "model_id": "ccnet",
+                    "backend": "npu",
+                    "precision": "mixed_fp16",
+                    "palm_gate_id": requested_gate,
+                    "use_palm_gate": "false",
+                    "palm_gate_threshold": "0.12",
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        validated_options = validate.call_args.args[0]
+        recognized_options = recognize.call_args.args[1]
+        self.assertEqual(validated_options.palm_gate_id, requested_gate)
+        self.assertEqual(recognized_options.palm_gate_id, requested_gate)
+        self.assertEqual(validated_options.palm_gate_threshold, 0.12)
+        self.assertEqual(recognized_options.palm_gate_threshold, 0.12)
+        self.assertFalse(validated_options.use_palm_gate)
+        self.assertFalse(recognized_options.use_palm_gate)
 
-    def test_comparison_rejects_before_candidate_resolution(self):
-        response = self.client.post(
-            "/api/comparisons",
-            json={"candidate_ids": ["does-not-exist"], "dataset_id": "tongji"},
+    def test_offline_embedding_model_is_not_selectable_at_runtime(self):
+        spec = self.api_server.WORKBENCH.registry.get_offline_model("compnet")
+        self.assertTrue(spec.research_only)
+        self.assertNotIn(
+            spec.id,
+            {item.id for item in self.api_server._runtime_specs()},
         )
-        self.assertEqual(response.status_code, 409)
-        self.assertIn("tools.offline", response.json()["detail"])
+
+    def test_comparison_interface_starts_background_job(self):
+        spec = SimpleNamespace(id="ccnet")
+        with patch.object(
+            self.api_server.WORKBENCH.registry,
+            "get_runtime",
+            return_value=spec,
+        ), patch.object(
+            self.api_server,
+            "_model_payload",
+            return_value={"runnable": True},
+        ), patch.object(
+            self.api_server,
+            "_start_background_worker",
+        ) as start:
+            response = self.client.post(
+                "/api/comparisons",
+                json={
+                    "candidate_ids": ["ccnet"],
+                    "dataset_id": "tongji",
+                    "precision": "mixed_fp16",
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertIn(payload["status"], {"queued", "running"})
+        self.assertEqual(payload["dataset_id"], "tongji")
+        start.assert_called_once()
+        state = start.call_args.args[1]
+        self.assertEqual(state.request.candidate_ids, ["ccnet"])
+        with self.api_server._EVALUATION_LOCK:
+            self.api_server._COMPARISONS.pop(state.comparison_id, None)
 
     def test_report_path_is_not_user_controlled(self):
         # The route must not accept an arbitrary filesystem path as a report.

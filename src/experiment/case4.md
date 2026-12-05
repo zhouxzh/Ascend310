@@ -1,553 +1,502 @@
 # 案例 4：掌纹识别
 
-掌纹识别把一张手掌图像转换成可用于身份检索的特征。与“图像里有没有手掌”不同，身份识别还要回答三个连续问题：手掌在哪里、它是左掌还是右掌、它属于模板库中的谁。边缘设备必须在有限算力、有限内存和局域网摄像头条件下完成这条链路，同时避免把一次检测、一次HTTP成功或一张截屏误当成身份质量已经通过。
+将手掌放到摄像头前，程序怎样判断它是否属于已经登记的人？首先要从画面中找到手部，区分掌心与手背，再提取掌纹特征，与登记时保存的特征进行比较。背景、姿态和图像清晰度都会影响结果，因此识别程序还需要说明失败发生在哪一步。
 
-本案例在Ascend310B4 / 8T上构建一套可本地运行的掌纹识别工作台。系统先从整幅画面检测手掌，裁成灰度`128×128` ROI，再由掌纹特征模型生成embedding，最后在同模型、同ROI与光谱合同的模板中执行余弦检索。在线推理固定使用NPU `mixed_fp16`，CPU和EDCC只作为离线研究基线，不作为服务降级路径。
+本案例使用昇腾310B开发板搭建掌纹识别工作台。读者先上传一张无手图像，观察程序如何处理；再在具备摄像头条件时登记左右掌，并用新采集的图像检查识别结果。浏览器可以显示检测框、掌心判断和匹配分数，便于逐步理解识别过程。
 
-本案例以8T可见光摄像头为验证对象。20T或其他SoC需要独立完成模型、摄像头、阈值和模板验收，不能复用这里的指标作为自己的结论。
-
-配套源码位于[Case4工程](https://github.com/zhouxzh/Ascend310/tree/main/samples/case4)。
+配套程序见[Case4源码](https://github.com/zhouxzh/Ascend310/tree/main/samples/case4)。本篇以已部署的课堂设备为实验起点，并说明如何准备新设备。
 
 ## 这项任务解决什么问题 {#src-experiment-case4-problem}
 
-掌纹识别的输入不是一张已经对齐、裁剪好的生物特征图，而是包含背景、光照、手掌距离和多只手候选的整帧画面。如果直接把整帧缩成分类网络输入，模型既要学习定位又要学习身份，训练和解释都会更困难。两阶段流水线把问题拆开：
+普通摄像头看到的是整幅画面，里面可能有背景、手背、手掌、多个手部区域和模糊帧。掌纹模板却只应由质量足够的掌心ROI生成。若把整幅画面直接缩小后拿去检索，背景和姿态变化会被错误地当成身份差异，学生也无法判断错误发生在检测、掌心判断、ROI还是模板比较。
 
-1. 手掌检测器只定位手掌并给出检测分数及左右掌类别。
-2. ROI预处理把检测框转换成统一尺寸的灰度掌纹区域。
-3. CCNet把ROI编码成2048维embedding。
-4. 模板检索用余弦相似度返回同模型、同ROI和光谱合同的Top-K候选，并显示候选模板掌侧。
-5. 只有本机阈值完成校准时，系统才显示身份是否通过；否则只显示候选与分数。
+浏览器负责提交图像和显示结果；开发板上的FastAPI服务负责接收请求、调用NPU模型和读写模板库。摄像头图像在开发板采集，上传图片则来自浏览器。
 
-这条链路还解决一个实际工程问题：检测模型可以替换。NanoDet、PicoDet的输入尺寸、输出数量和DFL解码不同，但上层ROI、特征模型、模板和前端结果可以保持一致。读者需要学会分开检查“检测合同”“特征合同”“模板合同”和“任务质量”，不能因为其中一层通过就宣布整个身份系统通过。
+![浏览器提交图像，开发板服务调用NPU模型并访问独立模板库](img4/palmprint-system-overview.png){width=420px .center}
 
-### 最小闭环 {#src-experiment-case4-minimal-loop}
+系统概览图首先要分清四个责任边界。浏览器只负责采集输入和显示结果；FastAPI负责组织一次请求；手掌检测、掌心分类和掌纹特征三个模型分别由独立运行器（runner）加载；模板存储负责保存和检索向量。图中任一层失败，都不能用“页面返回了HTTP200”代替整条识别链路通过。
 
-最小成功不是识别出某个真实人员，而是完成一条可重复、可解释的匿名闭环：
+本教程采用下图所示的统一掌纹识别流程。检测、掌心判断、ROI检查和模板比较依次执行；未满足某一步要求时，返回相应原因，停止本帧的后续识别。
 
-![匿名掌纹识别最小闭环：手掌检测、ROI质量检查、CCNet特征提取、同模型模板检索和明确拒绝分支](img4/palmprint-minimal-loop.png)
+![掌纹识别流程：手部检测、掌心判断、ROI检查、特征提取和模板比较，以及未满足条件时的停止分支](img4/palmprint-minimal-loop.png){width=380px .center}
 
-图中“检测失败”“ROI不合格”和“无可用模板”都进入明确拒绝分支，不会用低质量ROI继续生成embedding，也不会把空模板结果伪装成身份不匹配。
+沿主线读图时，先看每个模型处理什么输入，再看右侧停止分支。无手时只执行检测模型；后面的分类与特征模型不会运行。检测到目标但掌心分类未通过时，程序不会创建身份ROI；掌心通过但ROI质量不足时，不会调用CCNet；有合格向量但没有兼容模板时，应报告空库。不同停止位置对应不同排查层，不能统一写成“识别失败”。
 
-课堂验收应至少观察到一次模板注册、一次同模型检索、一次掌侧不一致拒绝和一次空模板结果。真实人员身份、EER和Rank-1需要独立协议，不由界面截图替代。
-
-Case4仓库中还保留多种检测器和特征模型。同一ONNX有向拓扑的模型变体不重复画成多张结构图，SHA与输入输出合同保存在结构清单中。模型结构相似或文件存在都不代表候选已获生产准入；任务类型、输入合同及准入状态仍需分别核对。当前正文详细展开已准入CCNet和教学中选定的NanoDet/PicoDet；掌静脉、双输入比较及研究嵌入模型分别标注为候选，不混写成同一掌纹识别链路。
+图中的单类别检测器只回答“手部区域在哪里”，并不自动判断左掌或右掌。左掌、右掌由操作者在注册时选择，分别写入同一人员的两个模板。这个设计避免把一次不可靠的左右判断写进生物模板。
 
 ## 你将学会什么 {#src-experiment-case4-learning-outcomes}
 
 完成本案例后，读者能够：
 
-1. 解释两阶段掌纹识别为什么要分离手掌检测与掌纹特征提取，并画出从整帧到身份候选的数据流。
-2. 读取`detector_manifest.json`，核对输入shape、类别顺序、DFL输出、阈值、模型ID、字节数和SHA-256。
-3. 在8T板端启动NPU-only工作台，分别验证health、bootstrap、摄像头和NPU推理。
-4. 在界面中独立选择手掌检测模型和掌纹特征模型，并解释两者不是同一个模型选择项。
-5. 完成同一人员左右掌模板注册，观察多手拒绝、掌侧不一致拒绝和模板隔离。
-6. 区分代码合同、ATC转换、ACL加载、数值一致性、任务质量、性能和UI验收。
-7. 根据失败层级定位问题：设备、CANN、模型资产、输入合同、摄像头、模板、前端或应用逻辑。
+1. 画出从整幅图像到匹配结果的处理过程，说明检测、掌心判断、ROI、特征和模板的作用。
+2. 读取模型输入输出的尺寸与类型，说明任务适配、模型文件和SoC/CANN条件怎样共同决定一个模型能否进入识别菜单。
+3. 在8T或20T板上启动工作台，通过上传图像确认NPU参与了计算，并分别读取任务结论与数值证据。
+4. 为同一人员分别登记左右掌，并用未参与登记的图像检查匹配结果。
+5. 根据接口响应和运行日志，区分设备故障、模型运行错误、掌心判断错误与识别错误。
 
-### 本案例不承诺什么 {#src-experiment-case4-non-claims}
+## 开始前需要什么 {#src-experiment-case4-prerequisites}
 
-工作台可运行不等于模型已经适合所有人群和场景。光照变化、掌心角度、遮挡、皮肤纹理、摄像头曝光和左右掌姿态都会影响检测或特征质量。PicoDet候选仍处于人工测试状态，原始八输出数值门未通过；不得把其离线mAP写成生产准入。
+开始实验前，需要会使用Linux终端、激活Python环境和发送HTTP请求。开发电脑用于构建前端；开发板只运行已经构建好的静态前端和Python服务。
 
-本案例也不提供公网安全能力。服务默认监听局域网地址，没有账号、TLS、多租户隔离或反欺诈机制。部署范围应限制在本人或受信设备环境。
+板端需要满足以下条件：
 
-## 先理解掌纹识别链路 {#src-experiment-case4-concepts}
+- Ascend310B1 / 20T或Ascend310B4 / 8T；两种档位必须使用各自生成的OM。
+- `ascend`环境中的Python3.9.25、OpenCV、FastAPI与PyACL可用。
+- 在同一终端执行`source /usr/local/Ascend/ascend-toolkit/set_env.sh`后能够导入`acl`。
+- CCNet、手部检测器和掌心分类器的OM文件已按当前SoC与CANN版本检查完整性，并保存在对应开发板的模型目录中。
+- 摄像头实验还需要V4L2可枚举且能实际读帧；没有摄像头时仍可完成上传图像链路。
 
-### 手掌检测与掌纹识别有什么区别 {#src-experiment-case4-detection-vs-recognition}
+整个工作台只有`test`这一个教学测试环境。`PALMPRINT_PROFILE=test`是可检查的环境标识，不是打开或关闭算法、模型、掌心门控、阈值判断或模型比较的功能开关。设置为其他值时服务会拒绝启动，而不会切换到另一套功能模式或识别语义。
 
-手掌检测输出的是空间信息。每个框至少包含左上、右下坐标和分数，本案例还包含`left_palm`或`right_palm`类别。它回答“手掌在哪里”，不回答“这个人是谁”。
+`Health: Alarm`表示设备有告警，应结合具体错误码和运行日志排查。若模型仍能正常加载和执行，分别记录告警与测试结果；遇到`acl`初始化错误、设备节点缺失、ATC非零退出或内核报告LPM/RAS异常时，暂停对应测试并检查设备。
 
-掌纹特征模型输出的是身份表示。CCNet接收裁剪后的`128×128`灰度ROI，输出2048维向量。向量经过归一化后用余弦相似度比较，超过本机阈值才可能判定匹配。
+## 三个模型分别做什么 {#src-experiment-case4-model-contracts}
 
-检测错误会传播到身份链路：框偏了，ROI会带入背景；手张得太开或旋转过大，ROI质量会下降；掌侧标签错误会影响注册拒绝和调试判断，但实时检索不使用检测掌侧过滤模板。因此定位、ROI和身份指标必须分别记录。
+感兴趣区域（Region of Interest，ROI）是从整幅图像中裁出的局部区域。特征向量（embedding）是模型对ROI的数值表示，不是概率或姓名。输入输出的尺寸、颜色顺序、归一化和输出含义是使用模型时必须遵守的要求；尺寸相同但归一化不同，依然可能产生完全不同的结果。
 
-### 为什么需要左右掌类别 {#src-experiment-case4-handedness}
+ONNX文件保存网络的计算过程和参数，ATC将它编译为昇腾设备可执行的OM文件，应用再通过ACL接口加载和运行OM。后文先检查模型能否执行，再比较计算结果和实际识别效果。
 
-同一人员的左右掌是独立模板，稳定ID分别为`人员编号:left`和`人员编号:right`。系统在注册时要求画面只有一只手，而且检测掌侧必须与页面人工选择一致。不一致的帧不会裁剪ROI、不会保存样本，也不会创建模板。
+模型能否进入识别菜单由三项条件共同决定：模型任务必须适配当前识别环节，可执行文件必须存在并通过字节数与SHA-256校验，文件的算力档与生成版本还必须匹配当前板的SoC/CANN。三项都满足后，模型才成为下拉框中的可选项；任务不匹配、文件缺失或板卡版本不符时，模型仍保留在完整清单中并显示阻断原因。推理能够启动只说明运行通过，并不等于数值一致或识别任务正确。
 
-这条规则是身份数据完整性门。当前可见光场景中，某些姿态下检测器可能把左掌判成右掌；系统不能为了“让流程走下去”自动交换人工选择。正确做法是记录调试帧、调整姿态或改进模型，不能用错误掌侧生成模板。
+### 检测器的网络结构与定位职责 {#src-experiment-case4-detector-role}
 
-实时检索不使用检测标签过滤模板，避免一次掌侧误判把正确的同侧模板排除。检索结果会显示特征模型的模板掌侧；检测掌侧保留在调试信息中供分析。
+本案例使用单类别PicoDet-M416作为教学默认检测器。它接收RGB LetterBox后的`[1,3,416,416]`张量，输出四个尺度的分类张量与四个尺度的DFL距离张量。服务解码后只保留最高分的一个手部框。
 
-### embedding和模板是什么 {#src-experiment-case4-embedding-template}
+为什么只保留一个框？注册时我们希望学生先学会建立一只手的稳定模板，而不是在两只手重叠时猜测哪个框应该写入模板。实时识别也会明确显示“未检测到手”“检测到手但不是掌心”“ROI不合格”或“候选低于阈值”，而不是用上一帧的姓名掩盖当前帧失败。
 
-embedding是掌纹ROI经特征模型得到的定长数值向量。模板不是一个身份字符串，而是同一掌侧多张合格样本的向量集合及其元数据。注册时通常保存3至5个样本，检索时取考生向量与模板样本的最佳若干分数并聚合。
+PicoDet-M416的四个步长为`8/16/32/64`，对应`2704/676/169/49`个网格位置。四个分类输出的最后一维为1，即单类别`palm`；四个距离输出的最后一维为32，即四个方向各8个离散距离值。分布式焦点损失（Distribution Focal Loss，DFL）对应的距离解码先对每个方向的8个值做softmax，再以概率加权求距离期望。非极大值抑制（Non-Maximum Suppression，NMS）用于去除同一目标的重叠候选，之后才执行最高分单框限制。
 
-模板命名空间包含特征模型和精度：
+![PicoDet-M416与NanoDet-Plus-M320单类别检测器的主干、颈部、四尺度检测头及输出合同对比](img4/palm-detector-architecture-comparison.png){width=430px .center}
+
+图中左侧是默认的PicoDet-M416。RGB图像先经过Stem和逐级下采样主干，特征通道从24增加到768；多尺度颈部使用侧向投影、自顶向下和自底向上融合，形成四个尺度的128通道特征。四个检测头分别对应2704、676、169和49个位置。每个头都输出一个类别的分类张量和32个DFL距离值，因此模型共有八路输出。
+
+主干的分辨率和通道数变化服务于两个目标。较浅特征的空间分辨率高，适合定位手掌边界；较深特征的分辨率低、通道多，包含更稳定的语义信息。颈部把不同尺度的特征融合后分别送给检测头，使小目标和大目标不必依赖同一层特征。图中的`stride`表示输入图像到特征图的采样间隔：步长越大，网格位置越少，但每个位置覆盖的原图范围越大。
+
+图中右侧是NanoDet-Plus-M320。它的主干输出160×160、40×40、20×20和10×10四个尺度的特征，经过三路PAN融合和额外尺度后进入四个检测头。NanoDet把四个头的结果拼接成一个`[1,2125,33]`张量，其中33个通道由1个类别分数和32个DFL值组成。这与PicoDet保持八个独立输出的合同不同，两种检测器不能共用同一个输出解析代码。
+
+两种检测器都属于单阶段无锚框检测器：主干提取特征，颈部融合尺度，检测头预测位置与类别，最后在模型外完成DFL解码、NMS和最高分单框限制。模型输出仍是分类分数和距离分布，不是已经裁好的手部图像。应用必须先按各自合同读取输出，再解码中心位置和四条边距离；若把PicoDet的八输出索引套到NanoDet的单张量输出上，即使推理成功也会得到错误框。NanoDet当前仍有历史DFL数值一致性问题，只作为人工测试模型；教学默认模型仍是PicoDet-M416。
+
+LetterBox保持画面宽高比。例如640×480图像送入416×416网络时，先缩放为416×312，再在上下各填充52像素。
+
+![LetterBox将640×480画面等比例缩放并上下填充，检测框减去填充后映射回原图](img4/palmprint-letterbox.png){width=420px .center}
+
+缩放比例为$416/640=0.65$。若网络坐标是$(x',y')$，原图坐标就是$x=x'/0.65$、$y=(y'-52)/0.65$，最后还需把坐标限制在原图范围内。先减去填充再还原缩放，检测框才能与原图中的手部位置对应。
+
+检查题：检测器返回一个框，能否直接说明识别到了某个人？不能。它只提供空间位置和检测分数。最高分单框限制也不能证明画面中只有一只手，注册时仍须由操作者控制画面。
+
+### 掌心分类器结构与身份分数边界 {#src-experiment-case4-palm-gate}
+
+手部检测器也会框出手背和手掌侧面。识别页始终显示“掌心门控”开关，它对应请求字段`use_palm_gate`，默认开启。开启时，工作台使用所选分类器判断检测区域是否为掌心。程序直接裁出原始RGB图像中的手部区域，转换为416×416的BGR LetterBox张量，再按模型要求归一化。分类模型需要手部的颜色和轮廓信息，因此不应先把图像缩成灰度128×128再放大。
+
+默认掌心分类器使用EfficientNet-B0。下图展示实际掌心门控ONNX模型的网络结构：
+
+![EfficientNet-B0掌心分类器从416×416手部区域提取特征，经七组MBConv和分类头输出掌心与拒绝两个logit](img4/palm-reject-efficientnet-b0-architecture.png){width=460px .center}
+
+输入先经过普通3×3卷积和七组MBConv。Stage 1使用不带通道扩增的MBConv1；Stage 2到Stage 7使用MBConv6，其内部依次执行1×1扩增卷积、`k×k`深度卷积、SE通道注意力、1×1投影卷积和残差相加。空间尺寸从208×208逐步缩小到13×13，通道数最终增加到320。
+
+各阶段承担的特征变换不同。Stage 1–2把空间尺寸从208×208降到104×104，通道数从16增加到24，主要保留手指边缘和掌心轮廓；Stage 3–4继续降到26×26，把通道数扩展到80，开始编码更大范围的纹理关系；Stage 5–6保持或降低分辨率并扩展到192通道，用于汇总更抽象的掌面特征；Stage 7在13×13尺度上输出320通道。
+
+MBConv中的1×1卷积负责改变通道数，`k×k`深度卷积只在每个通道内部提取空间特征，SE分支先压缩全局信息，再为不同通道重新加权，最后用1×1卷积投影到目标通道数。输入与输出形状一致时，残差连接把原始特征直接加到结果上，减轻深层网络的训练负担。这里的结构说明用于解释模型为什么能区分掌心和背景，不代表这些通道已经对应可命名的语义。
+
+网络末端用1×1卷积扩展到1280通道，再经全局平均池化、展平和全连接层得到`[1,2]`的`logits`。`logits`不是已经归一化的概率。应用层先对两个输出执行softmax，得到“掌心”和“拒绝”的概率，再使用`palm_gate_threshold`判断本帧能否进入掌纹特征模型。
+
+这个分类器只回答“这个手部区域像不像掌心”，不提取掌纹身份特征，也不能判断人员身份。若选择其他掌心分类器，应阅读其各自结构，不能把EfficientNet-B0的结构当成所有分类器的通用结构。
+
+掌心分类器先给出掌心与拒绝两类的概率。页面通过`palm_gate_threshold`显式发送本次掌心门限；未显式指定时，程序使用所选分类器清单中的阈值，不再在分类阈值之外套用隐藏的第二层门限。掌心概率低于该门限时，程序返回`palm_uncertain`，不创建用于身份识别的ROI。较高阈值可以减少手背被送去识别的情况，也可能漏掉真实掌心；这两类错误都需要通过有标签的图像统计。
+
+关闭`use_palm_gate`时，响应会明确记录掌心判断未执行，后续特征模型直接处理检测框。这个开关用于对比“有掌心门控”和“无掌心门控”的教学结果，不改变检测器职责；关闭后手背仍可能进入特征检索，因此不能把该实验解释成更安全的识别配置。
+
+掌心概率与CCNet相似度分别来自两个模型。前者用于判断图像内容，后者用于比较掌纹特征，两者的分数含义不同。识别页和结果区分别显示掌心门控状态、掌心概率、身份分数、身份阈值及其来源。本案例先判断掌心，再单独比较掌纹相似度，不把两个分数加权相加。
+
+检查题：一张图像的掌心概率很高，但与所有模板的相似度都很低，应报告什么结果？应报告没有找到满足阈值的匹配模板，而不是识别成功。
+
+### 掌纹特征怎样与模板比较 {#src-experiment-case4-embedding-template}
+
+CCNet接收灰度`[1,1,128,128]`ROI，像素缩放到`[0,1]`，输出2048维特征。特征向量经过L2归一化后，以余弦相似度比较。设查询向量为$q$、模板样本向量为$t$，则
+
+$$
+s(q,t)=\frac{q^\mathsf{T}t}{\lVert q\rVert_2\lVert t\rVert_2}
+$$
+
+![CCNet将灰度掌纹ROI经多尺度分支编码为2048维归一化特征，模板比较在网络外完成](img4/ccnet-palm-encoder-architecture.png)
+
+这张图展示特征模型内部的计算，不是整个工作台的流程。先读输入和输出：灰度ROI进入网络，最后得到2048维特征。中间的三路分支使用不同大小的Gabor卷积核提取不同尺度、方向的纹理；SE是通道注意力模块，用于调整各通道特征的权重。各分支的特征展开、拼接，再经全连接层映射为输出向量。
+
+图中间的尺寸标为高×宽×通道，输入输出则使用ONNX张量顺序。初次实验可先追踪三路分支怎样汇合，把每层尺寸作为进阶阅读内容。最终的L2归一化使向量便于比较，身份阈值判断则在网络外完成。
+
+相似度不是“属于该人员的概率”。模板不是姓名字符串，而是同一掌侧多张合格ROI的特征集合和元数据。库中最高分候选仍可能低于身份阈值；没有模板时，应报告空库，而不是把没有参考对象误写成身份不匹配。
+
+身份阈值决定多大的最高相似度才算匹配。识别页和结果区会显示身份阈值的数值、`threshold_source`与`calibration_status`，不能只看一个“匹配成功”标签。当前CCNet注册表值示例为`threshold=0.75`，来源为`model_manifest`，因校准布尔值未置为真而显示`uncalibrated`；若请求显式传入`threshold=0.60`，来源会变为`request`，校准状态仍为`uncalibrated`。只有模型、ROI管线及其配置、摄像头设备与分辨率、光谱和OM哈希都与运行时校准记录一致时，状态才可能变为已校准。
+
+`test`环境允许在`[0,1]`范围内输入较低的身份阈值，用于比较同一批图片在不同阈值下的判定变化。低阈值会增加把其他掌纹误认为已登记人员的风险，高阈值则可能拒绝本人；这两种错误必须用分别登记、选择阈值和最终测试的带标签数据评估。低阈值比较结果只能说明该次教学设置下的行为，不能当作准确率结论，也不能作为放宽识别门限的理由。
+
+不同特征模型生成的向量不应混用。程序按下面的名称将模板分组，这种分组在代码中称为命名空间：
 
 ```text
 <model_id>__npu__mixed_fp16
 ```
 
-更换特征模型后，旧模型的embedding不能直接与新模型比较。模板还绑定ROI管线`nanodet_palm_bbox_v1`、可见光/红外光谱和摄像头物理设备合同。不同合同的模板必须隔离。
+检索时，程序还会核对ROI提取方式、图像模态和光谱，例如可见光掌纹与红外掌静脉应分别处理。摄像头ID只在请求提供该信息时参与筛选；上传图片没有摄像头ID，因此可能与其他摄像头登记的可见光模板比较。课堂上要求两块板各自登记，是为了便于追踪样本和测试条件，程序本身没有额外按板型筛选模板。
 
-### 为什么需要ROI质量检查 {#src-experiment-case4-roi-quality}
+左掌和右掌分别登记为`人员编号:left`与`人员编号:right`。更换模型、ROI裁剪方式或光谱后，应重新检查模板是否适用，并重新选择阈值。修改文件名不会改变模板中的特征。
 
-检测框只保证“模型认为这里有手”，不保证ROI适合身份识别。预处理会检查尺寸、亮度、清晰度、边缘裁剪和多余区域。质量不合格时，该手返回`roi_rejected`，不会进入embedding检索。
+## 8T与20T为什么不能共用OM {#src-experiment-case4-tier-contract}
 
-多手画面可以逐手处理；注册路径更严格，只允许一只手。不能用注册阶段的“多手拒绝”代替实时页的多手能力，也不能用实时页能显示两个框证明模板系统已通过。
+ATC按照指定芯片编译模型：20T板使用`Ascend310B1`，8T板使用`Ascend310B4`。即使两板的CANN版本相同，也应分别转换并检查运行结果。把20T文件复制到8T目录或改名，并不会重新编译其中的计算图。
 
-## 器件与材料清单 {#src-experiment-case4-bom}
+2026年12月4日，实验使用Ascend310B1 / 20T与Ascend310B4 / 8T两块板，均为CANN8.0.0、驱动25.2.0和`ascend` Python3.9.25。三份ONNX先检查文件完整性，再在两板分别以对应`--soc_version`和`--precision_mode=allow_mix_precision`转换。
 
-### 最小配置 {#src-experiment-case4-minimum-bom}
+下表是固定随机输入下的一次ACL试运行时间，包含模型执行、设备同步和输出回传，不含输入拷贝和模型加载。摄像头、图像处理及HTTP传输时间也不在其中。由于每个模型只测量一次，表中数值用于说明计时方法，不用于比较两块板的整体性能。
 
-| 器件 | 数量 | 用途 | 条件 |
-| --- | ---: | --- | --- |
-| Ascend310B4 / 8T开发板 | 1 | NPU推理、FastAPI和摄像头处理 | 设备节点、CANN与PyACL可用 |
-| 电源和启动存储 | 1套 | 稳定供电与系统启动 | 符合开发板规格 |
-| USB摄像头 | 1 | 采集可见光手掌画面 | V4L2可枚举并能输出真实帧；C922为本次验证型号 |
-| 局域网和开发电脑 | 1套 | 前端构建、文件同步和浏览器访问 | 可信局域网 |
-| 已核验模型资产 | 1套 | 检测OM、CCNet OM和registry | 字节数与SHA-256匹配 |
+| 模型 | 20T单次试运行 | 8T单次试运行 |
+| --- | ---: | ---: |
+| CCNet | 31.65ms | 42.57ms |
+| PicoDet-M416 | 25.51ms | 26.28ms |
+| EfficientNet-B0分类器 | 25.15ms | 33.70ms |
 
-### 本次验证配置 {#src-experiment-case4-validated-config}
+三份模型均完成了转换、加载、试运行和资源释放。识别效果还需要后面的图像与模板实验来检查。
 
-| 项目 | 实测值 |
-| --- | --- |
-| SoC与档位 | Ascend310B4 / 8T |
-| CANN | 8.0.0 |
-| NPU驱动 | 25.2.0 |
-| Python环境 | `ascend`，Python3.9.25 |
-| 摄像头 | Logitech C922 Pro Stream Webcam |
-| 可见光节点 | `/dev/video2`，节点编号可能随插拔变化 |
-| 前端 | React预构建bundle，由FastAPI托管 |
-| 后端 | FastAPI，NPU-only |
+## 先运行一次图像检测 {#src-experiment-case4-minimal-loop}
 
-设备健康状态中的`Alarm`不能单独作为通过或失败判据。必须继续记录ACL初始化、模型加载、推理返回码、摄像头取帧和实际输出。
+### 使用已部署的课堂环境 {#src-experiment-case4-classroom-access}
 
-## 系统总体架构 {#src-experiment-case4-architecture}
+若教师已经提供课堂服务，可先跳过源码构建与模型文件准备，在浏览器访问实际板卡地址，完成后文的匿名上传实验。课堂地址会随DHCP和网络环境变化，正文不记录固定IP；请由教师现场给出`http://<BOARD_ADDRESS>:7860/`。
 
-```text
-React浏览器
-  实时识别 / 掌纹注册 / 模型状态 / 系统状态
-        ↓ HTTP
-FastAPI
-  健康检查 / bootstrap / 摄像头 / 检测 / 注册 / 识别
-        ↓
-手掌检测runner              掌纹特征runner
-NanoDet或PicoDet OM          CCNet mixed_fp16 OM
-        ↓                           ↓
-框、分数、left/right          2048维embedding
-        ↓                           ↓
-ROI预处理与质量检查 -------> 同模型模板检索
-        ↓                           ↓
-页面框与结果                 Top-K分数或匹配结论
+部署时，8T与20T分别使用自己的模型目录和空模板库，均以唯一的`test`教学环境启动。该环境标识不会切换算法集合，也不改变阈值、掌心门控或模型比较规则。服务没有账号鉴权或TLS保护，只在受信局域网中使用。
+
+在开发电脑终端先检查所选服务；8T与20T实验分别替换`BASE_URL`并单独记录输出：
+
+```bash
+export BASE_URL='http://<BOARD_ADDRESS>:7860'
+curl --fail "$BASE_URL/api/health"
+curl --fail "$BASE_URL/api/bootstrap"
+curl --fail "$BASE_URL/api/cameras"
 ```
 
-前端源码入口为[App.tsx](https://github.com/zhouxzh/Ascend310/blob/main/samples/case4/frontend/src/App.tsx)，HTTP边界在[server.py](https://github.com/zhouxzh/Ascend310/blob/main/samples/case4/palmprint_workbench/api/server.py)，检测运行时在[detector.py](https://github.com/zhouxzh/Ascend310/blob/main/samples/case4/palmprint_workbench/runtime/detector.py)。
+预期：服务健康、模型文件已就绪；摄像头列表可能为空。列表为空时继续使用上传路线，不要仅因系统存在`/dev/video*`节点就跳过真实取帧检查。继续执行下一小节的图像上传实验即可；教师首次安装设备的步骤单独放在文末。
 
-### 运行时为什么固定NPU {#src-experiment-case4-npu-only}
+### 生成一张测试图并上传 {#src-experiment-case4-synthetic-smoke}
 
-生产API只接受`backend=npu`和`precision=mixed_fp16`。CANN缺失、PyACL导入失败或OM无法加载时，服务返回明确错误，不会悄悄切换到CPU。CPU fallback会让页面上“可用”的含义变得模糊，也会使性能和数值证据失去可比性。
+先预测：图像中没有手时，正确结果应是“未检测到手”，而不是“身份不匹配”。本例在Linux或WSL的Bash终端执行。使用已安装Pillow的Python环境，生成640×480的纯色测试图；课堂开发板的`ascend`环境已经具备该库。
 
-离线研究可以使用CPU或EDCC，但它们的输出不能进入在线模板namespace，也不能被写成8T NPU结果。
-
-## 手掌检测模型和输入合同 {#src-experiment-case4-detector-contract}
-
-### 可选模型 {#src-experiment-case4-detector-catalog}
-
-检测模型由`detector_manifest.json`登记。界面的“手掌检测模型”选择会向检测接口发送`detector_id`。
-
-| 模型ID | 系列 | 输入 | 状态 |
-| --- | --- | --- | --- |
-| `nanodet-plus-m-320-handed` | NanoDet | `[1,3,320,320]` | 默认人工测试模型 |
-| `picodet-xs-320-seed-42` | PicoDet | `[1,3,320,320]` | 实验模型 |
-| `picodet-xs-416-seed-42` | PicoDet | `[1,3,416,416]` | 实验模型 |
-
-每个模型必须核对：
-
-- 唯一模型ID和显示名。
-- OM路径、字节数和SHA-256。
-- 输入NCHW shape。
-- 输出数量和各层shape。
-- 类别顺序为`left_palm`、`right_palm`。
-- 分数阈值、NMS IoU、最多保留框数。
-- 预处理颜色顺序、插值方式、均值和标准差。
-
-### NanoDet输出 {#src-experiment-case4-nanodet-output}
-
-当前NanoDet输出为`float32[1,2125,34]`。前2个通道是已经过sigmoid的左右掌分数，后32个通道是4个方向、每个方向8个DFL logits；stride为`8,16,32,64`，anchor中心偏移为`0.0`。解码时对DFL做softmax，计算期望距离，再由prior中心生成框，两个类别分别执行NMS。
-
-![NanoDet-Plus-M 320左右手检测器的主干网络、多尺度融合颈部和四尺度检测头结构](img4/nanodet-plus-m-320-architecture.png)
-
-### PicoDet输出 {#src-experiment-case4-picodet-output}
-
-PicoDet不是单张量输出，而是8个输出：
-
-```text
-4层分类：[1,N8,2] [1,N16,2] [1,N32,2] [1,N64,2]
-4层DFL： [1,N8,32] [1,N16,32] [1,N32,32] [1,N64,32]
+```bash
+python - <<'PY'
+from PIL import Image
+Image.new('RGB', (640, 480), (24, 38, 58)).save('synthetic.png')
+PY
 ```
 
-分类分数已在图内执行对齐sigmoid，不能再次sigmoid。每层DFL按`reg_max=7`解码，anchor中心偏移为`0.5`。PicoDet预处理使用RGB、cubic插值和ImageNet归一化，与NanoDet不同。
+若提示缺少`PIL`，请改在课堂板的`ascend`环境中生成，或用绘图工具保存同样尺寸的纯色PNG。这里使用现成的图像库，不需要了解PNG文件编码。
 
-![PicoDet-XS 320左右手检测器的主干网络、多尺度融合颈部和四尺度分类与DFL检测头结构](img4/picodet-xs-320-architecture.png)
+这张纯色图只用于检验上传、解码与无手分支，与双板测量所用的合成图不相同，不能期待复现相同毫秒数。若在开发电脑上请求远端服务，把`BASE_URL`设置为对应板地址；若终端就在服务板上，使用回环地址。
 
-### 长方形画面如何进入方形模型 {#src-experiment-case4-direct-stretch}
-
-检测网络只接受固定的方形输入，而原始摄像头和数据集中的画面通常不是正方形。常见做法有两种。
-
-直接拉伸分别计算横向和纵向比例：
-
-```text
-320×240  -> 320×320：scale_x=1，scale_y=4/3
-640×480  -> 320×320：scale_x=1/2，scale_y=2/3
-1280×720 -> 320×320：scale_x=1/4，scale_y=4/9
+```bash
+: "${BASE_URL:?请先把BASE_URL设为所选开发板的服务地址}"
+curl --fail -X POST "$BASE_URL/api/recognitions" \
+  -F "image=@synthetic.png;type=image/png" \
+  -F "model_id=ccnet" \
+  -F "backend=npu" \
+  -F "precision=mixed_fp16" \
+  -F "detector_id=picodet-letterbox-picodet-m-416" \
+  -F "palm_gate_id=palm_reject_efficientnet_b0" \
+  -F "use_palm_gate=true" \
+  -F "threshold=0.60" \
+  -F "assume_roi=false"
 ```
 
-它能用满全部输入像素，但会改变手掌宽高比。LetterBox则先用统一比例缩放，再用黑色像素补齐成方形：
+预期：接口返回HTTP200，原始JSON包含下列无手字段。显式传入阈值时，阈值来源应返回`request`；若省略`threshold`，默认值和来源来自当前模型的清单或教学初始值。耗时保留在`timing["detection ms"]`和`timing["total ms"]`中，值以实际响应为准。
 
-```text
-短边缩放到目标尺寸
-长边按相同比例缩放
-右侧和/或下侧补零
-记录scale、pad_x和pad_y
-推理后先减padding，再除以scale
+```json
+{
+  "detector_id": "picodet-letterbox-picodet-m-416",
+  "detection_count": 0,
+  "palm_count": 0,
+  "hands": [],
+  "status": "未检测到手掌"
+}
 ```
 
-例如`640×480`输入到`320×320`时，LetterBox先缩放到`320×240`，再在上下补足40像素；手掌宽高比保持不变。检测框反算必须使用同一组`scale`和padding，不能只按原图宽高分别缩放。
+`hands`为空，表示本次没有检测到手部区域，程序在此结束，没有运行掌心分类和CCNet检索。若测试图反而产生候选框，应保留响应并记录为误报。
 
-### 手掌检测为什么采用LetterBox {#src-experiment-case4-letterbox-contract}
+部署测试中，20T与8T各完成过一次合成图上传，检测耗时分别约50.11ms和45.00ms。这是另一次单张合成图测试的观察值，不是本例纯色图的预期耗时。
 
-截至2026-11-23 14:20（Asia/Shanghai），单类别手掌训练批次已完成`39/78`项。对其中可以按模型和backbone严格配对的18组训练结果进行比较时，除输入几何外，两组使用相同的输入尺寸、epoch、batch size、学习率、随机种子、翻转、缩放和颜色增强。两种几何在固定test集上的结果如下：
+## 沿一帧数据读懂实现 {#src-experiment-case4-dataflow}
 
-| 框架 | 配对模型数 | LetterBox胜出 | 平均mAP50-95提升 | 中位数提升 |
-| --- | ---: | ---: | ---: | ---: |
-| NanoDet | 11 | 11 | +0.02425 | +0.02297 |
-| PicoDet | 7 | 7 | +0.03119 | +0.03274 |
-| 合计 | 18 | 18 | +0.02695 | +0.02701 |
+学生阅读源码时，可以按以下入口追踪一次上传请求：
 
-代表结果包括：
+1. [前端页面](https://github.com/zhouxzh/Ascend310/blob/main/samples/case4/frontend/src/App.tsx)收集`model_id`、`detector_id`、`palm_gate_id`、`use_palm_gate`和`threshold`。
+2. [API服务](https://github.com/zhouxzh/Ascend310/blob/main/samples/case4/palmprint_workbench/api/server.py)先检查NPU后端、菜单中可运行的模型ID和上传图像，再调用识别流水线。
+3. [检测运行时](https://github.com/zhouxzh/Ascend310/blob/main/samples/case4/palmprint_workbench/runtime/detector.py)按照PicoDet的输入要求完成LetterBox、DFL解码和NMS。
+4. 只有掌心门控开启且判断通过，预处理模块才创建灰度ROI；CCNet再编码，模板存储负责在兼容命名空间中检索候选。
+5. 返回值把任务结论、掌心判断、ROI质量、身份候选、阈值来源和耗时分开写入JSON，前端不应把其中任意一个字段单独解释成完整身份结论。
 
-```text
-NanoDet EfficientLite2-512：
-直接拉伸0.60763，LetterBox0.65791，提升0.05028
+结果页先读任务结论，再读产生该结论的数值。`outcome`与`status`回答“本帧停在哪一步、得到什么任务结果”，`palm_gate.palm_probability`、`score`、`threshold`、`threshold_source`和`calibration_status`则记录掌心概率、最高身份分、身份阈值及其来源。`timing`只说明耗时；推理返回有限数值也只说明运行完成。界面把这些字段分栏显示，是为了让学生发现“掌心概率高但身份分低”“身份分高于阈值但掌心门控未通过”等不同情况。
 
-PicoDet-L-320：
-直接拉伸0.63181，LetterBox0.67166，提升0.03985
+练习：把请求中的`detector_id`改成一个不存在的名称。服务应返回HTTP422，说明它先检查了模型名称，而没有等到模型加载时才报错。恢复正确名称后，分别保持`use_palm_gate=true`和显式改为`false`发送同一张掌心图，比较两次响应中的`palm_gate`、`outcome`和`score`；关闭门控不能改变检测框或身份阈值。
+
+## 在目标板转换一份OM {#src-experiment-case4-atc-exercise}
+
+使用现成课堂环境的读者已经完成最小检测实验；需要理解模型迁移的读者再执行这一节。转换只在开发板进行，不在普通开发电脑安装CANN或运行ATC。先取得许可允许使用、字节数和SHA-256都与课程清单一致的ONNX；没有模型文件和输入输出说明就停在模型文件准备阶段。
+
+在已激活`ascend`与CANN的板端终端中，以CCNet为例固定batch为1。`ONNX_FILE`必须改为已检查文件，`SOC`必须来自当前板的`npu-smi`，不能只修改文件名后缀冒充另一档模型。
+
+```bash
+(
+set -e
+export SOC='Ascend310B1'  # 20T；8T使用Ascend310B4
+export TIER='20t'        # 与当前板一致
+export ONNX_FILE='<verified-ccnet-onnx-path>'
+export TASK_ROOT="/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/ccnet-atc-$TIER"
+mkdir -p "$TASK_ROOT/om" "$TASK_ROOT/reports"
+export OM_STEM="$TASK_ROOT/om/ccnet_${TIER}_cann8.0_mixed_fp16"
+sha256sum "$ONNX_FILE"
+if atc --framework=5 --model="$ONNX_FILE" \
+  --input_format=NCHW --input_shape='input:1,1,128,128' \
+  --soc_version="$SOC" --precision_mode=allow_mix_precision \
+  --output="$OM_STEM" >"$TASK_ROOT/reports/atc.log" 2>&1; then
+  if [ ! -s "$OM_STEM.om" ]; then
+    echo '没有生成有效OM，停止测试。' >&2
+    exit 1
+  fi
+  sha256sum "$OM_STEM.om"
+else
+  echo 'ATC失败：保留atc.log，停止该模型后续测试。' >&2
+  exit 1
+fi
+)
 ```
 
-LetterBox的AP50与直接拉伸接近，但AP75在NanoDet和PicoDet配对中分别平均提高`0.0530`和`0.0541`。这说明提升主要来自检测框定位，而不是仅仅“更容易找到手掌”。手掌在不同原始宽高比下保持真实形状，位置和尺寸回归不再同时承担拉伸补偿，是当前数据上更稳定的原因。
+这段命令在子shell中执行。ATC失败、输入文件不存在或OM未生成时，整段命令返回非零；先解决错误，再单独执行后续ACL测试。预期是ATC成功且生成非空OM。文件名后缀`mixed_fp16`沿用本项目的命名方式，实际编译参数是`allow_mix_precision`，应在转换记录中注明。更换模型时也要修改输入名：CCNet为`input`，PicoDet为`image`，EfficientNet-B0分类器为`images`。
 
-因此，后续新训练的手掌检测模型固定采用`mediapipe_letterbox`预处理：
+生成OM后，在独立进程中读取模型的输入输出信息，用固定输入试运行，检查结果是否含有NaN或无穷值，并释放模型占用的资源。然后将相同输入送入ONNX，比较两者输出。完成检查后，再把OM路径、字节数和哈希值写入部署配置。
 
-- 训练、验证、ONNX导出和OM推理必须使用同一缩放比例、padding值和插值方式。
-- 检测框反算必须减padding、除统一scale，再裁剪到原图；不能继续套用直接拉伸的独立x/y比例。
-- 直接拉伸结果只保留为历史对照，不再新增直接拉伸手掌检测训练。
-- LetterBox不是脱离数据的通用结论；更换摄像头安装方式、输入宽高比或目标分布后，仍需用固定test集重新比较。
+## 注册两只掌而不混合模板 {#src-experiment-case4-enrollment}
 
-这一合同的证据边界是训练完成后的固定test集mAP。它不替代ONNX/OM转换精度、20T板端任务mAP、真实C922摄像头画质和端到端身份识别验收；这些层级仍要分别测试。
+模板实验应使用受信环境中的匿名人员，并先确认摄像头能读到图像。固定测试图只能用于验证，不能作为注册样本。
 
-## 掌纹特征和模板合同 {#src-experiment-case4-embedding-contract}
+1. 进入“掌纹注册”，选择“新人员”和“左掌”。
+2. 保持画面中只有一只掌心，采集恰好5张合格左掌样本；轻微调整手掌姿态，使样本包含实际采集中的变化，而不是重复保存同一张画面。
+3. 完成后选择“登记同一人另一只掌”，保留同一人员编号，选择“右掌”。
+4. 用新的右掌样本完成右掌模板，不复用左掌图或固定验证图。
+5. 查看模板列表，确认出现`人员编号:left`与`人员编号:right`两个模板，且样本数分别统计。
 
-CCNet输入为单通道`[1,1,128,128]`，输出2048维向量。ROI来自检测框，但预处理还会进行灰度化、尺寸调整、亮度与清晰度检查。embedding做L2归一化后使用余弦相似度。
+自助模式在第5张合格样本后自动保存；管理员辅助模式在收满5张后进入审阅，确认后才写入模板。双板部署测试尚未进行真实人员登记，这部分需要在课堂上实际操作。
 
-![CCNet掌纹特征编码器的三路双级Gabor分支、特征拼接、全连接层和L2归一化结构](img4/ccnet-palm-encoder-architecture.png)
+注册时尤其要检查手掌朝向。当前程序在自动注册时检查图像质量、位置稳定性和样本是否过于相似，但没有调用识别时使用的EfficientNet掌心分类器。清晰的手背图也可能被采集，因此操作者应核实每张样本的掌面与左右标签。发现登记错误时，取消本次登记或删除错误模板后重新采集。
 
-三个并行分支分别使用`35×35`、`17×17`和`7×7`的Gabor卷积核。每个分支将两级特征展开并拼接，三分支汇合后再经两层全连接映射为2048维向量；L2归一化位于模型图内。图中特征图尺寸按高×宽×通道标注，张量尺寸保留ONNX维度顺序。模板检索在网络之外执行。
+![自动注册采集5张合格样本，自助模式保存，辅助模式审阅后保存；掌面由人工核实](img4/palmprint-enrollment-flow.png){width=400px .center}
 
-模板检索必须同时匹配：
+对照本图与前面的识别流程：当前注册算法未因识别页增加掌心门控而改变。注册仍检查图像质量、稳定性和重复程度，但不运行EfficientNet掌心分类，也不执行`use_palm_gate`；这一差别决定了操作者必须核实每张登记图片的掌面与左右标签。
 
-- 同一个特征模型ID。
-- `npu`后端和`mixed_fp16`精度。
-- 同一个ROI管线。
-- 相同模态和光谱。
-- 相同摄像头物理合同或明确的兼容范围。
-- 注册路径要求检测掌侧与人工选择一致；实时检索不使用检测掌侧过滤模板。
+### 用新图像检查左右掌识别结果 {#src-experiment-case4-independent-queries}
 
-系统尚未完成当前板卡、镜头和光照组合的本机阈值校准时，结果只显示候选和分数，不显示“身份通过”。Top-K中存在模板不等于身份匹配。
+完成登记后，重新采集左掌和右掌图像作为测试图片，不要使用登记时的5张图片。先在界面查看最相似的模板，再通过离线测试分别计算每张图片与左右掌模板的相似度，填写下表。界面只显示排名第一的模板时，下表其余比较结果仍需单独计算。
 
-## 完成最小实验 {#src-experiment-case4-minimum-experiment}
+| 测试图片 | 与左掌模板比较 | 与右掌模板比较 |
+| --- | --- | --- |
+| 左掌心 | 应匹配 | 应不匹配 |
+| 右掌心 | 应不匹配 | 应匹配 |
+| 手背或非掌心 | 应在模板比较前停止 | 应在模板比较前停止 |
 
-### 获取源码并构建前端 {#src-experiment-case4-build}
+真实左掌可能在不同步骤被拒绝。如果分类器没有把它判断为掌心，应记录一次掌心分类错误，此时尚未比较模板；如果分类正确，但与左掌模板的相似度低于阈值，则是掌纹匹配错误。记录失败步骤后，再用另外采集的图像分析原因，不要用同一组测试图片反复调整阈值。
 
-在开发电脑上获取课程发行版本，并记录实际commit：
+#### 运行离线左右掌比较 {#src-experiment-case4-baseline-command}
+
+工程已有`palmprint_tools/offline/verify_permanent_palm_baseline.py`，固定使用CCNet、PicoDet-M416、EfficientNet-B0及教学身份阈值`0.60`。先在所选开发板完成左右模板登记，在同一终端激活`ascend`和CANN，设置该板实际使用的`PALMPRINT_ROOT`与`PALMPRINT_MODEL_ASSET_ROOT`。若服务正进行实时识别，先结束摄像头会话；本工具不打开摄像头，不修改模板。
+
+将4张独立测试图片放入该板发行目录下的`reports/permanent-palmprint-baseline/test-images/`，文件名分别为`left-palm.jpg`、`right-palm.jpg`、`left-back.jpg`和`right-back.jpg`。前两张经人工确认是左右掌心，后两张是左右手背；这是文件标签，不是程序自动预测的掌侧。图片和结果JSON只保存在受控设备，不提交Git。
+
+```bash
+cd "$PALMPRINT_ROOT"
+export PALMPRINT_PROFILE=test
+export PALMPRINT_PERMANENT_BASELINE="$PALMPRINT_ROOT/reports/permanent-palmprint-baseline"
+python -m palmprint_tools.offline.verify_permanent_palm_baseline \
+  --baseline "$PALMPRINT_PERMANENT_BASELINE" \
+  --output results/left-right-comparison.json
+```
+
+缺少图片或兼容模板时先补齐输入，不用已有登记图片凑数。结果文件中的`rows`记录完整识别步骤的掌心概率、`outcome`和是否生成身份ROI；`side_matrix`分别给出左右模板的`score`、`accepted`和`palm_id`。
+
+两部分的测试条件不同：`side_matrix`以人工确认的两张掌心图为前提，跳过在线掌心判断，仅比较身份特征。它适合分析左右模板的区分能力；即使该部分正确，也不能代替包含掌心分类的完整识别测试。手背只检查完整识别结果，不应作为身份特征查询。阅读`cross_validation_status`时必须同时检查`rows`和`side_matrix`，不要只凭一个汇总字段判断整个系统通过。
+
+## 从上传图片到摄像头识别 {#src-experiment-case4-camera-upload}
+
+上传图片适合反复观察同一输入的处理结果。摄像头输入则会随手掌位置、角度和光照变化，开始前应先调用`GET /api/cameras`，查询当前板可使用的设备名称和节点。不同板的`/dev/video0`不一定对应相同摄像头。
+
+在2026年12月4日的部署测试中，20T板发现UGREEN Camera的`/dev/video0`，以640×480完成了一次取帧和PicoDet检测，检测阶段约48.12ms，返回0个框。8T板当时的工作台摄像头列表为空，需接入或排查摄像头后再做采集实验。
+
+检查摄像头时，应依次记录设备是否被发现、能否读到图像、实际分辨率和像素格式，以及结束任务后能否释放设备。完成单帧检查后，再观察连续画面中的检测和识别结果。
+
+### 核对预览和判定是否来自同一帧 {#src-experiment-case4-same-frame}
+
+![摄像头帧进入FIFO，服务串行分析并把同一帧的预览、检测和识别结果返回页面](img4/palmprint-live-sequence.png){width=420px .center}
+
+从上到下读图：页面的一次请求取得下一张排队图像，服务完成分析后返回该帧的预览与结果，页面显示完再发下一请求。摄像头采集与页面请求不是同一个动作，二者通过队列衔接。
+
+实时页面通过`live-analysis`接口获取结果。服务对一张采集图像完成检测、掌心判断和识别，再把这张图像及其结果一起返回。响应中的`frame_id`是图像编号，时间戳表示采集时间。前端收到本次响应后才发送下一请求，这样检测框与识别结果就对应同一张图像。
+
+服务按先进先出顺序（FIFO）处理采集帧，可用“已采集帧数＝已交付帧数＋排队帧数”检查队列计数。如果图像处理速度长期低于采集速度，排队帧数会增长；队列满时程序报错，提示操作者处理，而不悄悄跳过旧帧。观察实时性能时，应同时记录摄像头实际帧率、排队帧数和一次请求的总耗时。
+
+“最近确认”保留的是上一次成功匹配，便于操作者查看。要判断当前画面是否匹配，应看本帧的编号、时间和识别状态，而不是只看历史姓名或编号。
+
+## 模型能运行之后还要测什么 {#src-experiment-case4-evidence-layers}
+
+前面的双板实验已经完成程序构建、模型文件检查、ATC转换、ACL加载与试运行，以及上传图片检测。20T还完成了一次摄像头取帧检测。它们回答了“程序和模型能否运行”，但还没有回答“识别得是否准确”。后续测试应分别检查以下问题。
+
+| 要回答的问题 | 测试方法 | 应记录的结果 |
+| --- | --- | --- |
+| 转换前后的计算结果是否接近 | 将相同输入分别送入ONNX与OM，逐项比较输出 | 最大误差、平均误差及预先设定的容差 |
+| 手部位置是否正确 | 使用画好手部框的测试图片 | 检测框偏差、漏检和误检 |
+| 能否区分掌心与手背 | 使用分别标注掌心、手背的图片 | 两类图片的正确与错误数量 |
+| 能否正确匹配身份 | 将登记图片与新采集的测试图片分开 | 本人被拒绝、他人被误认的比例 |
+| 连续运行是否及时、稳定 | 连续采集并记录每次请求 | 总耗时分布、排队帧数、异常和资源占用 |
+
+本次双板部署尚未完成这些测试。单次ACL时延和单张图像检测耗时只作为运行示例，不用于判断哪个模型更准确或哪块板整体更快。
+
+### 模型比较入口与结果 {#src-experiment-case4-model-comparison}
+
+工作台的“模型测试”入口统一开放，不另设由环境标识控制的隐藏通道。进入后会看到服务返回的完整模型清单，并可按任务类型、模态、可用性和类别筛选；不可执行项也保留，同时显示任务、输入输出合同、文件状态与阻断原因。某项能否实际运行“候选测试”，仍由任务适配、可执行文件校验以及当前SoC/CANN是否匹配共同决定。入口开放不等于每个模型都可执行，更不等于测试结果已经通过。
+
+候选测试结果把执行证据与任务结果分开显示。执行证据包括输出是否有限、输入输出形状与类型、推理和总耗时、算力档、OM大小与SHA-256；任务结果则按模型合同显示分类Top-K、双输入余弦相似度、Embedding维度与L2范数或Theta等字段。一次执行没有NaN/Inf，只能说明该次数值输出有限；它不能代替同类模型的任务精度比较，也不能证明某个模型更适合掌纹识别。
+
+### 整理实验记录 {#src-experiment-case4-student-record}
+
+每块板分别记录测试结果，注明所用模型、输入图片和软件版本。尚未执行的项目写“未测试”，缺少摄像头或模型文件的项目写明原因；失败时保留错误信息，便于再次检查。
+
+| 检查项 | 应记录的字段 | 课堂检查点 |
+| --- | --- | --- |
+| 板与模型 | SoC、档位、CANN、OM文件名和哈希值 | 能否找到该文件对应的转换记录 |
+| 无手上传 | HTTP状态、`detection_count`、`hands`和检测耗时 | 是否正确进入无手分支 |
+| 摄像头 | 发现列表、实际分辨率、读帧及释放 | 能否区分设备节点与可读帧 |
+| 注册 | 人工掌侧、5张合格样本、模板命名空间 | 左右模板是否独立且标签经人工核实 |
+| 独立查询 | `use_palm_gate`、掌心概率、同侧/异侧分、身份阈值、阈值来源与校准状态 | 能否把任务结论与数值证据分开解释，并说明误拒绝、误接受和未执行 |
+
+有图像或模板时只记录脱敏统计与必要字段，不把原图、embedding、姓名或模板文件作为公开作业附件。
+
+## 常见失败怎样定位 {#src-experiment-case4-troubleshooting}
+
+| 现象 | 最早检查层 | 处理方向 |
+| --- | --- | --- |
+| `import acl`失败 | 环境 | 在同一shell激活`ascend`和CANN，检查解释器来源 |
+| 严格模型文件检查失败 | 模型文件 | 核对当前板的OM字节数、SHA-256、SoC和CANN版本 |
+| ATC非零退出 | 转换 | 保留ATC日志和输入要求，不拿另一档OM代替 |
+| health正常但上传推理失败 | 模型加载 | 检查服务进程环境、OM输入输出要求和ACL返回码 |
+| 掌纹模型不在菜单 | 任务与资产 | 核对`task_type=embedding`、掌纹模态、输出合同、OM文件校验以及SoC/CANN是否匹配当前板 |
+| 检测器不在菜单 | 任务与资产 | 核对`detector_manifest.json`中的任务合同、当前板OM文件与SoC/CANN状态，不在前端伪造可运行项 |
+| 摄像头列表为空 | 设备 | 先检查V4L2节点、权限和真实读帧；上传路线可继续用于服务学习 |
+| 模板检索为空 | 模板兼容性 | 核对模型ID、ROI管线、光谱、摄像头设置和模板命名空间 |
+| `Health: Alarm` | 设备诊断 | 记录具体错误码，结合模型运行和内核日志排查；出现实际运行错误时暂停对应测试 |
+
+## 迁移练习 {#src-experiment-case4-transfer}
+
+1. 为一块新板写出模型文件表：列出SoC、档位、CANN、三份OM文件、输入尺寸和哈希值，并说明为什么需要在这块板上重新测试。
+2. 上传一张经本人同意采集、且不显示姓名的手掌测试图，分别记录检测、掌心判断、ROI和模板检索结果。说明检测分数与掌纹相似度分别表示什么。
+3. 设计一个摄像头验收表，至少包含设备节点、实际分辨率、像素格式、10帧采集结果、检测框数量和释放结果。
+4. 为CompNet设计独立模板实验：保持CCNet模板不动，为`compnet_tongji_600`模型建立`__npu__mixed_fp16`命名空间，并说明为什么不能复用CCNet向量。
+5. 选择一个ONNX与OM计算结果差异较大的检测器，固定测试输入与参考输出，写出允许的误差范围和比较方法。若要判断框的位置是否正确，还需要准备怎样的标注图片？
+
+## 小结 {#src-experiment-case4-summary}
+
+掌纹识别需要依次完成手部定位、掌心判断、ROI提取、特征计算和模板比较。PicoDet负责找手，EfficientNet-B0负责判断掌心，CCNet负责提取掌纹特征。左右掌在登记时由操作者选择，并分别保存模板；注册流程不执行掌心分类。
+
+工作台始终运行在唯一的`test`教学环境，这个标识不切换任何算法。模型能否进入识别菜单，由任务适配、文件校验以及SoC/CANN匹配共同决定；模型测试入口则统一展示完整清单和阻断原因。阅读结果时，应先看任务结论，再分别检查掌心概率、身份分数、阈值来源、校准状态和耗时。出现错误时，沿着处理顺序找到最早出错的步骤；更换模型或开发板后，再按同一组条件判断需要重新检查哪些部分。
+
+## 教师准备：安装到新开发板 {#src-experiment-case4-teacher-setup}
+
+以下步骤用于首次准备设备。学生使用已运行的课堂服务时无须执行，也不要在同一端口重复启动服务。源码和模型的版本准备见下一节。
+
+### 构建前端和检查源码 {#src-experiment-case4-build}
+
+在开发电脑的Case4目录执行。下面的命令使用仓库当前公开教学分支；若课程另行提供版本化源码包，应以该源码包的目录为准。
 
 ```bash
 git clone https://github.com/zhouxzh/Ascend310.git
 cd Ascend310/samples/case4
-git rev-parse HEAD
-python -m compileall -q app.py palmprint_workbench tools
+python -m compileall -q app.py palmprint_workbench palmprint_tools
 cd frontend
 npm ci
 npm test
 npm run build
 cd ..
+python -m palmprint_tools.board.verify_frontend_assets --dist frontend/dist --strict
 ```
 
-前端构建后确认`frontend/dist/index.html`及其资源存在。开发板不需要Node.js，板端不重新构建前端。
+预期：前端测试通过，`frontend/dist`中存在`index.html`和本地资源。开发板不需要Node.js，也不应在板端重新构建前端。
 
-### 准备板端环境和发行目录 {#src-experiment-case4-board-environment}
+### 准备板端发行目录和模型目录 {#src-experiment-case4-board-layout}
 
-以下路径是推荐布局，`<release-id>`必须替换为已审核版本：
+每块板使用独立发行目录与模型目录。`TIER`只能是实测到的`8t`或`20t`，不能根据板子外观猜测。
 
 ```bash
-ssh HwHiAiUser@<board-ip>
-export TIER=8t
-export RELEASE_ID=<reviewed-release-id>
-export RELEASE_ROOT=/home/HwHiAiUser/Documents/Ascend310/deployments/case4/$TIER/$RELEASE_ID
-export ASSET_ROOT=/home/HwHiAiUser/Documents/Ascend310/assets/case4/models/8t/<verified-asset-id>
-mkdir -p "$RELEASE_ROOT"
+export TIER='<8t-or-20t>'
+export RELEASE_ID='<reviewed-release-id>'
+export RELEASE_ROOT="/home/HwHiAiUser/Documents/Ascend310/deployments/case4/$TIER/$RELEASE_ID"
+export ASSET_ROOT="/home/HwHiAiUser/Documents/Ascend310/assets/case4/models/$TIER/<verified-asset-id>"
+mkdir -p "$RELEASE_ROOT" "$ASSET_ROOT/models/om"
 ```
 
-源码从固定commit获取。OM、ONNX、模板、数据集和真实摄像头图像不进入Git，单独存放在`ASSET_ROOT`。同步源码时不要使用`--delete`，不要覆盖板端模板和报告。
+首次准备设备时，将源码、构建好的`frontend/dist`和配置文件放入发行目录，将对应档位的三份OM放入模型目录。`models/registry.json`、检测器清单和分类器清单应记录任务类型、输入输出合同、实际文件路径、字节数与SHA-256。服务启动后会读取当前SoC/CANN状态，只有任务适配、文件校验和板卡版本都匹配的记录才进入相应菜单。本次课堂设备已经完成这些准备。
 
-激活统一环境：
+模型、模板和采集图像不随源码同步。同步时不要使用会删除目标端多余文件的`--delete`选项，以免误删已登记的模板和图像。
+
+### 激活同一套NPU环境 {#src-experiment-case4-activate-environment}
+
+在启动服务的同一终端加载环境。
 
 ```bash
 source /usr/local/miniconda3/etc/profile.d/conda.sh
 conda activate ascend
 export PYTHONNOUSERSITE=1
+set +u
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
-cd "$RELEASE_ROOT"
+set -u
 export PALMPRINT_ROOT="$RELEASE_ROOT"
 export PALMPRINT_MODEL_ASSET_ROOT="$ASSET_ROOT"
-export PALMPRINT_PROFILE=manual_test
+export PALMPRINT_PROFILE=test
 export PALMPRINT_CAMERA_MODALITY=palmprint
 export PALMPRINT_CAMERA_SPECTRUM=visible
 python -c "import sys, cv2, acl; print(sys.executable); print(cv2.__version__); print(acl.__file__)"
 ```
 
-`acl`导入失败时先修复CANN/Python环境，不要增加CPU fallback。
+某些CANN7环境脚本会读取未定义的shell变量，因此示例在加载时临时关闭`nounset`。如果`acl`导入失败，先停在环境层检查Python解释器、`PYTHONNOUSERSITE`和CANN变量，不要给服务增加CPU回退。
 
-### 校验模型资产 {#src-experiment-case4-verify-assets}
-
-严格校验必须同时检查检测模型、CCNet OM和registry：
+### 核对模型文件再启动服务 {#src-experiment-case4-verify-start}
 
 ```bash
-python -m palmprint_workbench.tools.verify_assets --strict
+cd "$RELEASE_ROOT"
+python -m palmprint_workbench.tools.verify_assets --model ccnet --strict
+python -m palmprint_workbench.api --host 0.0.0.0 --port 7860
 ```
 
-预期看到每个检测模型的`bytes`、`expected_bytes`、`sha256`和`expected_sha256`一致，最后为：
-
-```json
-{
-  "ok": true,
-  "failures": []
-}
-```
-
-文件存在、大小相同但哈希不同仍不能使用。PicoDet原始八输出数值门未通过时，界面必须继续显示“实验”或人工测试提示。
-
-### 启动服务 {#src-experiment-case4-start-service}
+另开一个终端执行：
 
 ```bash
-python -m palmprint_workbench.api --host 0.0.0.0 --port 7861
+curl --fail http://127.0.0.1:7860/api/health
+curl --fail http://127.0.0.1:7860/api/bootstrap
+curl --fail http://127.0.0.1:7860/api/cameras
 ```
 
-在另一终端验证：
+预期：`health`返回`ok`，`bootstrap.workbench_mode`为`test`，CCNet状态为`ready`，检测器菜单中只出现任务适配、文件校验和当前板SoC/CANN条件均满足的项目。这些接口检查服务配置与文件状态，不执行模型计算；下一步上传图像，检查NPU是否能实际运行检测模型。
+
+## 在另一套设备上重复实验 {#src-experiment-case4-reproduction}
+
+重复实验需要取得与教程一致的程序和模型。配套程序见[源码仓库](https://github.com/zhouxzh/Ascend310)，模型、ONNX、OM和相关清单已发布到[模型仓库](https://huggingface.co/zhouxzh/ascend310-palmprint)。本教程固定使用下方命令中的模型资产revision；该revision已逐文件核对模型清单、文件大小和SHA-256。
+
+下载前设置当前板的模型目录。下面的命令使用固定模型revision，不会跟随模型仓库的后续更新：
 
 ```bash
-curl --fail http://127.0.0.1:7861/api/health
-curl --fail http://127.0.0.1:7861/api/bootstrap
-curl --fail http://127.0.0.1:7861/api/cameras
-curl --fail http://127.0.0.1:7861/
+export MODEL_REPO='zhouxzh/ascend310-palmprint'
+export MODEL_REVISION='a165ece2c6d980ec8a8799f73a95d858fd9a3aa5'
+export HF_ENDPOINT='https://hf-mirror.com'
+hf download "$MODEL_REPO" --revision "$MODEL_REVISION" \
+  --local-dir "$ASSET_ROOT"
 ```
 
-浏览器访问`http://<board-ip>:7861/`。health返回`status=ok`只表示服务、运行时和资产状态可用；`inference_smoke`不会主动加载NPU，仍需执行一次检测或识别。
-
-### 选择模型并观察检测 {#src-experiment-case4-select-detector}
-
-在“识别配置”中分别选择：
-
-- 手掌检测模型：NanoDet或PicoDet。
-- 掌纹特征模型：当前已准入的CCNet。
-
-`/api/bootstrap`中的`defaults.detector_id`给出默认检测模型，`detectors`列出可用状态。未知`detector_id`应在打开摄像头前返回422。
-
-前后端使用分离的字段：
-
-```text
-model_id     掌纹特征模型
-detector_id  手掌检测模型
-```
-
-不能把这两个ID混用。模型切换后，实时页应清除旧检测框，下一次请求使用新ID。
-
-## 完成匿名模板实验 {#src-experiment-case4-enrollment-experiment}
-
-### 注册第一只掌 {#src-experiment-case4-enroll-first-palm}
-
-进入“掌纹注册”，选择一只掌侧，保持画面中只有一只手并启动自动采集。预期状态依次经历：
-
-```text
-camera_opening -> countdown -> waiting_position -> stabilizing -> collecting -> completed
-```
-
-系统保存5个合格样本后创建模板。样本必须通过ROI质量和稳定性检查；画面出现多只手时拒绝。检测掌侧与人工选择不一致时，状态回到等待并记录拒绝原因，不能保存样本。
-
-检查模板列表中的稳定ID、掌侧、样本数和特征模型。登记同一人员的另一只掌时，人员编号应保持不变，掌侧模板独立。
-
-### 注册掌侧不一致实验 {#src-experiment-case4-side-mismatch-experiment}
-
-在页面选择左掌，让右掌进入画面。预期接口或会话返回类似：
-
-```text
-检测到右掌，与当前选择的左掌不一致
-```
-
-检查板端模板数量和`data/captures/index.json`，该帧不应新增注册样本。再让左掌进入画面，状态应恢复采集。若不一致帧仍然保存，应立即停止注册并检查会话日志。
-
-### 未知模型实验 {#src-experiment-case4-unknown-detector}
-
-直接请求不存在的检测模型：
-
-```bash
-curl -X POST http://127.0.0.1:7861/api/cameras/%2Fdev%2Fvideo2/detections \
-  -H 'Content-Type: application/json' \
-  -d '{"resolution":"320x240","detector_id":"not-a-detector"}'
-```
-
-预期HTTP422，错误指出未知手掌检测模型。请求应在打开摄像头和初始化NPU前失败。
-
-## 摄像头和实时页面 {#src-experiment-case4-camera}
-
-### 设备节点不是固定编号 {#src-experiment-case4-camera-node}
-
-先读取本机实际节点：
-
-```bash
-v4l2-ctl --list-devices
-ls -l /dev/video*
-id
-```
-
-同一块板重插摄像头后，C922可能从`/dev/video2`变为其他编号。ISP虚拟节点也可能存在，但不一定能输出非空帧。服务通过`VIDIOC_QUERYCAP`和`VIDIOC_G_FMT`筛掉不能采集的节点。
-
-### 为什么实时页面曾经卡顿 {#src-experiment-case4-camera-performance}
-
-旧实时页同时轮询`/frame`预览和`/detections`检测。两路都打开同一台C922，造成V4L2读取和JPEG编码争用。实测1280×720下预览请求约373至1476毫秒，检测请求约1660至1692毫秒，检测响应约216KB。
-
-当前页面改为每轮只采集一次：检测响应同时返回缩放后的JPEG预览和框，独立`/frame`请求为零。检测请求完成后再等待60毫秒继续。8T浏览器实测：
-
-| 输入分辨率 | 10秒检测数 | 平均耗时 | 约刷新率 |
-| --- | ---: | ---: | ---: |
-| 1280×720 | 未切单路前更慢 | 约1660ms以上 | 低于1次/秒 |
-| 640×480 | 16 | 520ms | 约1.6次/秒 |
-| 320×240 | 34至39 | 219至242ms | 约3.4至3.9次/秒 |
-
-NPU检测本身约20至23毫秒，等待主要来自C922的V4L2逐帧读取和图像处理。实时页默认使用`320×240`；需要更高清晰度时手动选择`640×480`或`1280×720`。注册页默认`1280×720`以提高ROI质量。
-
-### 单帧检测实验 {#src-experiment-case4-detection-smoke}
-
-```bash
-curl --fail -X POST \
-  http://127.0.0.1:7861/api/cameras/%2Fdev%2Fvideo2/detections \
-  -H 'Content-Type: application/json' \
-  -d '{"resolution":"320x240","detector_id":"nanodet-plus-m-320-handed"}'
-```
-
-返回应包含：
-
-```text
-detector_id
-detection_count
-hands[].bbox_xyxy
-hands[].detection_score
-hands[].detected_palm_side
-capture_resolution
-preview_resolution
-timing.detection ms
-```
-
-只看到HTTP200不够。还要检查实际分辨率、预览是否为有效图像、框是否位于画面内，以及左右掌标签是否与人工观察一致。
-
-## 结果怎样解释 {#src-experiment-case4-results}
-
-### 分层验收 {#src-experiment-case4-evidence-layers}
-
-| 层 | 观察对象 | 通过后仍不能证明 |
-| --- | --- | --- |
-| 构建 | Python编译、前端测试、bundle | NPU可加载 |
-| 资产 | OM字节数、SHA-256、registry | 数值和任务质量 |
-| ACL | OM加载、执行、输出有限、资源释放 | 身份准确率 |
-| 检测任务 | 框IoU、漏检、误检、左右掌一致率 | 掌纹embedding质量 |
-| 特征任务 | EER、Rank-1、阈值 | 摄像头端到端体验 |
-| 服务/UI | HTTP、页面、摄像头 | 模型跨场景可靠性 |
-| 性能 | warmup、批量、P50/P95 | 准确率和硬件缺陷 |
-
-一次Python测试通过、一次`/api/health`成功或一张页面截图，只能证明对应层。
-
-### 当前8T观察结果 {#src-experiment-case4-current-8t}
-
-本版本在Ascend310B4 / 8T、CANN8.0.0、驱动25.2.0、C922可见光环境完成以下观察：
-
-- 三份检测OM通过严格字节数和SHA-256校验。
-- NanoDet、PicoDet XS-320、PicoDet XS-416均可通过C922检测接口加载和执行。
-- 前端可在“手掌检测模型”中切换三份模型，未知ID返回422。
-- 注册路径保留严格掌侧核对，不一致帧不写入模板。
-- 实时页使用单路取流，320×240平均约219至242毫秒。
-- 8T检测/API单元测试18项、前端测试18项通过。
-- 用户已在当前8T / C922工作台场景完成人工测试，确认本次测试路径无问题，并授权发布为`user-reported`结果。
-
-PicoDet的离线mAP接近NanoDet或更高，但原始八输出数值门未通过，因此它仍是实验模型。上述运行结果不能证明所有姿态的左右掌分类可靠，也不能替代其他人员、姿态和光照下的EER、Rank-1及长期稳定性。
-
-## 常见失败怎样定位 {#src-experiment-case4-troubleshooting}
-
-| 现象 | 优先检查 | 处理 |
-| --- | --- | --- |
-| `import acl`失败 | 当前Python、CANN环境、`acl.__file__` | 重新激活同一shell的`ascend`与CANN；不切CPU |
-| health正常但推理失败 | OM加载、ACL返回码、设备日志 | 保存PID、模型ID和原始异常，停止服务 |
-| 模型不在下拉框 | `detector_manifest.json`、检测OM、字节数和SHA | 重新校验资产，不伪造可用状态 |
-| 未知detector_id | 请求字段和后端bootstrap | 使用清单中的模型ID；422属于正确拒绝 |
-| 摄像头列表为空 | V4L2枚举、权限、设备占用 | 检查`id`、`/dev/video*`和打开进程 |
-| 页面卡顿 | 是否仍有双路轮询、输入分辨率、MJPG | 使用单路检测预览，先选320×240 |
-| 注册始终不完成 | 手数量、掌侧、ROI质量、亮度 | 只保留一只手，检查拒绝统计 |
-| 掌侧与选择不一致 | 检测类别和人工选择 | 该帧拒绝；调整姿态或更换检测模型 |
-| 模板检索为空 | namespace、ROI管线、光谱、模型ID | 注册与识别必须使用同一合同 |
-| 模板损坏 | `.pstore.bak`与`.pstore.previous` | 停止服务，备份后恢复；不要手工伪造模板 |
-| `Health: Alarm` | 设备状态与具体调用结果 | 记录温度和健康，不单独判定模型失败 |
-
-## 调试帧和隐私 {#src-experiment-case4-privacy}
-
-连续摄像头画面默认不保存。确认需要排查时，可以在启动前显式开启有限调试捕获：
-
-```bash
-export PALMPRINT_DETECTOR_DEBUG_CAPTURE=1
-export PALMPRINT_DETECTOR_DEBUG_CAPTURE_MAX_FRAMES=60
-export PALMPRINT_DETECTOR_DEBUG_CAPTURE_MIN_INTERVAL_SECONDS=0.8
-```
-
-调试帧只保存在发行目录的`reports/debug/detector/`，每种服务进程独立运行目录，包含原始整帧、带框预览和JSON分数。达到上限后停止写入。排查结束必须关闭服务并以默认环境重启，不设置该变量。
-
-真实掌纹、姓名、embedding、模板和摄像头原图不能进入Git、课件截图或公开报告。课堂演示使用合成或匿名素材。删除模板和图片由操作者在确认服务已停止后执行，不使用通配符删除整个用户目录。
-
-## 分步实验 {#src-experiment-case4-guided-labs}
-
-### 实验一：验证模型选择确实切换了runner {#src-experiment-case4-lab-detector-selection}
-
-分别请求NanoDet和两份PicoDet。记录响应`detector_id`、输入分辨率、检测耗时和框数量。观察三个模型首次加载与后续调用的差异。预期响应中的`detector_id`与请求一致，模型之间不会共用错误解码器。
-
-### 实验二：比较多帧下的掌侧稳定性 {#src-experiment-case4-lab-handedness}
-
-保持同一只手掌，在掌心正对、轻微旋转、距离变化和边缘位置分别采集帧。记录每帧左右类最高分和最终标签。不要因为单帧正确就宣布掌侧稳定，也不要通过固定交换标签掩盖问题。注册路径必须继续拒绝不一致帧。
-
-### 实验三：验证模板隔离 {#src-experiment-case4-lab-template-isolation}
-
-为同一匿名人员注册左掌和右掌。检查稳定ID分别为`:left`和`:right`，样本不互相覆盖。再切换特征模型，确认旧模型模板不会出现在新namespace。
-
-### 实验四：比较分辨率与刷新率 {#src-experiment-case4-lab-resolution}
-
-在320×240、640×480和1280×720下各运行10秒。记录检测次数、平均耗时、预览字节和框位置。解释为什么NPU推理只有约20毫秒，端到端却需要数百毫秒。
-
-### 实验五：制造并修复一个失败 {#src-experiment-case4-lab-failure}
-
-故意使用错误SHA的检测OM，或把不存在的detector_id写入请求。记录失败层级、HTTP状态和日志。修复后重新运行同一请求，确认错误消失；不要用降低阈值或修改前端文字掩盖失败。
-
-## 迁移任务 {#src-experiment-case4-transfer}
-
-1. 增加一份新的检测模型清单项，但保持上层ROI和CCNet不变。说明需要补充哪些预处理、解码和测试。
-2. 为红外摄像头建立独立光谱合同，证明可见光模板不会被错误复用。
-3. 增加一个只读的检测模型状态页，显示资产ready、实际输入shape和最近一次检测耗时。
-4. 在不改变身份阈值的前提下，将实时检测轮询改成后台共享取流，测量页面刷新率和CPU占用。
-5. 设计一个小型匿名评价集，分别报告检测IoU、左右掌一致率、ROI拒绝率和特征EER，不合并成单一“准确率”。
-
-## 小结 {#src-experiment-case4-summary}
-
-掌纹识别不是一次分类请求，而是检测、ROI、embedding、模板和任务质量组成的链路。当前工作台把检测模型选择与特征模型选择拆开，使用NPU-only运行时，严格核对注册掌侧，并在实时页通过单路取流降低C922竞争。
-
-最重要的工程习惯是逐层保留证据：模型文件哈希、输入输出合同、ACL返回、检测框、ROI质量、模板namespace、HTTP响应和人工观察不能互相替代。只有把这些层次分开，模型替换和故障定位才不会变成“页面看起来能动就算成功”。
+下载后逐文件检查大小、SHA-256和保存位置，确认下载到的确实是模型，而不是LFS指针或登录错误页。配置文件中的路径应与实际位置一致。各模型仍受其上游许可证约束，记录模型版本、使用许可、文件哈希和板端测试结果，其他读者才有条件重复本次实验。
 
 ## 进一步阅读 {#src-experiment-case4-further-reading}
 
+- [EfficientNet论文](https://arxiv.org/abs/1905.11946)
 - [NanoDet仓库](https://github.com/RangiLyu/nanodet)
 - [PicoDet论文](https://arxiv.org/abs/2111.00902)
 - [ONNX Resize算子文档](https://onnx.ai/onnx/operators/onnx__Resize.html)

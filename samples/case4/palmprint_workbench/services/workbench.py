@@ -8,7 +8,8 @@ board smoke-test scripts.  It deliberately has no UI framework dependency.
 from __future__ import annotations
 
 import json
-from dataclasses import replace
+from collections import deque
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 import re
 import subprocess
@@ -26,21 +27,22 @@ from ..config import (
     CAMERA_DEFAULT_FPS,
     CAMERA_DEFAULT_HEIGHT,
     CAMERA_DEFAULT_WIDTH,
+    LIVE_ANALYSIS_CAPTURE_FPS,
+    LIVE_ANALYSIS_FRAME_WAIT_SECONDS,
+    LIVE_ANALYSIS_QUEUE_MAX_FRAMES,
     camera_resolution_options,
     CAPTURE_DIR,
     DEFAULT_THRESHOLD,
     MAX_ENROLL_SAMPLES,
     MIN_ENROLL_SAMPLES,
-    MANUAL_TEST_PROFILE,
-    PRODUCTION_PRECISION,
+    SUPPORTED_PRECISION,
     REPORT_DIR,
-    RELEASE_PROFILE,
     ROOT,
     TEMPLATE_DIR,
     ensure_runtime_dirs,
 )
 from ..domain.registry import ModelRegistry, ModelSpec
-from ..domain.admission import resolve_runtime_model
+from ..domain.runtime_catalog import resolve_runtime_model
 from ..runtime.adapters import PalmAdapter, create_adapter, shutdown_acl_runtime
 from ..domain.datasets import audit_extracted, audit_palmmatchdb_zip, load_dataset_manifest, records
 from ..domain.preprocessing import PalmPreprocessor, RoiResult
@@ -57,7 +59,7 @@ from ..domain.templates import TemplateStore
 
 
 # The package service is the production boundary.  Research candidates and
-# CPU/EDCC baselines are exposed only by ``tools.offline``.
+# CPU/EDCC baselines are exposed only by ``palmprint_tools.offline``.
 MODEL_CHOICES = [("CCNet", "ccnet")]
 BACKEND_CHOICES = [("Ascend NPU", "npu")]
 PRECISION_CHOICES = [("FP16 混合精度", "mixed_fp16")]
@@ -123,6 +125,26 @@ def update_backend_choices(model_id: str, current_backend: str) -> dict[str, Any
     }
 
 
+@dataclass
+class _LiveAnalysisStream:
+    """One FIFO V4L2 stream whose frames must be analysed in order."""
+
+    device: str
+    width: int
+    height: int
+    fps: float
+    session: str
+    camera_contract: CameraDevice
+    frames: deque[CameraFrame] = field(default_factory=deque)
+    condition: threading.Condition = field(default_factory=threading.Condition)
+    stop_event: threading.Event = field(default_factory=threading.Event)
+    thread: threading.Thread | None = None
+    error: str | None = None
+    overrun: bool = False
+    captured_count: int = 0
+    delivered_count: int = 0
+
+
 class Workbench:
     def __init__(self) -> None:
         ensure_runtime_dirs()
@@ -135,12 +157,14 @@ class Workbench:
         self.captures = CaptureStore(CAPTURE_DIR)
         self.adapters: dict[tuple[str, str, str, int], PalmAdapter] = {}
         self.camera_lock = threading.RLock()
-        self.cameras: dict[tuple[str, int, int], CameraCapture] = {}
+        self.cameras: dict[tuple[str, int, int, float], CameraCapture] = {}
         # A browser preview has a short-lived session.  Keeping the token by
         # device lets a delayed close/frame request from an old page be
         # rejected after the user swaps cameras or changes resolution.
         self.camera_sessions: dict[str, str] = {}
         self.camera_details: dict[str, dict[str, Any]] = {}
+        self.live_stream_lock = threading.RLock()
+        self.live_streams: dict[str, _LiveAnalysisStream] = {}
         self._state_lock = threading.RLock()
         self._closing = False
         self.last_close_diagnostics: dict[str, Any] | None = None
@@ -161,14 +185,13 @@ class Workbench:
         threads: int = 4,
     ) -> PalmAdapter:
         if backend != "npu" or precision != "mixed_fp16":
-            raise ValueError("正式服务仅支持 backend=npu 和 precision=mixed_fp16")
-        # Production resolves admitted models only. Manual-test may additionally
-        # resolve advertised NPU candidates; CPU, ONNX and EDCC stay offline.
+            raise ValueError("教学服务仅支持 backend=npu 和 precision=mixed_fp16")
+        # Runtime selection is based on task adapter support and verified model
+        # files. There is no profile-controlled model allow-list.
         spec = resolve_runtime_model(
             model_id,
             registry=self.registry,
             verify_assets=True,
-            include_manual_test=RELEASE_PROFILE == MANUAL_TEST_PROFILE,
         )
         key = (spec.id, backend, precision, int(threads))
         with self.execution_lock:
@@ -189,10 +212,15 @@ class Workbench:
         *,
         encode_jpeg: bool = True,
         session: str | None = None,
+        fps: float | None = None,
+        camera_contract: CameraDevice | None = None,
     ) -> CameraFrame:
         """Capture from one selected board-side V4L2 node and retain only that handle."""
 
-        key = (str(device), int(width), int(height))
+        target_fps = float(CAMERA_DEFAULT_FPS if fps is None else fps)
+        if target_fps <= 0:
+            raise ValueError("摄像头帧率必须为正数")
+        key = (str(device), int(width), int(height), target_fps)
         with self.camera_lock:
             with self._state_lock:
                 if self._closing:
@@ -213,10 +241,13 @@ class Workbench:
                     device,
                     width=width,
                     height=height,
-                    fps=CAMERA_DEFAULT_FPS,
+                    fps=target_fps,
                 )
                 self.cameras[key] = camera
-            discovered = next((item for item in list_v4l2_devices() if device == item.path or device in item.aliases), None)
+            discovered = camera_contract or next(
+                (item for item in list_v4l2_devices() if device == item.path or device in item.aliases),
+                None,
+            )
             def captured(current: CameraCapture) -> CameraFrame:
                 frame = current.capture(encode_jpeg=encode_jpeg)
                 if isinstance(frame, CameraFrame):
@@ -226,6 +257,7 @@ class Workbench:
                     self.camera_details[str(device)] = {
                         "actual_resolution": f"{frame.rgb.shape[1]}x{frame.rgb.shape[0]}",
                         "frame_format": frame.frame_format,
+                        "capture_fps": getattr(frame, "capture_fps", None),
                         "active_node": frame.device,
                     }
                 return frame
@@ -244,7 +276,7 @@ class Workbench:
                 errors = []
                 aliases = [str(device), *(item for item in (discovered.aliases if discovered else ()) if item != str(device))]
                 for node in aliases:
-                    replacement = CameraCapture(node, width=width, height=height, fps=CAMERA_DEFAULT_FPS)
+                    replacement = CameraCapture(node, width=width, height=height, fps=target_fps)
                     self.cameras[key] = replacement
                     try:
                         return captured(replacement)
@@ -253,6 +285,149 @@ class Workbench:
                         replacement.close()
                         self.cameras.pop(key, None)
                 raise CameraError("; ".join(errors))
+
+    def _run_live_stream(self, stream: _LiveAnalysisStream) -> None:
+        """Capture one source frame per negotiated interval into the FIFO."""
+
+        interval = 1.0 / stream.fps
+        next_capture_at = time.monotonic()
+        while not stream.stop_event.is_set():
+            wait_seconds = next_capture_at - time.monotonic()
+            if wait_seconds > 0 and stream.stop_event.wait(wait_seconds):
+                return
+            try:
+                frame = self.capture_camera_frame(
+                    stream.device,
+                    stream.width,
+                    stream.height,
+                    encode_jpeg=False,
+                    session=stream.session,
+                    fps=stream.fps,
+                    camera_contract=stream.camera_contract,
+                )
+            except (CameraError, RuntimeError, ValueError) as exc:
+                with stream.condition:
+                    if not stream.stop_event.is_set():
+                        stream.error = str(exc)
+                        stream.condition.notify_all()
+                return
+            next_capture_at += interval
+            # An unusually slow V4L2 read must not create a burst of stale
+            # reads trying to "catch up"; resume from the next real interval.
+            if next_capture_at < time.monotonic():
+                next_capture_at = time.monotonic() + interval
+            with stream.condition:
+                if stream.stop_event.is_set():
+                    return
+                if len(stream.frames) >= LIVE_ANALYSIS_QUEUE_MAX_FRAMES:
+                    stream.overrun = True
+                    stream.error = (
+                        "实时分析队列已满；为避免静默丢帧，采集已停止。"
+                    )
+                    stream.stop_event.set()
+                    stream.condition.notify_all()
+                    return
+                stream.frames.append(frame)
+                stream.captured_count += 1
+                stream.condition.notify_all()
+
+    def _stop_live_stream(self, device: str, *, join: bool = True) -> None:
+        with self.live_stream_lock:
+            stream = self.live_streams.pop(str(device), None)
+        if stream is None:
+            return
+        stream.stop_event.set()
+        with stream.condition:
+            stream.condition.notify_all()
+        if join and stream.thread is not None and stream.thread is not threading.current_thread():
+            stream.thread.join(timeout=LIVE_ANALYSIS_FRAME_WAIT_SECONDS)
+
+    def _start_live_stream(
+        self,
+        device: str,
+        width: int,
+        height: int,
+        session: str,
+        fps: float,
+        camera_contract: CameraDevice,
+    ) -> _LiveAnalysisStream:
+        with self.live_stream_lock:
+            current = self.live_streams.get(str(device))
+            if (
+                current is not None
+                and current.session == str(session)
+                and current.width == int(width)
+                and current.height == int(height)
+                and current.fps == float(fps)
+            ):
+                if current.error:
+                    raise CameraError(current.error)
+                if not current.stop_event.is_set():
+                    return current
+        self._stop_live_stream(str(device))
+        stream = _LiveAnalysisStream(
+            device=str(device),
+            width=int(width),
+            height=int(height),
+            fps=float(fps),
+            session=str(session),
+            camera_contract=camera_contract,
+        )
+        thread = threading.Thread(
+            target=self._run_live_stream,
+            args=(stream,),
+            name=f"palm-live-capture-{Path(device).name}",
+            daemon=True,
+        )
+        stream.thread = thread
+        with self.live_stream_lock:
+            self.live_streams[str(device)] = stream
+        thread.start()
+        return stream
+
+    def next_live_analysis_frame(
+        self,
+        device: str,
+        width: int,
+        height: int,
+        *,
+        session: str,
+        fps: float = LIVE_ANALYSIS_CAPTURE_FPS,
+        camera_contract: CameraDevice,
+    ) -> tuple[CameraFrame, dict[str, Any]]:
+        """Return the next FIFO camera frame or fail before silently dropping one."""
+
+        token = str(session).strip()
+        if not token:
+            raise CameraError("实时分析摄像头会话不能为空")
+        # Session validity is checked at the API transaction boundary and a
+        # session switch stops this stream. Do not contend with the capture
+        # thread's V4L2 read lock for every dequeued frame.
+        stream = self._start_live_stream(
+            device,
+            width,
+            height,
+            token,
+            fps,
+            camera_contract,
+        )
+        deadline = time.monotonic() + LIVE_ANALYSIS_FRAME_WAIT_SECONDS
+        with stream.condition:
+            while not stream.frames and not stream.error:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise CameraError("等待实时分析帧超时")
+                stream.condition.wait(timeout=remaining)
+            if stream.error:
+                raise CameraError(stream.error)
+            frame = stream.frames.popleft()
+            stream.delivered_count += 1
+            return frame, {
+                "queued_frames": len(stream.frames),
+                "captured_frames": stream.captured_count,
+                "delivered_frames": stream.delivered_count,
+                "queue_capacity": LIVE_ANALYSIS_QUEUE_MAX_FRAMES,
+            }
 
     def open_camera_session(
         self,
@@ -266,6 +441,7 @@ class Workbench:
         token = str(session).strip()
         if not token:
             raise CameraError("摄像头预览会话不能为空")
+        self._stop_live_stream(str(device))
         device_key = str(device)
         key = (device_key, int(width), int(height))
         with self.camera_lock:
@@ -284,7 +460,7 @@ class Workbench:
             # old devices as well as old resolutions, but do not let one
             # failed release prevent the new session from being registered.
             for old_key, camera in list(self.cameras.items()):
-                if old_key == key and camera.is_open:
+                if old_key[:3] == key and camera.is_open:
                     continue
                 try:
                     camera.close()
@@ -306,13 +482,22 @@ class Workbench:
         from closing the new handle; shutdown still calls this without filters
         to release every camera.
         """
+        if device is not None and session is not None:
+            with self.camera_lock:
+                if self.camera_sessions.get(str(device)) != str(session):
+                    # This is an old effect cleanup.  It must never close the
+                    # handle or live stream owned by the current preview session.
+                    return
+        if device is None:
+            with self.live_stream_lock:
+                live_devices = list(self.live_streams)
+            for live_device in live_devices:
+                self._stop_live_stream(live_device)
+        else:
+            self._stop_live_stream(str(device))
         with self.camera_lock:
-            if session is not None and self.camera_sessions.get(str(device)) != str(session):
-                # This is an old effect cleanup.  It must never close the
-                # handle owned by the current preview session.
-                return
             for key, camera in list(self.cameras.items()):
-                key_device, key_width, key_height = key
+                key_device, key_width, key_height, _key_fps = key
                 if device is not None and key_device != str(device):
                     continue
                 if width is not None and key_width != int(width):
@@ -331,8 +516,11 @@ class Workbench:
     def camera_states(self) -> dict[str, str]:
         with self.camera_lock:
             return {
-                device: f"已打开 {width} x {height}" if camera.is_open else "待打开"
-                for (device, width, height), camera in self.cameras.items()
+                device: (
+                    f"已打开 {width} x {height} @ {fps:g} FPS"
+                    if camera.is_open else "待打开"
+                )
+                for (device, width, height, fps), camera in self.cameras.items()
             }
 
     def close(self) -> dict[str, Any]:
@@ -351,6 +539,11 @@ class Workbench:
             "runtime_shutdown": None,
         }
         errors: list[str] = []
+        with self.live_stream_lock:
+            live_devices = list(self.live_streams)
+        for device in live_devices:
+            self._stop_live_stream(device)
+        diagnostics["live_stream_close"] = {"attempted": len(live_devices)}
         with self._state_lock:
             self._closing = True
         with self.execution_lock:
@@ -419,21 +612,10 @@ class Workbench:
 WORKBENCH = Workbench()
 
 
-def _require_recognition_model(model_id: str) -> None:
-    if model_id != "compnet":
-        return
-    marker = ROOT / "models" / "checkpoints" / "compnet_conversion_only.json"
-    if not marker.is_file():
-        raise RuntimeError("CompNet 尚未生成或验证")
-    status = json.loads(marker.read_text(encoding="utf-8"))
-    if not status.get("accuracy_eligible", False):
-        raise RuntimeError("CompNet 当前为 conversion-only，不能用于注册或识别准确率结论")
-
-
 def _template_namespace(model_id: str, backend: str, precision: str) -> str:
     if backend != "npu":
         raise ValueError("模板只支持 NPU 后端")
-    if precision != PRODUCTION_PRECISION:
+    if precision != SUPPORTED_PRECISION:
         raise ValueError("模板只支持 mixed_fp16 精度")
     # Production templates use one explicit namespace. Numerical consistency
     # is an admission check, not a reason to merge stores from another backend.
@@ -516,7 +698,6 @@ def recognize(
     assume_roi: bool,
 ) -> tuple[Any, Any, pd.DataFrame, str, dict[str, float]]:
     request_started = time.perf_counter_ns()
-    _require_recognition_model(model_id)
     roi_result, error = _extract(image, assume_roi)
     roi_finished = time.perf_counter_ns()
     if error:
@@ -593,7 +774,6 @@ def confirm_enrollment(
             f"需要 {MIN_ENROLL_SAMPLES} 至 {MAX_ENROLL_SAMPLES} 个合格样本",
             user_table(model_id, backend, precision),
         )
-    _require_recognition_model(model_id)
     with WORKBENCH.execution_lock:
         adapter = WORKBENCH.adapter(model_id, backend, precision)
         codes = [adapter.encode(item).code for item in current]
@@ -652,11 +832,14 @@ def _cann_status() -> str:
 
 def model_status_table() -> pd.DataFrame:
     rows = []
-    for spec in WORKBENCH.registry.all(
-        include_manual_test=RELEASE_PROFILE == MANUAL_TEST_PROFILE
-    ):
+    for base_spec in WORKBENCH.registry.all():
+        try:
+            spec = WORKBENCH.registry.runtime_spec_for_board(base_spec)
+            npu_path = spec.om_path("mixed_fp16")
+        except ValueError:
+            spec = base_spec
+            npu_path = None
         reference_path = spec.path("reference_onnx")
-        npu_path = spec.om_path("mixed_fp16")
         marker = spec.path("conversion_only_marker")
         conversion = _conversion_status(spec, npu_path, marker)
         model_hash = _registered_model_hash(spec, marker)
@@ -809,6 +992,10 @@ def run_dataset_evaluation(
     precision: str,
     max_identities: int,
     progress=None,
+    *,
+    warmup: int = 10,
+    loops: int = 100,
+    repeats: int = 3,
 ) -> tuple[pd.DataFrame, pd.DataFrame, str]:
     from .evaluation import (
         evaluate_dataset,
@@ -832,15 +1019,16 @@ def run_dataset_evaluation(
             progress=lambda value, message: progress(value * 0.85, desc=message),
         )
         sample_path = records(dataset_id, spectrum)[0].path
+        progress(0.85, desc="准备性能烟测")
         performance = performance_benchmark(
             model_id,
             backend,
             precision,
             sample_path,
             threads=4,
-            warmup=10,
-            loops=100,
-            repeats=3,
+            warmup=warmup,
+            loops=loops,
+            repeats=repeats,
         )
     combined = {"accuracy": result, "performance": performance}
     stamp = time.strftime("%Y%m%d_%H%M%S")

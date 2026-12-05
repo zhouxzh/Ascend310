@@ -15,10 +15,12 @@ if HAS_IMAGE_RUNTIME:
     import numpy as np
 
     from palmprint_workbench.api import server
+    from palmprint_workbench.runtime import detector as detector_module
     from palmprint_workbench.runtime.detector import (
         MAX_PALM_DETECTIONS,
         PalmBox,
         _decoded_detections,
+        _detector_item_for_tier,
         _nms,
         _parse_spec,
         decode,
@@ -37,10 +39,22 @@ class SinglePalmDetectorTests(unittest.TestCase):
             return
         from palmprint_workbench.domain.registry import BoardEnvironment
 
-        server.WORKBENCH.registry._board_environment_provider = lambda: BoardEnvironment(
-            "Ascend 310B4", "8T", "unit-test injection", True
+        environment = BoardEnvironment(
+            "Ascend 310B4",
+            "8T",
+            "unit-test injection",
+            True,
+            cann_version="8.0.0",
         )
+        server.WORKBENCH.registry._board_environment_provider = lambda: environment
         server.WORKBENCH.registry._board_environment_cache = None
+        detector_patch = patch.object(
+            detector_module,
+            "_observed_detector_environment",
+            return_value=environment,
+        )
+        detector_patch.start()
+        self.addCleanup(detector_patch.stop)
 
     def test_catalog_exposes_only_single_class_palm_detectors(self) -> None:
         default_id, specs = load_detector_catalog()
@@ -49,11 +63,40 @@ class SinglePalmDetectorTests(unittest.TestCase):
         self.assertTrue(all(spec.class_names == ("palm",) for spec in specs.values()))
         self.assertTrue(all(spec.geometry == "palm_letterbox" for spec in specs.values()))
         for model_id, spec in specs.items():
-            self.assertEqual(spec.family, "picodet", model_id)
-            self.assertEqual(spec.score_threshold, 0.55)
-            self.assertEqual(spec.nms_iou_threshold, 0.50)
+            self.assertIn(spec.family, {"picodet", "nanodet"}, model_id)
+            if spec.family == "picodet":
+                self.assertEqual(spec.score_threshold, 0.55)
+                self.assertEqual(spec.nms_iou_threshold, 0.50)
+            else:
+                self.assertEqual(spec.input_shape, (1, 3, 320, 320))
+                self.assertEqual(spec.output_shapes, ((1, 2125, 33),))
+                self.assertEqual(spec.score_threshold, 0.35)
+                self.assertEqual(spec.nms_iou_threshold, 0.60)
             self.assertEqual(spec.nms_containment_threshold, 0.90)
         self.assertEqual(default_detector_id(), default_id)
+
+    def test_detector_tier_variant_overrides_artifact_only(self) -> None:
+        payload = json.loads(
+            (
+                Path(__file__).resolve().parents[2] / "detector_manifest.json"
+            ).read_text(encoding="utf-8")
+        )
+        item = dict(payload["models"][0])
+        item["artifact_variants"] = [
+            {
+                "tier": "8T",
+                "path": "models/om/variant__8t.om",
+                "bytes": 123,
+                "sha256": "a" * 64,
+                "generated_tier": "8T",
+            }
+        ]
+        selected_8t = _detector_item_for_tier(item, "8T")
+        selected_20t = _detector_item_for_tier(item, "20T")
+        self.assertEqual(selected_8t["path"], "models/om/variant__8t.om")
+        self.assertEqual(selected_8t["bytes"], 123)
+        self.assertEqual(selected_8t["input_shape"], item["input_shape"])
+        self.assertEqual(selected_20t["path"], item["path"])
 
     def test_decode_keeps_only_high_scoring_palm_boxes(self) -> None:
         spec = detector_spec()

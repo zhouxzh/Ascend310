@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
-    "collect_npu_trace", ROOT / "tools" / "board" / "collect_npu_trace.py"
+    "collect_npu_trace", ROOT / "palmprint_tools" / "board" / "collect_npu_trace.py"
 )
 assert SPEC is not None and SPEC.loader is not None
 TRACE = importlib.util.module_from_spec(SPEC)

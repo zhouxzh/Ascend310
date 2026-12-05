@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.offline.candidate_campaign import (
+from palmprint_tools.offline.candidate_campaign import (
     STATUS_VALUES,
     _board_preflight,
     board_campaign,
@@ -26,7 +26,7 @@ class CandidateCampaignTests(unittest.TestCase):
             for artifact in item["artifacts"]:
                 self.assertFalse(Path(artifact["path"]).is_absolute())
                 self.assertFalse("<" in artifact["path"])
-            self.assertFalse(item["production_enabled"])
+            self.assertIn("task-adapter availability", item["runtime_integration"])
 
     def test_known_runtime_assets_are_hash_verified(self) -> None:
         records = {item["candidate_id"]: item for item in inventory_candidates()}
@@ -73,7 +73,7 @@ class CandidateCampaignTests(unittest.TestCase):
         records = {item["candidate_id"]: item for item in inventory_candidates()}
         for candidate_id in ("edcc", "kby_palmprint_sdk", "kby_palmvein_sdk", "tencent_palm_ai"):
             self.assertEqual(records[candidate_id]["status"], "not_applicable")
-            self.assertFalse(records[candidate_id]["production_enabled"])
+            self.assertFalse(records[candidate_id]["gates"]["npu_contract"])
 
     def test_board_command_does_not_route_non_embedding_candidates_to_acl(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -90,7 +90,7 @@ class CandidateCampaignTests(unittest.TestCase):
         # ONNX exports. Mock only the board identity check so this controller
         # test verifies the local hash gate without requiring npu-smi.
         with patch(
-            "tools.offline.candidate_campaign.ModelRegistry.runtime_asset_status",
+            "palmprint_tools.offline.candidate_campaign.ModelRegistry.runtime_asset_status",
             return_value={"ok": True, "reasons": []},
         ):
             self.assertIsNone(_board_preflight("ccnet"))

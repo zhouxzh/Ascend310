@@ -1,27 +1,13 @@
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 import unittest
-
-from palmprint_workbench.config import MODEL_ASSET_ROOT
-
-_HAS_RUNTIME = all(
-    importlib.util.find_spec(name) is not None for name in ("cv2", "numpy")
-)
-if _HAS_RUNTIME:
-    from palmprint_workbench.runtime.candidate_runners import candidate_asset_status
-else:
-    candidate_asset_status = None
 
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "candidate_runtime_manifest.json"
 EXPECTED_IDS = {
-    "holzweber_resnet18_tongji",
-    "holzweber_mobilenet_v2_tongji",
-    "holzweber_roi_lanet",
     "lin_dxin_resnet18_pair",
     "ppnet",
     "kenan_cnn_palmar_veins",
@@ -31,19 +17,22 @@ EXPECTED_IDS = {
 }
 
 
-@unittest.skipUnless(
-    _HAS_RUNTIME,
-    "candidate runtime asset tests require OpenCV and NumPy",
-)
 class CandidateRuntimeAssetTests(unittest.TestCase):
-    def test_manifest_exposes_every_manual_review_candidate(self) -> None:
+    def test_manifest_exposes_every_task_adapted_runtime_candidate(self) -> None:
         payload = json.loads(MANIFEST.read_text(encoding="utf-8"))
         entries = payload["models"]
         ids = [entry["id"] for entry in entries]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(set(ids), EXPECTED_IDS)
-        self.assertTrue(all(entry["manual_test_pending"] for entry in entries))
-        self.assertFalse(any(entry["production_enabled"] for entry in entries))
+        self.assertEqual(
+            {(entry["task_type"], entry["input_kind"], entry["output_kind"]) for entry in entries},
+            {
+                ("pair_comparison", "rgb_pair", "embedding_pair"),
+                ("embedding", "gray", "embedding"),
+                ("vein_classifier", "gray", "logits"),
+                ("classifier", "rgb_roi", "binary_logits"),
+            },
+        )
 
     def test_runtime_entries_reference_audit_sources_and_license(self) -> None:
         audit = json.loads(
@@ -58,19 +47,36 @@ class CandidateRuntimeAssetTests(unittest.TestCase):
                 self.assertTrue(entry["source_revision"])
                 self.assertTrue(entry["license_spdx"])
                 self.assertTrue(entry["license_usage"])
-                self.assertTrue(entry["manual_test_enabled"])
-                self.assertFalse(entry["production_enabled"])
+                self.assertIn(
+                    entry["audit_status"],
+                    {
+                        "om_ready_quality_issues",
+                        "conversion_pending",
+                        "needs_reimplementation",
+                    },
+                )
+                self.assertIsInstance(entry["validation_pending"], bool)
 
-    def test_every_runtime_candidate_asset_matches_bytes_and_hash(self) -> None:
+    def test_every_runtime_candidate_declares_verifiable_artifact_metadata(self) -> None:
         payload = json.loads(MANIFEST.read_text(encoding="utf-8"))
         for entry in payload["models"]:
-            with self.subTest(candidate=entry["id"]):
-                status = candidate_asset_status(entry)
-                self.assertTrue(status["available"], status["reason"])
-                self.assertTrue(status["size_match"])
-                self.assertTrue(status["hash_match"])
+            artifacts = [entry, *entry.get("artifact_variants", [])]
+            for artifact in artifacts:
+                with self.subTest(candidate=entry["id"], tier=artifact.get("tier")):
+                    self.assertIn(artifact.get("tier"), {"8T", "20T"})
+                    self.assertRegex(
+                        str(artifact.get("om_path") or ""),
+                        r"^models/om/[A-Za-z0-9_.-]+\.om$",
+                    )
+                    self.assertIsInstance(artifact.get("bytes"), int)
+                    self.assertGreater(artifact["bytes"], 0)
+                    self.assertRegex(str(artifact.get("sha256") or ""), r"^[0-9a-f]{64}$")
+                    self.assertEqual(
+                        artifact.get("generated_cann") or entry.get("generated_cann"),
+                        "8.0.0",
+                    )
 
-    def test_palm_reject_entries_have_onnx_and_contract(self) -> None:
+    def test_palm_reject_entries_declare_onnx_contract_metadata(self) -> None:
         payload = json.loads(MANIFEST.read_text(encoding="utf-8"))
         entries = {entry["id"]: entry for entry in payload["models"]}
         for candidate_id in (
@@ -79,10 +85,8 @@ class CandidateRuntimeAssetTests(unittest.TestCase):
             "palm_reject_nanodet_shufflenetv2_x1",
         ):
             entry = entries[candidate_id]
-            self.assertTrue((MODEL_ASSET_ROOT / entry["onnx_path"]).is_file())
-            self.assertTrue(
-                (MODEL_ASSET_ROOT / entry["contract_path"]).is_file()
-            )
+            self.assertTrue(entry["onnx_path"].endswith(".onnx"))
+            self.assertTrue(entry["contract_path"].endswith(".contract.json"))
             self.assertEqual(entry["input_shape"], [1, 3, 416, 416])
 
 

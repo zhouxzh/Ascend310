@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "kind": "case4_detector_dualboard_catalog",
+  "artifact_count": 16,
+  "artifacts": [
+    {
+      "model_id": "picodet-letterbox-picodet-l-320",
+      "tier": "20T",
+      "path": "models/om/picodet-letterbox-picodet-l-320__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 21074807,
+      "sha256": "54c761d97b87ef95cde285d566afc6d670d7f03c477d4a546d4ca7891f2024c7"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-l-320",
+      "tier": "8T",
+      "path": "models/om/picodet-letterbox-picodet-l-320__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 21075055,
+      "sha256": "3d3eeaaeecfd95e85ec9e7bf12cd48e3e1585407f12bfe63af9a1b7cb6c9c3d5"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-m-320",
+      "tier": "20T",
+      "path": "models/om/picodet-letterbox-picodet-m-320__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 14634082,
+      "sha256": "88e8f65b95e32fb0a84841e4e089da6314850e501862a6156e8bced93135f1a3"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-m-320",
+      "tier": "8T",
+      "path": "models/om/picodet-letterbox-picodet-m-320__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 14634330,
+      "sha256": "b2d2a23b6daaf815261777e272a44d9fff0930bb30ff2d7fa646190464c179b9"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-m-416",
+      "tier": "20T",
+      "path": "models/om/picodet-letterbox-picodet-m-416__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 14663825,
+      "sha256": "db82efe7c78f126257173669c4239986edbc607281065a625f60d6eb791e5dd0"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-m-416",
+      "tier": "8T",
+      "path": "models/om/picodet-letterbox-picodet-m-416__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 14663822,
+      "sha256": "e0ecb2920a9d36e270edb290d85c0eef1d33b3887ba7b54bd277aeb9d043f799"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-s-320",
+      "tier": "20T",
+      "path": "models/om/picodet-letterbox-picodet-s-320__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 7172526,
+      "sha256": "298e7bc0502622ce0f913ee1bdc83522603d067e3dbdbb9d0e340f4c03f668da"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-s-320",
+      "tier": "8T",
+      "path": "models/om/picodet-letterbox-picodet-s-320__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 7172727,
+      "sha256": "ee291dacb7586d0ad612bd6db8ab6a086f5c1ab7ddcecd4d85b71f4dc0559a37"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-s-416",
+      "tier": "20T",
+      "path": "models/om/picodet-letterbox-picodet-s-416__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 7200706,
+      "sha256": "768a5f795a468e3bec2b981ca5d1a6d5c4801e5d6c6159fd5aa00968f7ea5da1"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-s-416",
+      "tier": "8T",
+      "path": "models/om/picodet-letterbox-picodet-s-416__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 7201465,
+      "sha256": "0e15787fb01ca42a9533f20be0fbdb2da2d2190ee2609e02c550572b32fc447e"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-xs-320",
+      "tier": "20T",
+      "path": "models/om/picodet-letterbox-picodet-xs-320__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 5636791,
+      "sha256": "078b9ff8abd8e539a5eeace4f7f3d344319877f34df91397ffe5a0eb32ff224f"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-xs-320",
+      "tier": "8T",
+      "path": "models/om/picodet-letterbox-picodet-xs-320__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 5636959,
+      "sha256": "2f747203c8e2bad704df9597ae0a3170eb6d501071ef977fc036a2459214044a"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-xs-416",
+      "tier": "20T",
+      "path": "models/om/picodet-letterbox-picodet-xs-416__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 5667008,
+      "sha256": "8f7cb3871a13b5f886614c706a50b334b800afdbc5e6605c3932cc1a479640f5"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-xs-416",
+      "tier": "8T",
+      "path": "models/om/picodet-letterbox-picodet-xs-416__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 5667132,
+      "sha256": "86b84d4ce206bf18fec1fc13578db3280c3b7533e47662fc9f9ef7b180434027"
+    },
+    {
+      "model_id": "nanodet-plus-m-320-palm",
+      "tier": "8T",
+      "path": "models/om/nanodet-plus-m-320-palm__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 6495271,
+      "sha256": "c4f40431f21fe4b553000f5721a106023cb6a7114d9c4a5d63b40735d33b1bb7"
+    },
+    {
+      "model_id": "nanodet-plus-m-320-palm",
+      "tier": "20T",
+      "path": "models/om/nanodet-plus-m-320-palm__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 6327374,
+      "sha256": "3d3acc5a0d408648493cac03e1aeadb96052e7df2d968738010f675e620e5fa1"
+    }
+  ]
+}

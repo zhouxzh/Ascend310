@@ -2,7 +2,9 @@
 
 这是一个运行在 Ascend 310B 系列开发板上的 React + FastAPI 掌纹识别工作台。实现按实际 SoC、算力档位和摄像头光谱建立独立运行合同；8T可见光与20T红外是两套独立证据集，其他310B型号必须先完成对应的模型、摄像头、模板和阈值验收。本文只说明源码构建、手动部署、启动和日常操作；模型评测、转换、故障和验收证据从 [`docs/00-document-index.md`](docs/00-document-index.md) 开始阅读。
 
-在线接口固定使用 NPU `mixed_fp16` 推理。CPU 和 EDCC 只用于离线研究，不会出现在正式 API 或界面中。整帧输入由PicoDet LetterBox单类别`palm`检测器定位手掌；当前限制为每帧只保留最高分1个框，再裁剪为灰度`128×128` ROI交由CCNet检索。页面“手掌检测模型”保留单类别模型选择能力，检测器不自动判断左右手；注册页由操作者人工选择左掌或右掌，手背、侧面和直接拉伸模型均不提供。旧的掌心/手背/侧面三分类模型因人工测试中的人脸与耳部误检严重，已废弃并从活动资产和文档中移除。上传已裁好的ROI可显式选择单项输入。新管线的模板和阈值与旧固定框版本隔离，完成本机校准前只显示Top-K候选及分数。检测器目前属于`manual_test`，真实图像定位和完整链路未验收，不应视为生产准入。
+在线接口固定使用 NPU `mixed_fp16` 推理。CPU 和 EDCC 只用于离线研究，不会出现在 API 或界面模型选择中。整帧输入由PicoDet或NanoDet LetterBox单类别`palm`检测器定位手掌；默认PicoDet-M416，页面提供8个具备当前档位OM的单类别检测器；当前限制为每帧只保留最高分1个框；识别请求通过`use_palm_gate`显式决定是否先用原始RGB框执行掌心门，并用`palm_gate_threshold`显式选择掌心分类阈值；启用时通过后才生成灰度`128×128`身份ROI并检索模板。页面“手掌检测模型”保留单类别模型选择能力，检测器不自动判断左右手；注册页由操作者人工选择左掌或右掌，手背、侧面和直接拉伸模型均不提供。旧的掌心/手背/侧面三分类模型因人脸与耳部误检严重，已废弃并从活动资产和文档中移除。上传已裁好的ROI可显式选择单项输入。
+
+工作台只使用教学模式`WORKBENCH_MODE=test`；`PALMPRINT_PROFILE`只接受`test`，其他值会在启动时明确报错。模型由任务适配器、实际文件、当前SoC/算力档和CANN兼容性决定是否可运行；数值一致性、数据集指标和质量结论在模型矩阵中独立展示，不参与可运行白名单。默认模型仍是`ccnet`，默认检测器仍是PicoDet-M416。身份阈值允许在`[0,1]`内调整用于教学，但低阈值会增加误接受风险；响应必须同时给出阈值的`value`、`source`和`calibrated`语义，不能用单一分数冒充本机校准结论。
 
 > **网络边界**：服务默认监听 `0.0.0.0`，只适用于隔离的受信局域网。项目不提供账号、TLS、模板多租户隔离或公网安全保证，禁止直接暴露到互联网。
 
@@ -15,14 +17,14 @@
 - 已单独同步并校验的模型、数据集、模板和运行报告资产；
 - 开发板不需要 Node.js，也不在板端执行前端构建。
 
-源码仓库不包含 checkpoint、ONNX、OM、数据集、模板、真实摄像头图像或原始运行报告。板端运行只要求已校验的 mixed-FP16 OM；参考 ONNX 可选，仅在导出和契约审计环境中使用。板端资产包可在许可证允许时单独携带数据集和模型，但模板、姓名、embedding 或密钥永远不进入发行包；默认按 `dataset_manifest.json` 从外部来源下载。请先阅读 [`docs/04-release-checklist.md`](docs/04-release-checklist.md)，确认源码包和板端资产包的边界。
+源码仓库不包含 checkpoint、ONNX、OM、数据集、模板、真实摄像头图像或原始运行报告。板端运行只要求已校验的 mixed-FP16 OM；参考 ONNX 可选，仅在导出和契约审计环境中使用。板端资产包可在许可证允许时单独携带数据集和模型，但模板、姓名、embedding 或密钥永远不进入发行包；默认按 `dataset_manifest.json` 从外部来源下载。请先阅读 [发布检查表](docs/09-release-checklist.md)，确认源码包和板端资产包的边界。
 
 ## 本地构建与检查
 
 在源码包根目录执行。源码包使用正式 `palmprint_workbench` 包；根目录的旧平铺模块和旧兼容入口不属于发布包：
 
 ```bash
-python -m compileall -q app.py palmprint_workbench tools
+python -m compileall -q app.py palmprint_workbench palmprint_tools
 python -m pytest -ra tests
 cd frontend
 npm ci
@@ -34,7 +36,7 @@ cd ..
 检测 OM 不在源码包中，本地无独立资产包时将严格模型校验留给板端执行。`npm run build` 生成的 `frontend/dist` 由 FastAPI 直接托管。构建完成后可用下面的命令检查静态文件：
 
 ```bash
-python -m tools.board.verify_frontend_assets --dist frontend/dist --strict
+python -m palmprint_tools.board.verify_frontend_assets --dist frontend/dist --strict
 ```
 
 不要在本地执行 CANN、ATC、PyACL、`npu-smi`、DVPP 或板载摄像头测试；这些检查必须在开发板上完成。
@@ -79,14 +81,15 @@ SHA-256 必须与当前板端发行记录一致；不能以 8T 资产替代 20T 
 应负责配置与 CANN 匹配的 `LD_LIBRARY_PATH`；若上面的检查显示为空，先修复 CANN
 shell，不要手工混用其他版本的 ACL 动态库。
 
-本版本固定使用 `manual_test` 内测模式：模板以本地明文 `PWST1` 文件保存，图片和 ROI 归档在当前发行目录，便于人工查看和复盘。该模式只适用于本人或受信设备，不得暴露到公网。`PALMPRINT_TEMPLATE_KEY_FILE`、`PALMPRINT_TEMPLATE_DIR` 和 `PALMPRINT_REQUIRE_TEMPLATE_ENCRYPTION` 会被忽略。
+本版本固定使用 `test` 教学模式：模板以本地明文 `PWST1` 文件保存，图片和 ROI 归档在当前发行目录，便于查看和复盘。`test`只说明工作台用途，不提供生产安全或质量保证，也不是原先的`manual_test` profile。该模式只适用于本人或受信设备，不得暴露到公网。`PALMPRINT_TEMPLATE_KEY_FILE`、`PALMPRINT_TEMPLATE_DIR` 和 `PALMPRINT_REQUIRE_TEMPLATE_ENCRYPTION` 会被忽略。
 
 可选环境变量通过人工设置：
 
 ```bash
 export PALMPRINT_HOST=0.0.0.0
 export PALMPRINT_PORT=7860
-export PALMPRINT_PROFILE=manual_test
+export PALMPRINT_PROFILE=test
+export PALMPRINT_PALM_GATE_DEFAULT=1
 export PALMPRINT_NPU_DEVICE=0
 export PALMPRINT_CAMERA_DEVICE=/dev/video0
 # 8T普通摄像头使用visible；20T红外摄像头使用infrared。
@@ -134,8 +137,6 @@ rsync -a --protect-args \
   --exclude 'reports/' \
   --exclude 'artifacts/' \
   --exclude 'third_party/' \
-  --exclude 'tools/offline/legacy/' \
-  --exclude 'tools/offline/legacy_shell/' \
   ./ "USER@HOST:$RELEASE_ROOT/"
 ```
 
@@ -148,7 +149,7 @@ cd "$RELEASE_ROOT"
 export PALMPRINT_ROOT="$RELEASE_ROOT"
 export PALMPRINT_MODEL_ASSET_ROOT="/home/HwHiAiUser/Documents/Ascend310/assets/case4/models/$TIER/<verified-asset-id>"
 python -m palmprint_workbench.tools.verify_assets --model ccnet --strict
-export PALMPRINT_PROFILE=manual_test
+export PALMPRINT_PROFILE=test
 unset PALMPRINT_TEMPLATE_KEY_FILE
 unset PALMPRINT_TEMPLATE_DIR
 unset PALMPRINT_REQUIRE_TEMPLATE_ENCRYPTION
@@ -157,12 +158,15 @@ python -m palmprint_workbench.api --host 0.0.0.0 --port 7860
 
 自动注册仅保存最终入选的 5 张原图和 ROI；连续摄像头预览及拒绝帧不会保存图片。模板位于 `data/templates/`，报告位于 `reports/`。删除模板会同步删除关联原图、ROI、元数据和索引记录。
 
-查看或清理内测数据必须由操作者手动执行，程序不会自动删除历史图片：
+查看或清理内测数据必须由操作者手动执行，程序不会自动删除历史图片。删除前先解析并确认发行目录，避免误删其他案例或板端用户目录：
 
 ```bash
-find "$PALMPRINT_ROOT/data/captures" -type f
-rm -rf "$PALMPRINT_ROOT/data/captures"
-rm -rf "$PALMPRINT_ROOT/data/templates"
+export RELEASE_ROOT="$(realpath -e "$PALMPRINT_ROOT")"
+test -f "$RELEASE_ROOT/release_manifest.json"
+find "$RELEASE_ROOT/data/captures" -type f -print
+read -r -p "确认删除 $RELEASE_ROOT/data/captures 和 $RELEASE_ROOT/data/templates？输入 DELETE：" CONFIRM
+[ "$CONFIRM" = DELETE ]
+rm -rf -- "$RELEASE_ROOT/data/captures" "$RELEASE_ROOT/data/templates"
 ```
 
 部署同步时始终排除 `data/`、`reports/` 和 `.env`；切换版本时若要继续使用内测模板和图片，需人工复制完整 `data/` 目录到新发行目录。
@@ -179,11 +183,13 @@ curl --fail http://127.0.0.1:7860/
 
 ## 手动备份与回滚
 
-部署新源码前，在板端为源码版本、生产 registry、候选清单、release manifest、前端 bundle 和服务 PID 建立一个带时间戳的备份。模型、数据集、模板、图片和报告不复制到源码包，也不在回滚时删除：
+部署新源码前，在板端为源码版本、运行时模型目录、候选清单、release manifest、前端 bundle 和服务 PID 建立一个带时间戳的备份。模型、数据集、模板、图片和报告不复制到源码包，也不在回滚时删除：
 
 ```bash
-export RELEASE_ROOT="$HOME/Documents/palmprint-recognition/releases/20260817"
-export BACKUP_ROOT="$HOME/Documents/palmprint-recognition/releases/backups/$(date +%Y%m%d-%H%M%S)"
+export TIER=<8t-or-20t>
+export RELEASE_ID=<current-release-id>
+export RELEASE_ROOT="/home/HwHiAiUser/Documents/Ascend310/deployments/case4/$TIER/$RELEASE_ID"
+export BACKUP_ROOT="/home/HwHiAiUser/Documents/Ascend310/archives/case4/$TIER/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$BACKUP_ROOT/frontend-dist"
 cp -a "$RELEASE_ROOT/models/registry.json" "$BACKUP_ROOT/"
 cp -a "$RELEASE_ROOT/candidate_manifest.json" "$BACKUP_ROOT/"
@@ -196,32 +202,32 @@ pgrep -af 'python -m palmprint_workbench.api' | tee "$BACKUP_ROOT/service-proces
 
 ```bash
 export NEW_PID=<the-new-service-pid>
-export PREVIOUS_ROOT="$HOME/Documents/palmprint-recognition/releases/<previous-release-id>"
+export PREVIOUS_ROOT="/home/HwHiAiUser/Documents/Ascend310/deployments/case4/$TIER/<previous-release-id>"
 kill "$NEW_PID"
 cd "$PREVIOUS_ROOT"
 export PALMPRINT_ROOT="$PREVIOUS_ROOT"
-export PALMPRINT_PROFILE=manual_test
+export PALMPRINT_PROFILE=test
 unset PALMPRINT_TEMPLATE_KEY_FILE
 unset PALMPRINT_TEMPLATE_DIR
 unset PALMPRINT_REQUIRE_TEMPLATE_ENCRYPTION
 python -m palmprint_workbench.api --host 0.0.0.0 --port 7860
 ```
 
-在另一终端确认 PID、`/api/health`、`/api/bootstrap` 和首页恢复后，再处理旧版本目录。模板、图片、数据集、OM/ONNX 和报告始终由人工按各自清单管理；切换版本时需要人工复制完整 `data/` 目录。
+在另一终端确认 PID、`/api/health`、`/api/bootstrap` 和首页恢复后，再处理旧版本目录。模板、图片、数据集、OM/ONNX 和报告始终由人工按各自清单管理；运行数据迁移须单独核对隐私、保留期限及模型/ROI/摄像头合同，不随源码切换盲目复制。
 
 ## 工作台操作
 
 - **实时识别**：上传整图或使用摄像头时，每帧只返回最高分的一个手掌框，并显示该ROI的质量、状态、Top-K候选和耗时。显式上传预裁ROI时按单项输入处理。
 - **掌纹注册**：当前按单目标采集，画面中只使用最高分的一个手掌框。系统在开始采集时自动分配递增的人员编号，如`P-000001`；显示名可选。采集前人工选择左掌或右掌；第一只手保存后可选择“登记同一人另一只掌”，系统沿用同一人员编号并分别生成`person:left`、`person:right`模板。也可继续登记下一位人员。自助模式自动采集并保存5张合格样本，管理员辅助模式可审阅、剔除并自动补满5张。
-- **实时识别**：未完成当前板卡、摄像头光谱和物理设备组合的阈值校准时，只显示Top-K候选与分数，不显示身份通过/未通过。可见光和红外必须分别校准；校准协议、命令和运行时匹配条件见 [`docs/06-visible-light-enrollment-and-calibration.md`](docs/06-visible-light-enrollment-and-calibration.md)。
-- **候选审计**：在线只读查看候选的任务类型、模态、权重、转换和 NPU 状态；候选评测仅在离线研究环境使用 `python -m tools.offline.benchmark` 执行。
+- **识别判定**：`use_palm_gate`显式控制识别前是否运行掌心/拒绝分类器；关闭后不执行该分类。身份阈值可在`[0,1]`内显式指定，也可使用模型清单或匹配的运行时校准。响应同时显示或返回阈值数值、来源和是否校准；低阈值只用于教学对比，并会提高误接受风险。可见光和红外分别校准，具体规则见[注册与校准](docs/06-enrollment-and-calibration.md)。
+- **候选审计**：查看候选来源、合同和资产状态；任务适配器、文件及当前SoC/CANN检查通过后即可在候选测试入口运行，不受数值或数据集成绩白名单限制。完整数据集比较从模型矩阵启动，见[API合同](docs/03-api-contracts.md)和[验证分析](docs/08-validation-and-results.md)。
 - **系统状态**：查看 API、CANN、PyACL、NPU 和摄像头状态。`Health: Alarm` 是诊断字段；具体的 ACL 崩溃、设备重置和资源释放错误仍需停止相关测试。
 
-摄像头先通过 `GET /api/cameras` 查看设备和实际支持的分辨率。若驱动支持 1920x1080，可在界面中选择该模式；预览请求保持串行，单次完成后约等待 80 ms，以避免积压旧帧。切换摄像头、切换分辨率或刷新设备列表时，前端会先登记新的预览会话；旧请求不会再关闭新设备。若运行中物理拔插摄像头，先在界面关闭预览，再刷新状态并重新打开；第一次读帧失败时服务会自动重建一次 V4L2 句柄。预览结束后关闭页面或调用关闭操作，释放 V4L2 设备。
+摄像头先通过`GET /api/cameras`确认设备，再以打开会话和帧响应核对实际尺寸、格式及物理ID。实时分析串行请求同帧事务，服务端按协商帧率采集到FIFO，队列满会明确停止；用户重试时重建摄像头会话。切换设备、分辨率或离页会释放相应会话，详见[摄像头与实时分析](docs/04-camera-and-live-analysis.md)。
 
 ## 模型资产与离线研究
 
-源码包不包含模型二进制。运行时从受信的板端资产目录读取 `models/om/`；`models/registry.json` 只保存已准入模型的元数据。当前工作区已经从板端取回 CCNet 和五个 canonical CompNet mixed-FP16 OM，并按 [`om_manifest.json`](om_manifest.json) 核对字节数与 SHA-256；旧静态测试图不属于发布资产。这些文件保持 Git ignored，只用于生成独立资产包。
+源码包不包含模型二进制。运行时从受信的板端资产目录读取 `models/om/`；`models/registry.json` 保存默认模型、按8T/20T选择的制品路径及`runtime_candidate_ids`引用的任务适配信息，不是质量白名单。CCNet和五个canonical CompNet的mixed-FP16 OM按各自manifest核对字节数与SHA-256；板卡或CANN未知、目标档缺失或跨档复用都会拒绝运行。控制器上的本地文件不是公开来源复现证据，模型二进制保持Git忽略，独立资产包须核验来源和许可。
 
 当前不自动从 GitHub、Hugging Face 或其他远程服务下载模型。板端或受控资产包提供 OM 后，先按 `om_manifest.json` 核对字节数和 SHA-256，再运行：
 
@@ -229,42 +235,44 @@ python -m palmprint_workbench.api --host 0.0.0.0 --port 7860
 python -m palmprint_workbench.tools.verify_assets --strict
 ```
 
-`zhouxzh/ascend310-palmprint`的`models/single-palm-v001/`历史归档包含PicoDet ONNX、20T OM和评测证据，固定revision为`851fcb862e61970838fda639503c772a962910ff`，稳定tag为`case4-single-palm-v001-20261123`。该仓库只作为用户自行管理的外部资产位置；本源码版本不包含上传凭据，也不把远程可下载性当作上游再分发授权。按人工评测结论，当前程序只保留7个letterbox检测器，direct-stretch检测器已从源码清单、转换输入和运行矩阵中删除。
+`zhouxzh/ascend310-palmprint`的`models/single-palm-v001/`历史归档包含PicoDet ONNX、20T OM和评测证据，固定revision为`851fcb862e61970838fda639503c772a962910ff`，稳定tag为`case4-single-palm-v001-20261123`。该仓库只作为用户自行管理的外部资产位置；本源码版本不包含上传凭据，也不把远程可下载性当作上游再分发授权。按人工评测结论，当前程序保留8个letterbox检测器，其中新增NanoDet仅供人工测试，数值与任务质量限制见[模型目录](docs/07-models-data-and-training.md)，direct-stretch检测器已从源码清单、转换输入和运行矩阵中删除。
 
-五个 CompNet OM 的下载路径、字节数、SHA-256、许可证和 `manual_test_pending=true` 状态以 `om_manifest.json` 和 `candidate_manifest.json` 为准。下载成功不等于稳定性验收通过；manual_test profile 只用于人工功能测试，production profile 仍遵守完整准入门槛。
+五个 CompNet 的分档OM路径、字节数、SHA-256、许可证和`validation_pending=true`状态以`candidate_manifest.json`及对应板端资产清单为准；`om_manifest.json`保留早期CCNet-only发布快照，不能替代当前双档运行时合同。下载和文件哈希通过只说明技术可运行，不说明稳定性、数值一致性或数据集质量已通过。
 
-离线数据集和 benchmark 不是工作台启动依赖。研究人员必须按 `dataset_manifest.json` 手动下载、解压并校验归档；详细协议和指标见 [`docs/01-model-evaluation-and-deployment-plan.md`](docs/01-model-evaluation-and-deployment-plan.md)。正式源码包中的离线入口为：
+离线数据集和 benchmark 不是工作台启动依赖。研究人员必须按 `dataset_manifest.json` 手动下载、解压并校验归档；详细协议和指标见 [验证与结果分析](docs/08-validation-and-results.md)。正式源码包中的离线入口为：
 
 ```bash
-python -m tools.offline.benchmark audit --dataset tongji
-python -m tools.offline.benchmark audit --dataset polyu --spectrum B
+python -m palmprint_tools.offline.benchmark audit --dataset tongji
+python -m palmprint_tools.offline.benchmark audit --dataset polyu --spectrum B
 ```
 
 真实掌纹图像、数据集、模板和运行报告不得进入 Git 或截图；`ui_smoke_5_20_1` 只能验证界面和报告链路，不能作为正式精度排名。
 
 ### 全候选分任务测试
 
-`candidate_manifest.json` 保留完整31项研究审计；生产/模板通道只暴露6个NPU embedding（CCNet和五个CompNet）。另有9个已核验OM通过独立候选运行时人工审核清单展示，包括原6个分类器、ROI、双输入比较器、PPNet和掌静脉候选，以及3个掌心/拒绝分类器；它们不进入生产模板通道。其余候选因没有可复现NPU资产、来源/许可不完整，或属于SDK/代码任务，继续保留审计记录供后续复核。使用下面的入口生成完整静态审计和脱敏状态索引：
+`candidate_manifest.json`保留完整31项研究审计；[registry](models/registry.json)声明`ccnet`和五个CompNet的任务适配入口，只有对应文件及当前SoC/CANN检查通过时才可运行。`candidate_runtime_manifest.json`当前有6项异构运行时模型，覆盖双输入比较、特征、静脉分类和掌心/拒绝分类等任务；它们通过各自任务适配器独立运行，不进入身份模板通道。其余候选因没有可复现NPU资产、来源或许可不完整，或属于SDK/代码任务，继续保留审计记录供后续复核。使用下面的入口生成完整静态审计和脱敏状态索引：
 
 ```bash
-python -m tools.offline.candidate_campaign inventory --all
-python -m tools.offline.candidate_campaign local --all
-python -m tools.offline.candidate_campaign report --all
+python -m palmprint_tools.offline.candidate_campaign inventory --all
+python -m palmprint_tools.offline.candidate_campaign local --all
+python -m palmprint_tools.offline.candidate_campaign report --all
 ```
 
-Embedding、classifier、ROI、掌静脉和 SDK/代码使用不同测试契约。`audit_pass` 只表示来源、契约和当前声明资产通过静态检查，不表示板端 ACL、数值、质量或生命周期通过；缺少权重、固定 revision 或许可的候选必须保留 `blocked_*`。EDCC 只作为 CPU 离线基线，SDK/云服务不进入 NPU registry。
+Embedding、classifier、ROI、掌静脉和 SDK/代码使用不同测试契约。`audit_pass`只表示来源、契约和当前声明资产通过静态检查，不表示板端 ACL、数值、质量或生命周期通过；缺少权重、固定 revision 或许可的候选保留对应审计状态。EDCC 只作为 CPU 离线基线，SDK/云服务不进入 NPU registry。
 
-工作台提供完整的“模型测试”页面。页面通过`GET /api/model-inventory`合并生产模型、letterbox检测器、31项审计候选和9项异构运行时模型；不可用模型保留在矩阵中并显示资产、字节、SHA-256和阻塞原因。
+工作台提供完整的“模型测试”页面。页面通过`GET /api/model-inventory`合并运行时模型、letterbox检测器、31项审计候选和6项当前异构运行时模型；不可用模型保留在矩阵中并显示资产、字节、SHA-256和原因。可运行状态与数值、数据集结果分别展示，任一质量结果都不被写成运行前置白名单。
 
-`manual_test` profile支持上传匿名测试图像并调用：
+`test`模式允许上传匿名测试图像调用候选运行；兼容入口与测试入口执行同一检查流程：
 
 ```bash
 curl --fail http://127.0.0.1:7860/api/model-inventory
 curl --fail -F candidate_id=ppnet -F image=@<anonymous-image> \
   http://127.0.0.1:7860/api/test/candidate-runs
+curl --fail -F candidate_id=ppnet -F image=@<anonymous-image> \
+  http://127.0.0.1:7860/api/candidate-runs
 ```
 
-双输入比较器必须额外提供`reference_image`。`production` profile的测试运行接口和兼容接口`POST /api/candidate-runs`均返回HTTP 409。9项候选按各自输入输出契约运行；一次成功NPU推理只表示运行时smoke通过，不代表识别准确率、数值一致性或正式准入。详细矩阵和边界见[`docs/09-full-model-test-matrix.md`](docs/09-full-model-test-matrix.md)。
+双输入比较器必须额外提供`reference_image`。6项候选按各自输入输出契约运行；一次成功NPU推理只表示该次运行完成，不代表识别准确率、数值一致性或数据集质量。`POST /api/comparisons`同样开放，从模型矩阵选择任务适配、文件与当前板卡均就绪的embedding模型执行数据集比较。详细矩阵和边界见[模型目录与合同](docs/07-models-data-and-training.md)。
 
 板端执行实际NPU smoke时，目标用户、地址和发行目录由操作者显式确认；先手动激活conda/CANN，再逐候选运行并保留诊断：
 
@@ -275,24 +283,24 @@ conda activate ascend
 export PYTHONNOUSERSITE=1
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 cd <release-root>
-python tools/board/collect_npu_trace.py --label <candidate-id> --interval 1 -- \
-  python -m tools.offline.candidate_campaign board \
+python palmprint_tools/board/collect_npu_trace.py --label <candidate-id> --interval 1 -- \
+  python -m palmprint_tools.offline.candidate_campaign board \
   --candidate <candidate-id> --image <roi-image>
-python tools/board/acl_lifecycle_probe.py --model <candidate-id> \
+python palmprint_tools/board/acl_lifecycle_probe.py --model <candidate-id> \
   --image <roi-image> --cycles 10
 ```
 
-每次只运行一个候选。报告位于被忽略的 `reports/candidates/`；出现 `139`、`err_ret=-512`、设备 reset、LPM/AICore/RAS 增量、清理失败或资源残留时停止该候选并记录问题，不修改生产 registry。
+每次只运行一个候选。报告位于被忽略的`reports/candidates/`；出现`139`、`err_ret=-512`、设备 reset、LPM/AICore/RAS 增量、清理失败或资源残留时停止该候选并记录问题，不修改`models/registry.json`或模板。
 
 ## 常见故障
 
 - **PyACL 不可用**：在启动服务的同一个 shell 中重新加载 conda 和 CANN，确认 `python -c "import acl"` 成功；不要添加 CPU fallback。
-- **模型不在下拉框**：确认服务使用 `PALMPRINT_PROFILE=manual_test`，再检查 `/api/bootstrap`、registry、OM 文件字节数和 SHA-256。production profile 默认只显示 CCNet。
+- **模型不在下拉框**：确认`PALMPRINT_PROFILE=test`且服务启动成功，再检查`/api/bootstrap`中的`runnable`、`runtime_reason`、registry、OM文件字节数和SHA-256，以及当前SoC/算力档/CANN是否匹配。质量指标不应被当作模型文件缺失的原因。
 - **摄像头画面卡顿、热插拔后打不开或分辨率缺失**：先关闭预览，确认新设备出现在 `GET /api/cameras`，再刷新页面并重新打开；检查 V4L2 节点、MJPG 格式、实际帧尺寸和占用进程。预览采用串行约 80 ms 间隔，且旧会话的延迟关闭请求会被忽略；若设备句柄在拔插时失效，服务会自动重建一次。仍失败时手动停止占用设备的进程，记录 HTTP 响应和服务日志后再重试。
 - **服务健康但识别失败**：检查 CANN 环境、OM 文件 SHA-256、输入契约和服务日志；健康接口不代表完成推理 smoke。
-- **检测到手掌但只显示候选**：检查Top-K分数、人工阈值和模板人员编号。`manual_test`在无正式校准时使用可调人工阈值，默认`0.60`，结果会明确标记“仅供测试、尚未完成本机校准”；`production`不会使用该人工阈值。
+- **识别结果与预期不符**：检查`threshold`、`threshold_source`、`calibration_status`以及Top-K候选。阈值缺省时可能来自模型清单或匹配的运行时校准；显式请求值覆盖缺省值并标记为未校准。降低阈值会增加误接受风险，不能据此宣布质量通过。
 - **提示ROI清晰度不足**：当前清晰度下限为`30.0`；结果摘要会显示本帧清晰度。通常保持手掌稳定约1秒后再等待3秒识别周期；严重运动模糊、过暗、过曝或手掌区域错误仍会被拒绝。
-- **手背被识别成人员**：单类别检测器只负责手掌框，不能分辨掌心/手背。`manual_test`在embedding前启用可选择的掌心/拒绝分类器（EfficientNet-B0、LCNet-100或NanoDet ShuffleNetV2）；有效阈值取所选模型阈值和测试安全下限`0.20`中的较大值，低于门禁时返回`not_palm`且不查询模板。门禁通过后，最终融合分为`0.8×CCNet身份分 + 0.2×掌心概率`，仍需达到人工阈值`0.60`。页面会显示当前分类器、掌心概率和融合分，正式参数需在当前摄像头和光照下人工复验。
+- **手背被识别成人员**：单类别检测器只负责手掌框，不能分辨掌心/手背。确认识别请求显式设置了`use_palm_gate=true`，并检查所选掌心/拒绝分类器（EfficientNet-B0、LCNet-100或NanoDet ShuffleNetV2）。页面显示可编辑的`palm_gate_threshold`，请求显式携带该值；低于门限时返回`not_palm`且不查询模板，不再套用隐藏的第二层掌心门槛。低掌心阈值可做教学比较，但会提高手背或非掌心区域通过的误接受风险。门禁通过后，身份分单独与身份阈值比较，不与掌心概率加权融合。`use_palm_gate=false`会明确跳过该判断，不能把跳过后结果解释为掌心已确认。
 - **模板不存在**：确认注册和识别使用同一 canonical model ID、`npu` 和 `mixed_fp16`，并检查 `data/templates/` 是否属于当前 `PALMPRINT_ROOT`。当前版本不读取外部模板目录或密钥变量。
 - **模板文件损坏或服务异常退出**：不要手工编辑 `.pstore`、`.pstore.bak`、`.pstore.previous` 或 `.pstore.version.json`。服务会先验证当前快照，再尝试最新 `.bak`，最后尝试上一代 `.previous`；恢复后会重写当前文件和 generation/SHA 记录。恢复点只代表最近一次已提交快照，需把整个 `data/templates/` 目录纳入人工备份。
 - **图片归档失败**：识别结果仍会返回，但应查看服务日志；检查 `data/captures/` 权限和剩余磁盘空间。原图/ROI 只为内测复盘，不要加入 Git、HF 或同步包。
@@ -305,16 +313,18 @@ python tools/board/acl_lifecycle_probe.py --model <candidate-id> \
 | 接口 | 用途 |
 | --- | --- |
 | `GET /api/health` | 传输、PyACL、模型和推理就绪状态 |
-| `GET /api/bootstrap` | 正式 NPU 模型和前端启动信息 |
+| `GET /api/bootstrap` | 当前可运行NPU模型、检测器、数据集和前端启动信息 |
 | `GET /api/candidates` | 31项候选的完整审计状态 |
-| `GET /api/model-inventory` | 生产、检测器、审计候选和候选运行时的完整并集 |
-| `POST /api/test/candidate-runs` | 仅`manual_test`开放的异构候选测试 |
+| `GET /api/model-inventory` | 运行时模型、检测器、审计候选和候选运行时的完整并集 |
+| `POST /api/test/candidate-runs` | 上传匿名输入运行任务适配的异构候选 |
+| `POST /api/candidate-runs` | 候选运行兼容入口，执行相同检查 |
 | `GET /api/cameras` | 摄像头节点、格式和分辨率 |
 | `POST /api/recognitions` | 上传图像并执行 NPU 识别 |
 | `/api/enrollment-sessions/*` | 注册样本和模板 |
 | `GET /api/captures` | 查看内测图片归档索引 |
 | `GET /api/captures/{capture_id}/original` | 查看归档原图 |
 | `GET /api/captures/{capture_id}/roi` | 查看归档 ROI |
-| `/api/comparisons/*` | 生产接口固定拒绝候选评测任务；请使用 `python -m tools.offline.benchmark` |
+| `POST /api/comparisons` | 对可运行的embedding模型启动数据集比较 |
+| `/api/comparisons/{id}` | 查询比较状态并下载生成的报告 |
 
 详细的模型、数据集、转换、性能和板端证据见编号文档；本 README 不复制历史日志或基准表格。

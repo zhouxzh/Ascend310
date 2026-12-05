@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from tools.offline.calibrate_visible_light import calibrate
+from palmprint_tools.offline.calibrate_visible_light import calibrate
 
 
 class VisibleLightCalibrationTests(unittest.TestCase):

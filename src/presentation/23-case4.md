@@ -19,25 +19,25 @@ footer: "案例 4：掌纹识别"
 <div class="source">教材：<a href="https://310b.cn/experiment/case4.html">案例4正文</a>；样例：<a href="https://github.com/zhouxzh/Ascend310/tree/main/samples/case4">samples/case4</a></div>
 
 <!--
-本讲围绕当前8T两阶段工作台：手掌检测、ROI、CCNet特征、模板检索。重点不是页面能打开，而是每一层的合同和证据。
+本讲围绕当前的NPU-only掌纹工作台：手掌检测、掌心判断、ROI、CCNet特征和模板检索。重点是把每个模型的输入输出、失败分支和证据边界讲清楚。
 -->
 
 ---
 
 <!-- _class: center -->
 
-## 身份识别不能从“整帧分类”开始
+## 为什么不能把整帧直接做身份分类
 
 1. 整帧中有背景、光照和多只手候选。
-2. 检测器回答“手掌在哪里”。
-3. ROI回答“哪块区域适合提取掌纹”。
-4. CCNet回答“这块ROI的2048维特征是什么”。
-5. 模板检索回答“候选是谁”。
+2. 检测器只回答“手掌区域在哪里”。
+3. 掌心判断决定该区域能否进入身份链路。
+4. CCNet把合格ROI编码为2048维特征。
+5. 模板检索只产生候选，不自动证明“这个人是谁”。
 
 <div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-problem">这项任务解决什么问题</a></div>
 
 <!--
-先让学生区分检测与识别。整帧分类把定位和身份混在一起，难以调试，也无法自然支持多手。
+先区分定位、内容判断和身份匹配。任何一步失败，都不能由后一步的页面结果掩盖。
 -->
 
 ---
@@ -46,221 +46,208 @@ footer: "案例 4：掌纹识别"
 
 ## 本讲路线
 
-- 理解两阶段链条与NPU-only边界
-- 读取NanoDet和PicoDet的不同输入输出合同
-- 完成匿名注册与掌侧核对
-- 解释实时摄像头为什么曾卡顿
-- 用分层证据判断系统是否真的可用
+- 画出检测、掌心判断、ROI、特征和模板比较的职责边界
+- 读取PicoDet、掌心分类器和CCNet的输入输出合同
+- 用合成图跑通无手分支
+- 人工选择左右掌完成匿名注册
+- 按资产、ACL、数值、任务质量和性能分别解释证据
 
 <div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-learning-outcomes">学习成果</a></div>
 
 <!--
-把课程目标映射到可观察产出：数据流图、合同核对、一次注册、一次摄像头请求和失败分类。
+学习成果必须能落到命令输出、JSON字段、失败分层和一次可解释的实验结果。
 -->
 
 ---
 
 <!-- _class: center -->
 
-## 两阶段流水线
+## 一帧图像经过哪些模块
 
 ```text
-整帧相机画面
+摄像头或上传图像
     ↓
-手掌检测：框、分数、left/right
+PicoDet LetterBox检测：只保留最高分手掌框
     ↓
-ROI裁剪与质量检查：128×128灰度
+可选掌心判断：显式use_palm_gate与palm_gate_threshold
     ↓
-CCNet：2048维embedding
+灰度128×128 ROI、质量检查和L2归一化
     ↓
-同模型、同ROI/光谱合同的模板检索
+CCNet：2048维embedding，cosine比较
     ↓
-Top-K候选或拒绝原因
+同模型、同ROI管线、同光谱的模板候选
 ```
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-architecture">系统总体架构</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-dataflow">沿一帧数据读懂实现</a></div>
 
 <!--
-强调每层输出不同：框、ROI、embedding、模板分数。任何一层失败，都不能用下一页面的成功替代。
+每层输出不同：框、掌心概率、ROI、embedding、模板分数。框偏了会污染ROI，但没有手时后续模型不会运行。
 -->
 
 ---
 
 <!-- _class: center -->
 
-## 手掌检测模型可以在界面独立选择
+## 三个模型有不同合同
 
-| 模型 | 输入 | 输出合同 | 状态 |
+| 模块 | 输入 | 主要输出 | 不能做什么 |
 |---|---|---|---|
-| NanoDet-Plus M-320 | `[1,3,320,320]` | `[1,2125,34]` | 默认人工测试 |
-| PicoDet XS-320 | `[1,3,320,320]` | 8输出 | 实验 |
-| PicoDet XS-416 | `[1,3,416,416]` | 8输出 | 实验 |
+| PicoDet-M416 | RGB `[1,3,416,416]` | 单类别`palm`框与分数 | 不判断左右掌 |
+| 掌心分类器 | BGR LetterBox `[1,3,416,416]` | 掌心/拒绝概率 | 不比较身份 |
+| CCNet | 灰度`[1,1,128,128]` | 2048维embedding | 不输出姓名概率 |
 
-`detector_id`控制检测模型，`model_id`控制掌纹特征模型，两者不能混用。切换检测模型必须同步切换OM和对应解码器。
+每个模型的预处理、输出语义和后处理必须由同一任务适配器闭环验证，不能只比较文件名或输入尺寸。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-detector-catalog">可选模型</a>；清单：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case4/detector_manifest.json">detector_manifest.json</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-model-contracts">三个模型分别做什么</a></div>
 
 <!--
-强调选择器必须切换OM与解码器，不能只改显示名称。PicoDet仍是实验模型。
+强调尺寸、颜色顺序、归一化和任务语义必须一起匹配。尺寸相同不代表可以替换。
 -->
 
 ---
 
 <!-- _class: center -->
 
-## 长方形画面被直接拉伸为方形模型输入
+## LetterBox保持手掌形状
 
-| 原图 | 横纵缩放到320×320 |
-|---|---|
-| 320×240 | x=1，y=4/3 |
-| 640×480 | x=1/2，y=2/3 |
-| 1280×720 | x=1/4，y=4/9 |
-
-检测框会按原图宽高分别反算，因此框位置仍对应原始视频；页面显示保持原始宽高比。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-direct-stretch">直接拉伸合同</a></div>
-
-<!--
-解释几何拉伸不是文件压缩。模型内部比例变化，页面框通过逆变换恢复，显示画面不拉伸。
--->
-
----
-
-<!-- _class: center -->
-
-## NanoDet和PicoDet不能共用解码器
-
-| 项目 | NanoDet | PicoDet |
-|---|---|---|
-| 输出 | 单张量`[1,2125,34]` | 4层分类+4层DFL |
-| 分数 | 前2通道已sigmoid | 图内已sigmoid |
-| DFL | 后32通道 | 每层32通道 |
-| 中心偏移 | 0.0 | 0.5 |
-
-`family`字段决定预处理、分类分数处理和DFL解码分支。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-nanodet-output">检测输出合同</a></div>
-
-<!--
-这是模型选择最容易出错的地方：形状相同不代表语义相同。必须依据family选择预处理和解码。
--->
-
----
-
-<!-- _class: center -->
-
-## CCNet把ROI转换为可比较特征
-
-- 输入：单通道`[1,1,128,128]`
-- 输出：2048维embedding
-- 比较：L2归一化后的余弦相似度
-- 模板namespace：`<model_id>__npu__mixed_fp16`
-- ROI、模态、光谱和摄像头合同也必须兼容
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-embedding-contract">掌纹特征合同</a></div>
-
-<!--
-模板不是一张图或一个名字，而是同合同embedding集合。换特征模型后不能直接比较旧模板。
--->
-
----
-
-<!-- _class: center -->
-
-## 注册必须同时通过“单只手”和“掌侧一致”
-
-1. 画面中只能检测到一只手。
-2. 检测标签必须是`left_palm`或`right_palm`。
-3. 检测掌侧必须与页面人工选择一致。
-4. 不一致时不裁剪ROI、不保存样本、不创建模板。
-5. 左右掌稳定ID分别以`:left`和`:right`结尾。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-side-mismatch-experiment">注册掌侧不一致实验</a></div>
-
-<!--
-这是身份数据完整性门，不是UI提示。错误掌侧不能通过自动交换标签进入模板。
--->
-
----
-
-<!-- _class: center -->
-
-## 最小实验先验证环境和资产
-
-```bash
-conda activate ascend
-source /usr/local/Ascend/ascend-toolkit/set_env.sh
-export PALMPRINT_ROOT=<release-root>
-export PALMPRINT_MODEL_ASSET_ROOT=<verified-assets>
-python -c "import cv2, acl; print(cv2.__version__)"
-python -m palmprint_workbench.tools.verify_assets --strict
+```text
+640×480图像
+  → 等比例缩放到416×312
+  → 上下各填充52像素
+  → 模型输出框
+  → 减padding、除以统一scale
+  → 映射回原图
 ```
 
-只有`ok=true`且`failures=[]`才能继续。
+检测框反算不能分别按原图宽高拉伸。先减填充，再按单一比例还原。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-verify-assets">资产校验</a>；运行手册：<a href="https://github.com/zhouxzh/Ascend310/tree/main/samples/case4">samples/case4</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-detector-role">手部检测器只定位</a></div>
 
 <!--
-资产门同时检查检测OM、CCNet OM和registry。文件存在但哈希不符必需停止。
+几何合同是检测框正确性的前提。页面显示保持原图宽高比，不代表模型输入也必须直接拉伸。
 -->
 
 ---
 
 <!-- _class: center -->
 
-## 服务启动后再验证四层入口
+## 掌心概率与身份分数不能相加
+
+- `use_palm_gate`显式控制是否执行掌心判断。
+- `palm_gate_threshold`控制本次掌心放行门限。
+- 掌心概率回答“这块区域像不像掌心”。
+- CCNet cosine回答“与模板有多相似”。
+- 身份阈值回答“最高相似度是否达到匹配条件”。
+- 三类数值分别返回，不能融合成一个“识别成功分”。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-palm-gate">掌心判断与身份分数</a></div>
+
+<!--
+关闭掌心门控不会改变检测器职责，也不会让身份阈值变成已校准。低阈值教学实验必须说明误接受风险。
+-->
+
+---
+
+<!-- _class: center -->
+
+## 8T与20T分别生成OM
+
+- 20T使用`Ascend310B1`。
+- 8T使用`Ascend310B4`。
+- ATC必须使用当前板的`--soc_version`和CANN。
+- 把20T文件改名后放进8T目录不会重新编译计算图。
+- 运行时同时检查SoC、算力档、CANN、字节数和SHA-256。
+- 无法读取板卡或CANN时保持`blocked`，不能默认放行。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-tier-contract">8T与20T为什么不能共用OM</a></div>
+
+<!--
+不同档位的结果不能合并。未知硬件不是另一个档位，必须继续采集事实或标为untested。
+-->
+
+---
+
+<!-- _class: center -->
+
+## 先跑通一个无手最小闭环
 
 ```bash
-python -m palmprint_workbench.api --host 0.0.0.0 --port 7861
-curl --fail http://127.0.0.1:7861/api/health
-curl --fail http://127.0.0.1:7861/api/bootstrap
-curl --fail http://127.0.0.1:7861/api/cameras
-curl --fail http://127.0.0.1:7861/
+curl --fail -X POST "$BASE_URL/api/recognitions" \
+  -F "image=@synthetic.png;type=image/png" \
+  -F "model_id=ccnet" \
+  -F "backend=npu" \
+  -F "precision=mixed_fp16" \
+  -F "detector_id=picodet-letterbox-picodet-m-416" \
+  -F "palm_gate_id=palm_reject_efficientnet_b0" \
+  -F "use_palm_gate=true" \
+  -F "threshold=0.60" \
+  -F "assume_roi=false"
 ```
 
-health正常仍不会主动加载NPU；必须再执行检测或识别。
+预期：`detection_count=0`、`hands=[]`，掌心分类和CCNet不会运行。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-start-service">启动服务</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-minimal-loop">先运行一次图像检测</a></div>
 
 <!--
-健康检查证明服务、运行时和资产状态，不证明真实摄像头、NPU推理或身份质量。
+先验证上传、解码和无手分支，再扩大实验。HTTP 200本身不等于NPU推理成功。
 -->
 
 ---
 
 <!-- _class: center -->
 
-## 页面把检测模型与特征模型分开
+## 页面同时展示任务结论和证据
 
-- “手掌检测模型”选择NanoDet或PicoDet。
-- “掌纹特征模型”选择CCNet。
-- 未知`detector_id`返回422。
-- PicoDet显示实验提示和原始数值门状态。
-- 切换检测模型后清除旧检测框。
+<img src="screenshots/cases/case4-palmprint-live-idle-1920x1080.png" alt="掌纹识别工作台实时识别页面" style="max-height:420px" />
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-select-detector">选择模型并观察检测</a></div>
+结果区分别显示掌心概率、身份分、阈值来源、校准状态和耗时。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-dataflow">一帧数据流</a></div>
 
 <!--
-检查bootstrap中的detectors与models。界面显示名不是证据，响应里的detector_id才是实际选择结果。
+截图只用于说明界面组织，不作为识别质量或板端性能证据。
 -->
 
 ---
 
 <!-- _class: center -->
 
-## 卡顿来自重复取帧，不是NPU算不动
+## 左右掌由操作者登记，不交给单类别检测器
 
-| 方案 | 10秒检测数 | 平均请求 |
-|---|---:|---:|
-| 640×480单路 | 16 | 520ms |
-| 320×240单路 | 34–39 | 219–242ms |
+1. 选择新人员，并人工选择左掌或右掌。
+2. 保持画面中只有一只掌心，采集恰好5张合格样本。
+3. 完成第一只手后，可选择登记同一人的另一只掌。
+4. 左右掌分别生成`人员编号:left`和`人员编号:right`模板。
+5. 用未参与登记的新图像检查匹配和拒绝。
 
-NPU内部约20–23ms。旧页面同时请求预览和检测，两路争用同一台C922，因此应先修采集链路。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-camera-performance">实时页面性能</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-enrollment">注册两只掌而不混合模板</a></div>
 
 <!--
-先定位瓶颈再优化。当前一次采集同时返回框和预览，独立/frame请求为0，检测后再等待60ms。
+当前单类别检测器不输出左右手标签。注册阶段也不运行识别页的掌心分类器，因此操作者必须核实掌面与左右标签。
+-->
+
+---
+
+<!-- _class: center -->
+
+## 实时分析必须绑定同一帧
+
+```text
+采集帧 → FIFO
+   ↓
+一次串行分析：检测 → 掌心 → ROI → CCNet → 模板
+   ↓
+预览、框、掌心状态和身份候选一起返回
+```
+
+- 前端收到本次响应后才发下一请求。
+- 队列满时明确报错，不静默跳帧。
+- 切换设备、分辨率或离页时释放对应摄像头会话。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-camera-upload">从上传图片到摄像头识别</a></div>
+
+<!--
+同帧绑定是解释实时结果的前提。历史匹配不能替代当前帧结论。
 -->
 
 ---
@@ -271,17 +258,16 @@ NPU内部约20–23ms。旧页面同时请求预览和检测，两路争用同�
 
 | 层 | 可以证明 | 不能证明 |
 |---|---|---|
-| 资产 | 文件身份 | 数值正确 |
-| ACL | OM可加载执行 | 任务质量 |
-| 数值 | 张量误差 | 身份准确率 |
-| 检测任务 | 框与掌侧指标 | embedding质量 |
-| 特征任务 | EER/Rank-1 | 摄像头体验 |
-| UI/摄像头 | 服务闭环 | 跨场景可靠性 |
+| 源码与模型资产 | 文件身份和来源 | 数值正确 |
+| ATC/ACL | OM可转换、加载和执行 | 任务质量 |
+| 数值比较 | 指定输入的输出误差 | 泛化准确率 |
+| 任务测试 | 检测、分类或识别指标 | 系统安全 |
+| 摄像头/UI | 当前链路和资源行为 | 长期稳定性 |
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-evidence-layers">分层验收</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-evidence-layers">模型能运行之后还要测什么</a></div>
 
 <!--
-每层通过只能支持本层结论。禁止用health、截图或单次识别替代数值和任务指标。
+一次health、一次截图或一次有限输出只能支持对应层。当前正式发布还需要固定源码提交、最终构建和人工验收。
 -->
 
 ---
@@ -290,55 +276,19 @@ NPU内部约20–23ms。旧页面同时请求预览和检测，两路争用同�
 
 ## 失败先分层，再修复
 
-| 现象 | 先检查 |
+| 现象 | 最早检查层 |
 |---|---|
-| `import acl`失败 | Python、CANN、`acl.__file__` |
-| 模型不显示 | manifest、OM大小和SHA |
-| 摄像头为空 | V4L2、权限、设备占用 |
-| 注册不完成 | 手数量、掌侧、ROI质量 |
-| 检索为空 | namespace、ROI、光谱、模型ID |
-| 页面卡顿 | 是否双路取流、输入分辨率、MJPG |
+| `import acl`失败 | Python与CANN环境 |
+| 模型不显示 | 任务适配、文件、SoC/CANN |
+| 摄像头列表为空 | V4L2、权限、真实读帧 |
+| 掌纹模型不可运行 | OM、adapter、档位或CANN不匹配 |
+| 检索为空 | 模板namespace、ROI管线、光谱 |
+| `Health: Alarm` | 记录诊断；有具体ACL/设备错误时停止对应测试 |
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-troubleshooting">常见失败定位</a></div>
-
-<!--
-失败发生在哪一层，就在哪一层收集证据。不要用降低阈值、交换标签或CPU fallback掩盖问题。
--->
-
----
-
-<!-- _class: center -->
-
-## 生物特征默认不落盘
-
-- 连续预览帧默认不保存。
-- 调试模式必须显式开启并限制帧数。
-- 调试内容只留在受控发行目录。
-- 真实掌纹、姓名、embedding和原图不进入Git。
-- 课堂截图只使用合成或匿名素材。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-privacy">调试帧和隐私</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-troubleshooting">常见失败怎样定位</a></div>
 
 <!--
-调试捕获是有限、显式、可清理的例外，不是默认日志策略。发布仓库不能包含真实生物特征。
--->
-
----
-
-<!-- _class: center -->
-
-## 课堂任务
-
-1. 分别调用三份检测OM并核对`detector_id`。
-2. 比较320×240、640×480、1280×720的刷新率。
-3. 注册匿名左右掌并验证模板ID隔离。
-4. 制造掌侧不一致，确认没有样本落盘。
-5. 用错误SHA制造资产失败并恢复到`ok=true`。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-guided-labs">分步实验</a></div>
-
-<!--
-课堂评价看学生能否解释每项证据的边界，而不是只看最终页面是否出现匹配结果。
+不要用CPU回退、交换左右标签、降低阈值或伪造OM掩盖失败。
 -->
 
 ---
@@ -347,15 +297,14 @@ NPU内部约20–23ms。旧页面同时请求预览和检测，两路争用同�
 
 ## 总结：一次成功请求不是系统验收
 
-- 两阶段链条把定位与身份拆开。
-- 检测模型与特征模型必须分别选择、分别验证。
-- 直接拉伸合同、类别顺序和DFL解码是检测精度的前提。
-- 严格掌侧核对保护注册模板。
-- 单路取流解决摄像头争用，但不能改变模型质量。
-- 资产、ACL、数值、任务、性能、UI证据不可互相替代。
+- 检测器只定位单类别手掌，不判断左右掌。
+- 掌心概率和身份相似度语义不同，必须分别解释。
+- 8T与20T使用各自的OM和证据集。
+- 资产、ACL、数值、任务质量、性能和UI证据不可互相替代。
+- 正式发布必须从固定源码提交重建，并完成最终人工验收。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-summary">案例小结</a>；样例：<a href="https://github.com/zhouxzh/Ascend310/tree/main/samples/case4">samples/case4</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-summary">小结</a>；样例：<a href="https://github.com/zhouxzh/Ascend310/tree/main/samples/case4">samples/case4</a></div>
 
 <!--
-最后回到主线：问题分解、输入合同、身份数据完整性、摄像头性能和证据边界。
+最后回扣可观察目标：学生应能追踪一帧数据、解释两类分数、定位最早失败层并说明结论适用范围。
 -->

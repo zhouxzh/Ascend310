@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "test_date": "2026-11-29",
+  "board": "Ascend310B4 / 8T / 192.168.1.109",
+  "camera": "C922 Pro Stream Webcam",
+  "roi_pipeline": "PicoDet-M416 detected_bbox -> grayscale 128x128",
+  "reference_set": {
+    "label": "left_palm",
+    "template_person": "P-000167",
+    "reference_count": 7,
+    "source": "board recognition captures previously accepted with palm_id P-000167:left"
+  },
+  "queries": {
+    "left_query": "20261129/palm-192007-b902fd54.jpg",
+    "right_query": "20261129/palm-192413-bf170453.jpg"
+  },
+  "results": [
+    {
+      "model_id": "compnet_tongji_600",
+      "left_query": {"max": 0.6905447244644165, "mean": 0.5534339547157288, "top3_mean": 0.6489232182502747},
+      "right_query": {"max": 0.3415375053882599, "mean": 0.22684626281261444, "top3_mean": 0.30351313948631287},
+      "top3_gap": 0.3454100787639618
+    },
+    {
+      "model_id": "compnet_iitd_460",
+      "left_query": {"max": 0.7701674103736877, "mean": 0.6751818060874939, "top3_mean": 0.729699432849884},
+      "right_query": {"max": 0.44963890314102173, "mean": 0.3793458044528961, "top3_mean": 0.43193069100379944},
+      "top3_gap": 0.2977687418460846
+    },
+    {
+      "model_id": "compnet_rest_358",
+      "left_query": {"max": 0.5567522048950195, "mean": 0.42403700947761536, "top3_mean": 0.5154140591621399},
+      "right_query": {"max": 0.19380080699920654, "mean": 0.13648730516433716, "top3_mean": 0.18087230622768402},
+      "top3_gap": 0.3345417529344559
+    },
+    {
+      "model_id": "compnet_xjtu_flash_200",
+      "left_query": {"max": 0.7711135745048523, "mean": 0.6556898951530457, "top3_mean": 0.7249895930290222},
+      "right_query": {"max": 0.46619167923927307, "mean": 0.3286861777305603, "top3_mean": 0.4223915636539459},
+      "top3_gap": 0.3025980293750763
+    },
+    {
+      "model_id": "compnet_xjtu_natural_200",
+      "left_query": {"max": 0.6357479691505432, "mean": 0.5405849814414978, "top3_mean": 0.6137050986289978},
+      "right_query": {"max": 0.3007229268550873, "mean": 0.13534848392009735, "top3_mean": 0.2603410482406616},
+      "top3_gap": 0.35336405038833624
+    }
+  ],
+  "exploratory_observation": {
+    "candidate_threshold": 0.5,
+    "left_query_passes_all_models_at_0_5": true,
+    "right_query_rejected_by_all_models_at_0_5": true
+  },
+  "limitations": [
+    "Only one manual query per side and one enrolled identity.",
+    "There is no right-hand template yet.",
+    "Threshold 0.5 is exploratory and is not an EER-calibrated production threshold.",
+    "A complete 2x2 left/right template matrix requires repeated left and right enrollment and probe samples."
+  ]
+}

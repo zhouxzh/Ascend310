@@ -39,6 +39,7 @@ _COMPARISON_SCOPES = {
 _NPU_STATUSES = {
     "om_ready",
     "om_ready_admission_blocked",
+    "om_ready_quality_issues",
     "conversion_pending",
     "needs_reimplementation",
     "not_applicable",
@@ -195,137 +196,6 @@ def _is_project_relative_path(value: Any, expected_prefix: str | None = None) ->
     )
 
 
-def _validate_production_admission(
-    admission: Any,
-    label: str,
-) -> list[str]:
-    """Validate the evidence shape required before a candidate is promotable.
-
-    This only validates the manifest's structure. ``ModelRegistry`` compares
-    the stated values against the candidate's asset metadata and, at runtime,
-    the real checkpoint/ONNX/OM files.
-    """
-
-    errors: list[str] = []
-    if not isinstance(admission, Mapping):
-        return [f"{label}.production_admission must be an object"]
-    if admission.get("schema_version") != 1:
-        errors.append(f"{label}.production_admission.schema_version must be 1")
-    if admission.get("status") != "admitted":
-        errors.append(f"{label}.production_admission.status must be admitted")
-    if admission.get("precision") != "mixed_fp16":
-        errors.append(f"{label}.production_admission.precision must be mixed_fp16")
-    if admission.get("npu_model") not in {"Ascend 310B1", "Ascend 310B2", "Ascend 310B3", "Ascend 310B4"}:
-        errors.append(f"{label}.production_admission.npu_model must be an Ascend 310B model")
-    if admission.get("compute_tier") not in {"8T", "20T"}:
-        errors.append(f"{label}.production_admission.compute_tier must be 8T or 20T")
-
-    artifacts = admission.get("artifacts")
-    if not isinstance(artifacts, Mapping):
-        errors.append(f"{label}.production_admission.artifacts must be an object")
-    else:
-        for name in ("checkpoint", "onnx", "mixed_fp16_om"):
-            artifact = artifacts.get(name)
-            artifact_label = f"{label}.production_admission.artifacts.{name}"
-            if not isinstance(artifact, Mapping):
-                errors.append(f"{artifact_label} must be an object")
-                continue
-            if artifact.get("verified") is not True:
-                errors.append(f"{artifact_label}.verified must be true")
-            if not isinstance(artifact.get("bytes"), int) or isinstance(artifact.get("bytes"), bool) or artifact["bytes"] <= 0:
-                errors.append(f"{artifact_label}.bytes must be a positive integer")
-            if not _is_sha256(artifact.get("sha256")):
-                errors.append(f"{artifact_label}.sha256 must be lowercase SHA-256")
-        mixed = artifacts.get("mixed_fp16_om")
-        if isinstance(mixed, Mapping) and mixed.get("precision") != "mixed_fp16":
-            errors.append(f"{label}.production_admission.artifacts.mixed_fp16_om.precision must be mixed_fp16")
-
-    contract = admission.get("contract")
-    if not isinstance(contract, Mapping):
-        errors.append(f"{label}.production_admission.contract must be an object")
-    else:
-        if contract.get("task_type") != "embedding":
-            errors.append(f"{label}.production_admission.contract.task_type must be embedding")
-        if contract.get("input_shape") != [1, 1, 128, 128]:
-            errors.append(f"{label}.production_admission.contract.input_shape must be [1, 1, 128, 128]")
-        if contract.get("input_range") not in {"zero_one", "nonzero_standardize"}:
-            errors.append(f"{label}.production_admission.contract.input_range is unsupported")
-        if contract.get("feature_dim") != 512:
-            errors.append(f"{label}.production_admission.contract.feature_dim must be 512")
-        if contract.get("metric") != "cosine":
-            errors.append(f"{label}.production_admission.contract.metric must be cosine")
-
-    calibration = admission.get("calibration")
-    if not isinstance(calibration, Mapping):
-        errors.append(f"{label}.production_admission.calibration must be an object")
-    else:
-        if not isinstance(calibration.get("dataset"), str) or not calibration["dataset"].strip():
-            errors.append(f"{label}.production_admission.calibration.dataset must be non-empty")
-        if not isinstance(calibration.get("protocol"), str) or not calibration["protocol"].strip():
-            errors.append(f"{label}.production_admission.calibration.protocol must be non-empty")
-        if calibration.get("metric") != "cosine":
-            errors.append(f"{label}.production_admission.calibration.metric must be cosine")
-        threshold = calibration.get("threshold")
-        if (
-            isinstance(threshold, bool)
-            or not isinstance(threshold, (int, float))
-            or not math.isfinite(float(threshold))
-            or not 0.0 <= float(threshold) <= 1.0
-        ):
-            errors.append(f"{label}.production_admission.calibration.threshold must be between 0 and 1")
-
-    validation = admission.get("validation")
-    if not isinstance(validation, Mapping):
-        errors.append(f"{label}.production_admission.validation must be an object")
-        return errors
-    numeric = validation.get("numeric_consistency")
-    if (
-        not isinstance(numeric, Mapping)
-        or numeric.get("status") != "passed"
-        or not isinstance(numeric.get("samples"), int)
-        or isinstance(numeric.get("samples"), bool)
-        or numeric["samples"] < 100
-    ):
-        errors.append(f"{label}.production_admission.validation.numeric_consistency requires passed >=100 samples")
-    if (
-        not isinstance(numeric, Mapping)
-        or not isinstance(numeric.get("mean_cosine"), (int, float))
-        or isinstance(numeric.get("mean_cosine"), bool)
-        or not math.isfinite(float(numeric.get("mean_cosine")))
-        or float(numeric.get("mean_cosine")) < _NUMERIC_MIN_MEAN_COSINE
-    ):
-        errors.append(f"{label}.production_admission.validation.numeric_consistency.mean_cosine must be >= 0.999")
-    if (
-        not isinstance(numeric, Mapping)
-        or not isinstance(numeric.get("min_cosine"), (int, float))
-        or isinstance(numeric.get("min_cosine"), bool)
-        or not math.isfinite(float(numeric.get("min_cosine")))
-        or float(numeric.get("min_cosine")) < _NUMERIC_MIN_MIN_COSINE
-    ):
-        errors.append(f"{label}.production_admission.validation.numeric_consistency.min_cosine must be >= 0.995")
-    tongji = validation.get("tongji")
-    if not isinstance(tongji, Mapping) or tongji.get("status") != "passed" or tongji.get("return_code") != 0 or tongji.get("backend") != "npu" or tongji.get("precision") != "mixed_fp16":
-        errors.append(f"{label}.production_admission.validation.tongji requires a clean NPU mixed_fp16 pass")
-    polyu = validation.get("polyu_b")
-    runs = polyu.get("runs") if isinstance(polyu, Mapping) else None
-    if not isinstance(polyu, Mapping) or polyu.get("status") != "passed" or not isinstance(runs, list) or len(runs) < 2:
-        errors.append(f"{label}.production_admission.validation.polyu_b requires two independent clean runs")
-    elif any(
-        not isinstance(run, Mapping)
-        or run.get("status") != "passed"
-        or run.get("return_code") != 0
-        or run.get("backend") != "npu"
-        or run.get("precision") != "mixed_fp16"
-        for run in runs[:2]
-    ):
-        errors.append(f"{label}.production_admission.validation.polyu_b runs must be clean NPU mixed_fp16 passes")
-    lifecycle = validation.get("lifecycle")
-    if not isinstance(lifecycle, Mapping) or lifecycle.get("status") != "passed" or not isinstance(lifecycle.get("soak_cycles"), int) or isinstance(lifecycle.get("soak_cycles"), bool) or lifecycle["soak_cycles"] < 10 or lifecycle.get("clean_exit") is not True or lifecycle.get("resource_release") != "passed":
-        errors.append(f"{label}.production_admission.validation.lifecycle requires >=10 clean resource-release cycles")
-    faults = validation.get("faults")
-    if not isinstance(faults, Mapping) or faults.get("status") != "clear" or any(faults.get(key) is not False for key in _PRODUCTION_FAULT_KEYS):
-        errors.append(f"{label}.production_admission.validation.faults must explicitly clear ACL and device faults")
-    return errors
 
 
 def validate_candidate_manifest_payload(payload: Mapping[str, Any]) -> list[str]:
@@ -358,15 +228,6 @@ def validate_candidate_manifest_payload(payload: Mapping[str, Any]) -> list[str]
             errors.append(f"{label}.comparison_scope is not supported")
         if item["task_type"] not in _TASK_TYPES:
             errors.append(f"{label}.task_type is not supported")
-        if "production_enabled" in item and not isinstance(item["production_enabled"], bool):
-            errors.append(f"{label}.production_enabled must be a boolean")
-        admission = item.get("production_admission")
-        if admission is not None and not isinstance(admission, Mapping):
-            errors.append(f"{label}.production_admission must be an object")
-        if item.get("production_enabled") is True and not isinstance(admission, Mapping):
-            errors.append(
-                f"{label}.production_enabled=true requires production_admission evidence"
-            )
         if item["npu_status"] not in _NPU_STATUSES:
             errors.append(f"{label}.npu_status is not supported")
         source = item["source"]
@@ -374,12 +235,6 @@ def validate_candidate_manifest_payload(payload: Mapping[str, Any]) -> list[str]
             errors.append(f"{label}.source.url must be an https URL")
         elif not isinstance(source.get("revision"), str) or not source["revision"].strip():
             errors.append(f"{label}.source.revision must be a non-empty string")
-        elif item.get("production_enabled") is True and not _IMMUTABLE_REVISION_RE.fullmatch(
-            source["revision"].strip().lower()
-        ):
-            errors.append(
-                f"{label}.source.revision must be an immutable commit hash when production_enabled"
-            )
         license_info = item["license"]
         if not isinstance(license_info, Mapping) or not isinstance(license_info.get("spdx"), str):
             errors.append(f"{label}.license.spdx must be a string")
@@ -445,25 +300,6 @@ def validate_candidate_manifest_payload(payload: Mapping[str, Any]) -> list[str]
                         errors.append(f"{label}.conversion.om_paths has unsupported precision")
                     if not _is_project_relative_path(path, "models/om/"):
                         errors.append(f"{label}.conversion.om_paths.{precision} must be under models/om/")
-        if item.get("production_enabled") is True:
-            if str(item.get("modality", "")).strip().lower() != "palmprint":
-                errors.append(f"{label}.modality must be palmprint when production_enabled")
-            declared_backends = item.get("available_backends")
-            if declared_backends is not None and (
-                not isinstance(declared_backends, (list, tuple))
-                or "npu" not in declared_backends
-            ):
-                errors.append(f"{label}.available_backends must include npu when production_enabled")
-            errors.extend(_validate_production_admission(item.get("production_admission"), label))
-            if item.get("npu_status") != "om_ready":
-                errors.append(f"{label}.npu_status must be om_ready when production_enabled")
-            if not isinstance(conversion, Mapping):
-                errors.append(f"{label}.conversion is required when production_enabled")
-            else:
-                if conversion.get("om_status") != "mixed_fp16_ready":
-                    errors.append(f"{label}.conversion.om_status must be mixed_fp16_ready when production_enabled")
-                if conversion.get("board_npu_status") != "om_ready":
-                    errors.append(f"{label}.conversion.board_npu_status must be om_ready when production_enabled")
     return errors
 
 

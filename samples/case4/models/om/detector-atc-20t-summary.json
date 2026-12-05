@@ -1,0 +1,32 @@
+{
+  "soc": "Ascend310B1",
+  "models": [
+    {
+      "model_id": "nanodet-plus-m-320-palm",
+      "command": [
+        "atc",
+        "--model=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-20t-20261205/inputs/nanodet-letterbox-plus-m-320.onnx",
+        "--framework=5",
+        "--input_format=NCHW",
+        "--input_shape=data:1,3,320,320",
+        "--output=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-20t-20261205/outputs/nanodet-plus-m-320-palm__b1__cann8.0.0__allow_mix_precision",
+        "--soc_version=Ascend310B1",
+        "--precision_mode=allow_mix_precision"
+      ],
+      "exit_code": 0,
+      "status": "observed_pass_atc",
+      "log": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-20t-20261205/logs/nanodet-plus-m-320-palm.atc.log",
+      "onnx": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-20t-20261205/inputs/nanodet-letterbox-plus-m-320.onnx",
+        "bytes": 4730210,
+        "sha256": "9f8ff5b814e209939df56d6c9fbd0113064a1161125f9831f5cb040328c32c06"
+      },
+      "om": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-20t-20261205/outputs/nanodet-plus-m-320-palm__b1__cann8.0.0__allow_mix_precision.om",
+        "bytes": 6327374,
+        "sha256": "3d3acc5a0d408648493cac03e1aeadb96052e7df2d968738010f675e620e5fa1"
+      }
+    }
+  ],
+  "passed": 1
+}

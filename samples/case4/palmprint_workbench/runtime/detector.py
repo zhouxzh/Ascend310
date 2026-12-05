@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -89,6 +90,8 @@ class DetectorSpec:
     notice: str | None
     task_map: float | None
     raw_numerical_gate_ok: bool | None
+    generated_tier: str | None
+    generated_cann: str | None
 
     def asset_path(self) -> Path:
         root = MODEL_ASSET_ROOT.resolve()
@@ -116,7 +119,27 @@ def _parse_shapes(value: Any, *, field: str) -> tuple[tuple[int, ...], ...]:
     return tuple(result)
 
 
-def _parse_spec(item: dict[str, Any]) -> DetectorSpec:
+def _detector_item_for_tier(
+    item: dict[str, Any], runtime_tier: str | None
+) -> dict[str, Any]:
+    selected = dict(item)
+    variants = item.get("artifact_variants")
+    if runtime_tier and isinstance(variants, list):
+        matches = [
+            variant
+            for variant in variants
+            if isinstance(variant, dict)
+            and str(variant.get("tier", "")).upper() == runtime_tier.upper()
+        ]
+        if len(matches) > 1:
+            raise ValueError(f"detector {item.get('id')} has duplicate tier variants")
+        if matches:
+            selected.update(matches[0])
+    return selected
+
+
+def _parse_spec(item: dict[str, Any], runtime_tier: str | None = None) -> DetectorSpec:
+    item = _detector_item_for_tier(item, runtime_tier)
     model_id = str(item.get("id", "")).strip()
     family = str(item.get("family", "")).strip().lower()
     geometry = str(item.get("geometry", "")).strip().lower()
@@ -181,7 +204,7 @@ def _parse_spec(item: dict[str, Any]) -> DetectorSpec:
         id=model_id,
         display_name=str(item.get("display_name") or model_id),
         family=family,
-        status=str(item.get("status") or "manual_test_pending"),
+        status=str(item.get("status") or "untested"),
         geometry=geometry,
         path=str(item.get("path", "")),
         bytes=bytes_count,
@@ -206,19 +229,47 @@ def _parse_spec(item: dict[str, Any]) -> DetectorSpec:
             if item.get("raw_numerical_gate_ok") is not None
             else None
         ),
+        generated_tier=(
+            str(item["generated_tier"]).strip().upper()
+            if item.get("generated_tier")
+            else None
+        ),
+        generated_cann=(
+            str(item["generated_cann"]).strip()
+            if item.get("generated_cann")
+            else None
+        ),
     )
 
 
-def load_detector_catalog() -> tuple[str, dict[str, DetectorSpec]]:
+@lru_cache(maxsize=1)
+def _observed_detector_environment() -> object | None:
+    try:
+        from ..domain.registry import detect_board_environment
+
+        return detect_board_environment()
+    except Exception:
+        return None
+
+
+def _observed_detector_tier() -> str | None:
+    board = _observed_detector_environment()
+    return board.compute_tier if board is not None and board.observed else None
+
+
+def load_detector_catalog(
+    runtime_tier: str | None = None,
+) -> tuple[str, dict[str, DetectorSpec]]:
     payload = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     _require(isinstance(payload, dict), "detector manifest must be an object")
     _require(payload.get("kind") == "palm_detector_catalog", "unsupported detector manifest")
     items = payload.get("models")
     _require(isinstance(items, list) and items, "detector manifest has no models")
+    tier = runtime_tier or _observed_detector_tier()
     specs: dict[str, DetectorSpec] = {}
     for item in items:
         _require(isinstance(item, dict), "detector model entry must be an object")
-        spec = _parse_spec(item)
+        spec = _parse_spec(item, runtime_tier=tier)
         _require(spec.id not in specs, f"duplicate detector id: {spec.id}")
         specs[spec.id] = spec
     default_id = str(payload.get("default_model_id", "")).strip()
@@ -280,6 +331,39 @@ def detector_asset_status(spec: DetectorSpec) -> dict[str, Any]:
         "runnable": False,
         "reason": "OM 文件缺失",
     }
+    board = _observed_detector_environment()
+    observed_tier = getattr(board, "compute_tier", None) if getattr(board, "observed", False) else None
+    observed_cann = getattr(board, "cann_version", None) if getattr(board, "observed", False) else None
+    if not observed_tier or not observed_cann:
+        row.update(
+            {
+                "status": "board_unknown",
+                "reason": "未读取到当前板卡的SoC/算力档或CANN版本",
+            }
+        )
+        return row
+    if spec.generated_tier != observed_tier:
+        row.update(
+            {
+                "status": "tier_mismatch",
+                "reason": (
+                    f"检测器OM算力档不匹配: expected {spec.generated_tier or 'unknown'}, "
+                    f"observed {observed_tier}"
+                ),
+            }
+        )
+        return row
+    if spec.generated_cann != observed_cann:
+        row.update(
+            {
+                "status": "cann_mismatch",
+                "reason": (
+                    f"检测器OM的CANN版本不匹配: expected {spec.generated_cann or 'unknown'}, "
+                    f"observed {observed_cann}"
+                ),
+            }
+        )
+        return row
     try:
         path = spec.asset_path()
     except (OSError, ValueError) as exc:
@@ -646,12 +730,15 @@ class PalmDetector:
         return self.spec.asset_path()
 
     def _run(self, image_rgb: np.ndarray) -> tuple[list[np.ndarray], InputTransform]:
-        from .candidate_runners import _CandidateRunner
+        from .candidate_runners import _CandidateRunner, _close_candidate_runner
         if self.runner is None:
             runner = _CandidateRunner(self._model_path())
             if runner.input_shapes != [self.spec.input_shape] or tuple(tuple(shape) for shape in runner.output_shapes) != self.spec.output_shapes:
-                runner.close()
-                raise ValueError("手掌检测 OM 输入输出形状不匹配")
+                cleanup = _close_candidate_runner(runner, attempts=3)
+                message = "手掌检测 OM 输入输出形状不匹配"
+                if not cleanup["ok"]:
+                    message += "；ACL runner 已保留至进程退出时清理"
+                raise ValueError(message)
             self.runner = runner
         tensor, transform = prepare_input(image_rgb, self.spec)
         return self.runner.run([tensor]), transform

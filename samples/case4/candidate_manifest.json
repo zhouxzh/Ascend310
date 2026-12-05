@@ -65,19 +65,16 @@
       },
       "input_contract": "float32[1,1,128,128], project nonzero standardization",
       "output_contract": "512-D L2-normalized embedding after static Gabor export",
-      "npu_status": "om_ready_admission_blocked",
+      "npu_status": "om_ready_quality_issues",
       "available_backends": [
         "npu"
       ],
-      "production_enabled": false,
-      "manual_test_enabled": true,
-      "manual_test_pending": true,
       "conversion": {
         "onnx_path": "models/onnx/compnet_tongji_600.onnx",
         "marker_path": "models/checkpoints/compnet_tongji_600_export.json",
         "om_paths": {
-          "origin": "models/om/compnet_tongji_600_origin.om",
-          "mixed_fp16": "models/om/compnet_tongji_600_mixed_fp16.om"
+          "origin": "models/om/compnet_tongji_600__8t__cann8.0.0__origin.om",
+          "mixed_fp16": "models/om/compnet_tongji_600__8t__cann8.0.0__mixed_fp16.om"
         },
         "onnx_status": "local_verified",
         "onnx_bytes": 20036416,
@@ -99,6 +96,28 @@
           "mean_abs_error": 2.611995e-05,
           "status": "passed",
           "qualification": "smoke_only; no formal ranking"
+        },
+        "generated_cann": "8.0.0",
+        "generated_tier": "8T",
+        "om_artifacts_by_tier": {
+          "8t": {
+            "mixed_fp16": {
+              "path": "models/om/compnet_tongji_600__8t__cann8.0.0__mixed_fp16.om",
+              "bytes": 11130543,
+              "sha256": "b412804c403d4dc30e251a7382e1d27efe666a7595954187c762c8c3b9400d8d",
+              "cann_version": "8.0.0",
+              "npu_model": "Ascend 310B4"
+            }
+          },
+          "20t": {
+            "mixed_fp16": {
+              "path": "models/om/compnet_tongji_600__20t__cann8.0.0__mixed_fp16.om",
+              "bytes": 11085513,
+              "sha256": "79f1ff3cf45bc402cd9590b33deef193b49ddbf30b0f7c548e7d1685256e2dff",
+              "cann_version": "8.0.0",
+              "npu_model": "Ascend 310B1"
+            }
+          }
         }
       },
       "formal_validation": {
@@ -191,8 +210,8 @@
           "acl_cleanup": "passed; runner resources, reset_device and finalize all returned 0",
           "temperature_c": {
             "samples": 8,
-            "min": 79.0,
-            "max": 80.0
+            "min": 79,
+            "max": 80
           },
           "blocking_faults": [
             "new LPM exception 0xA6193215 / DRV_LPM_FAULT 0x80E3A203 during the task window",
@@ -213,7 +232,7 @@
               "sha256": "48d91ee63847cf11ba1cdfea39d499b053efb4584572ce4568424532f4b26ac3"
             }
           ],
-          "qualification": "software lifecycle cleanup passed, but the concrete board/driver fault blocks production admission and stopped the remaining variants"
+          "qualification": "software lifecycle cleanup passed, but the concrete board/driver fault blocks 质量与稳定性验收 and stopped the remaining variants"
         },
         "post_reboot_lifecycle_probe_20260818": {
           "status": "blocked_driver_fault",
@@ -225,8 +244,8 @@
           "acl_cleanup": "passed; runner resources, reset_device and finalize all returned 0",
           "temperature_c": {
             "samples": 8,
-            "min": 79.0,
-            "max": 80.0
+            "min": 79,
+            "max": 80
           },
           "blocking_faults": [
             "LPM exception 0xA6193215 was already observed during the idle post-reboot baseline",
@@ -252,14 +271,15 @@
           "status": "not_run_blocked",
           "reason": "The PolyU B campaign was blocked by concrete ACL runtime exit 139 evidence before this variant ran; N/A, not a passed cross-domain result."
         },
-        "admission_blockers": [
+        "known_issues": [
           "origin FP32 ATC failed: MaxPoolV3 DT_FLOAT unsupported",
           "PolyU B validation is blocked by ACL exit 139 / err_ret=-512 AICore LPM evidence",
-          "production_enabled remains false until the concrete runtime failure is resolved and the required stability gates are rerun"
+          "质量与稳定性验收仍未完成 until the concrete runtime failure is resolved and the required stability gates are rerun"
         ]
       },
       "training_domain": "Tongji, 600 classes",
-      "notes": "The mixed-FP16 OM has independent five-sample smoke and 100-sample numerical-consistency evidence, plus a clean Tongji full evaluation and repeated performance report. It remains outside the production registry: FP32 origin ATC failed and PolyU B validation is blocked by concrete ACL exit 139 evidence."
+      "notes": "The mixed-FP16 OM has independent five-sample smoke and 100-sample numerical-consistency evidence, plus a clean Tongji full evaluation and repeated performance report. It remains 保留在教学模型目录中: FP32 origin ATC failed and PolyU B validation is blocked by concrete ACL exit 139 evidence.",
+      "validation_pending": true
     },
     {
       "id": "compnet_iitd_460",
@@ -291,19 +311,16 @@
       },
       "input_contract": "float32[1,1,128,128], project nonzero standardization",
       "output_contract": "512-D L2-normalized embedding after static Gabor export",
-      "npu_status": "om_ready_admission_blocked",
+      "npu_status": "om_ready_quality_issues",
       "available_backends": [
         "npu"
       ],
-      "production_enabled": false,
-      "manual_test_enabled": true,
-      "manual_test_pending": true,
       "conversion": {
         "onnx_path": "models/onnx/compnet_iitd_460.onnx",
         "marker_path": "models/checkpoints/compnet_iitd_460_export.json",
         "om_paths": {
-          "origin": "models/om/compnet_iitd_460_origin.om",
-          "mixed_fp16": "models/om/compnet_iitd_460_mixed_fp16.om"
+          "origin": "models/om/compnet_iitd_460__8t__cann8.0.0__origin.om",
+          "mixed_fp16": "models/om/compnet_iitd_460__8t__cann8.0.0__mixed_fp16.om"
         },
         "onnx_status": "local_verified",
         "onnx_bytes": 20036416,
@@ -325,6 +342,28 @@
           "mean_abs_error": 2.127066e-05,
           "status": "passed",
           "qualification": "smoke_only; no formal ranking"
+        },
+        "generated_cann": "8.0.0",
+        "generated_tier": "8T",
+        "om_artifacts_by_tier": {
+          "8t": {
+            "mixed_fp16": {
+              "path": "models/om/compnet_iitd_460__8t__cann8.0.0__mixed_fp16.om",
+              "bytes": 11130535,
+              "sha256": "64737e66b226c4b77a561d82c7af840c09488a63cff289c6af0ccf7d92d4e2da",
+              "cann_version": "8.0.0",
+              "npu_model": "Ascend 310B4"
+            }
+          },
+          "20t": {
+            "mixed_fp16": {
+              "path": "models/om/compnet_iitd_460__20t__cann8.0.0__mixed_fp16.om",
+              "bytes": 11085489,
+              "sha256": "a21c87001518e6657da516e583958cf2ce9c7b8e8a938bb25a619562a4cf05d1",
+              "cann_version": "8.0.0",
+              "npu_model": "Ascend 310B1"
+            }
+          }
         }
       },
       "formal_validation": {
@@ -410,7 +449,7 @@
         },
         "polyu_b": {
           "status": "invalid_rc139",
-          "qualification": "A JSON report was written before ACL process cleanup crashed; these values are invalid and must not be ranked or used for admission.",
+          "qualification": "A JSON report was written before ACL process cleanup crashed; these values are invalid and must not be ranked or 作为质量结论.",
           "evaluation_return_codes": [
             139,
             139
@@ -438,14 +477,15 @@
             }
           }
         },
-        "admission_blockers": [
+        "known_issues": [
           "origin FP32 ATC failed: MaxPoolV3 DT_FLOAT unsupported",
           "PolyU B ACL evaluation and a later Tongji compare retry terminated with exit 139 / err_ret=-512 AICore LPM",
-          "production_enabled remains false until the concrete runtime failure is resolved and the required stability gates are rerun"
+          "质量与稳定性验收仍未完成 until the concrete runtime failure is resolved and the required stability gates are rerun"
         ]
       },
       "training_domain": "IITD, 460 classes",
-      "notes": "Tongji is a cross-domain full evaluation with clean rc=0; the 100-sample numerical comparison and repeated performance report also passed. The PolyU B report was written before ACL exited 139 twice, and the separate compnet_tongji_600 PolyU preflight compare also exited 139; PolyU numbers are invalid, unranked, and block production admission."
+      "notes": "Tongji is a cross-domain full evaluation with clean rc=0; the 100-sample numerical comparison and repeated performance report also passed. The PolyU B report was written before ACL exited 139 twice, and the separate compnet_tongji_600 PolyU preflight compare also exited 139; PolyU numbers are invalid, unranked, and block 质量验收.",
+      "validation_pending": true
     },
     {
       "id": "compnet_rest_358",
@@ -477,19 +517,16 @@
       },
       "input_contract": "float32[1,1,128,128], project nonzero standardization",
       "output_contract": "512-D L2-normalized embedding after static Gabor export",
-      "npu_status": "om_ready_admission_blocked",
+      "npu_status": "om_ready_quality_issues",
       "available_backends": [
         "npu"
       ],
-      "production_enabled": false,
-      "manual_test_enabled": true,
-      "manual_test_pending": true,
       "conversion": {
         "onnx_path": "models/onnx/compnet_rest_358.onnx",
         "marker_path": "models/checkpoints/compnet_rest_358_export.json",
         "om_paths": {
-          "origin": "models/om/compnet_rest_358_origin.om",
-          "mixed_fp16": "models/om/compnet_rest_358_mixed_fp16.om"
+          "origin": "models/om/compnet_rest_358__8t__cann8.0.0__origin.om",
+          "mixed_fp16": "models/om/compnet_rest_358__8t__cann8.0.0__mixed_fp16.om"
         },
         "onnx_status": "local_verified",
         "onnx_bytes": 20036416,
@@ -511,6 +548,28 @@
           "mean_abs_error": 4.840925e-05,
           "status": "passed",
           "qualification": "smoke_only; no formal ranking"
+        },
+        "generated_cann": "8.0.0",
+        "generated_tier": "8T",
+        "om_artifacts_by_tier": {
+          "8t": {
+            "mixed_fp16": {
+              "path": "models/om/compnet_rest_358__8t__cann8.0.0__mixed_fp16.om",
+              "bytes": 11130535,
+              "sha256": "e197b884cd0c22942ace51727743d287d544fb98b82b895a81edcef146c41844",
+              "cann_version": "8.0.0",
+              "npu_model": "Ascend 310B4"
+            }
+          },
+          "20t": {
+            "mixed_fp16": {
+              "path": "models/om/compnet_rest_358__20t__cann8.0.0__mixed_fp16.om",
+              "bytes": 11085489,
+              "sha256": "32f844245366679c7a06bb86f274a26c142bb6554a6fd8b177188f6413515fb1",
+              "cann_version": "8.0.0",
+              "npu_model": "Ascend 310B1"
+            }
+          }
         }
       },
       "formal_validation": {
@@ -598,14 +657,15 @@
           "status": "not_run_blocked",
           "reason": "The PolyU B campaign was blocked by concrete ACL runtime exit 139 evidence before this variant ran; N/A, not a passed cross-domain result."
         },
-        "admission_blockers": [
+        "known_issues": [
           "origin FP32 ATC failed: MaxPoolV3 DT_FLOAT unsupported",
           "PolyU B validation is blocked by ACL exit 139 / err_ret=-512 AICore LPM evidence",
-          "production_enabled remains false until the concrete runtime failure is resolved and the required stability gates are rerun"
+          "质量与稳定性验收仍未完成 until the concrete runtime failure is resolved and the required stability gates are rerun"
         ]
       },
       "training_domain": "REST 2016, 358 classes",
-      "notes": "Tongji is a cross-domain full evaluation with clean rc=0; the 100-sample numerical comparison and repeated performance report also passed. PolyU B was not run after the concrete ACL exit 139 block, so no cross-domain PolyU result is claimed and production remains disabled."
+      "notes": "Tongji is a cross-domain full evaluation with clean rc=0; the 100-sample numerical comparison and repeated performance report also passed. PolyU B was not run after the concrete ACL exit 139 block, so no cross-domain PolyU result is claimed and 质量与稳定性验收仍未完成.",
+      "validation_pending": true
     },
     {
       "id": "compnet_xjtu_flash_200",
@@ -637,19 +697,16 @@
       },
       "input_contract": "float32[1,1,128,128], project nonzero standardization",
       "output_contract": "512-D L2-normalized embedding after static Gabor export",
-      "npu_status": "om_ready_admission_blocked",
+      "npu_status": "om_ready_quality_issues",
       "available_backends": [
         "npu"
       ],
-      "production_enabled": false,
-      "manual_test_enabled": true,
-      "manual_test_pending": true,
       "conversion": {
         "onnx_path": "models/onnx/compnet_xjtu_flash_200.onnx",
         "marker_path": "models/checkpoints/compnet_xjtu_flash_200_export.json",
         "om_paths": {
-          "origin": "models/om/compnet_xjtu_flash_200_origin.om",
-          "mixed_fp16": "models/om/compnet_xjtu_flash_200_mixed_fp16.om"
+          "origin": "models/om/compnet_xjtu_flash_200__8t__cann8.0.0__origin.om",
+          "mixed_fp16": "models/om/compnet_xjtu_flash_200__8t__cann8.0.0__mixed_fp16.om"
         },
         "onnx_status": "local_verified",
         "onnx_bytes": 20036416,
@@ -671,6 +728,28 @@
           "mean_abs_error": 3.334124e-05,
           "status": "passed",
           "qualification": "smoke_only; no formal ranking"
+        },
+        "generated_cann": "8.0.0",
+        "generated_tier": "8T",
+        "om_artifacts_by_tier": {
+          "8t": {
+            "mixed_fp16": {
+              "path": "models/om/compnet_xjtu_flash_200__8t__cann8.0.0__mixed_fp16.om",
+              "bytes": 11130559,
+              "sha256": "764d9d81c7844bf41ba2054f577a1e465d6b9139134fee4ded352ff64959052c",
+              "cann_version": "8.0.0",
+              "npu_model": "Ascend 310B4"
+            }
+          },
+          "20t": {
+            "mixed_fp16": {
+              "path": "models/om/compnet_xjtu_flash_200__20t__cann8.0.0__mixed_fp16.om",
+              "bytes": 11085529,
+              "sha256": "ae5770eb63985df79400a20012282fc85ddb7c820daaf023d2766134097bb892",
+              "cann_version": "8.0.0",
+              "npu_model": "Ascend 310B1"
+            }
+          }
         }
       },
       "formal_validation": {
@@ -758,14 +837,15 @@
           "status": "not_run_blocked",
           "reason": "The PolyU B campaign was blocked by concrete ACL runtime exit 139 evidence before this variant ran; N/A, not a passed cross-domain result."
         },
-        "admission_blockers": [
+        "known_issues": [
           "origin FP32 ATC failed: MaxPoolV3 DT_FLOAT unsupported",
           "PolyU B validation is blocked by ACL exit 139 / err_ret=-512 AICore LPM evidence",
-          "production_enabled remains false until the concrete runtime failure is resolved and the required stability gates are rerun"
+          "质量与稳定性验收仍未完成 until the concrete runtime failure is resolved and the required stability gates are rerun"
         ]
       },
       "training_domain": "XJTU-UP iPhone 6s Flash, 200 classes",
-      "notes": "Tongji is a cross-domain full evaluation with clean rc=0; the 100-sample numerical comparison and repeated performance report also passed. PolyU B was not run after the concrete ACL exit 139 block, so no cross-domain PolyU result is claimed and production remains disabled."
+      "notes": "Tongji is a cross-domain full evaluation with clean rc=0; the 100-sample numerical comparison and repeated performance report also passed. PolyU B was not run after the concrete ACL exit 139 block, so no cross-domain PolyU result is claimed and 质量与稳定性验收仍未完成.",
+      "validation_pending": true
     },
     {
       "id": "compnet_xjtu_natural_200",
@@ -797,19 +877,16 @@
       },
       "input_contract": "float32[1,1,128,128], project nonzero standardization",
       "output_contract": "512-D L2-normalized embedding after static Gabor export",
-      "npu_status": "om_ready_admission_blocked",
+      "npu_status": "om_ready_quality_issues",
       "available_backends": [
         "npu"
       ],
-      "production_enabled": false,
-      "manual_test_enabled": true,
-      "manual_test_pending": true,
       "conversion": {
         "onnx_path": "models/onnx/compnet_xjtu_natural_200.onnx",
         "marker_path": "models/checkpoints/compnet_xjtu_natural_200_export.json",
         "om_paths": {
-          "origin": "models/om/compnet_xjtu_natural_200_origin.om",
-          "mixed_fp16": "models/om/compnet_xjtu_natural_200_mixed_fp16.om"
+          "origin": "models/om/compnet_xjtu_natural_200__8t__cann8.0.0__origin.om",
+          "mixed_fp16": "models/om/compnet_xjtu_natural_200__8t__cann8.0.0__mixed_fp16.om"
         },
         "onnx_status": "local_verified",
         "onnx_bytes": 20036416,
@@ -831,6 +908,28 @@
           "mean_abs_error": 4.730945e-05,
           "status": "passed",
           "qualification": "smoke_only; no formal ranking"
+        },
+        "generated_cann": "8.0.0",
+        "generated_tier": "8T",
+        "om_artifacts_by_tier": {
+          "8t": {
+            "mixed_fp16": {
+              "path": "models/om/compnet_xjtu_natural_200__8t__cann8.0.0__mixed_fp16.om",
+              "bytes": 11130567,
+              "sha256": "54b4a5f102b6914591d8901ee2c2b6deed44b05e33145b8e5052fd5c41ab797a",
+              "cann_version": "8.0.0",
+              "npu_model": "Ascend 310B4"
+            }
+          },
+          "20t": {
+            "mixed_fp16": {
+              "path": "models/om/compnet_xjtu_natural_200__20t__cann8.0.0__mixed_fp16.om",
+              "bytes": 11085594,
+              "sha256": "a8d73642680eaac7756a2bebf57e6af8d8ad3a7f2e82721b05a43a23caf5bd7b",
+              "cann_version": "8.0.0",
+              "npu_model": "Ascend 310B1"
+            }
+          }
         }
       },
       "formal_validation": {
@@ -918,14 +1017,15 @@
           "status": "not_run_blocked",
           "reason": "The PolyU B campaign was blocked by concrete ACL runtime exit 139 evidence before this variant ran; N/A, not a passed cross-domain result."
         },
-        "admission_blockers": [
+        "known_issues": [
           "origin FP32 ATC failed: MaxPoolV3 DT_FLOAT unsupported",
           "PolyU B validation is blocked by ACL exit 139 / err_ret=-512 AICore LPM evidence",
-          "production_enabled remains false until the concrete runtime failure is resolved and the required stability gates are rerun"
+          "质量与稳定性验收仍未完成 until the concrete runtime failure is resolved and the required stability gates are rerun"
         ]
       },
       "training_domain": "XJTU-UP iPhone 6s Natural, 200 classes",
-      "notes": "Tongji is a cross-domain full evaluation with clean rc=0; the 100-sample numerical comparison and repeated performance report also passed. PolyU B was not run after the concrete ACL exit 139 block, so no cross-domain PolyU result is claimed and production remains disabled."
+      "notes": "Tongji is a cross-domain full evaluation with clean rc=0; the 100-sample numerical comparison and repeated performance report also passed. PolyU B was not run after the concrete ACL exit 139 block, so no cross-domain PolyU result is claimed and 质量与稳定性验收仍未完成.",
+      "validation_pending": true
     },
     {
       "id": "ppnet",
@@ -952,9 +1052,8 @@
             "role": "official pretrained model folder"
           },
           {
-            "url": "https://pan.baidu.com/s/1Y990hI1diS0bwmCetHTfPA?pwd=iavt",
-            "role": "official pretrained model folder (Baidu fallback)",
-            "access_code": "iavt"
+            "url": "https://pan.baidu.com/s/1Y990hI1diS0bwmCetHTfPA",
+            "role": "official pretrained model folder (Baidu fallback); access code intentionally omitted"
           }
         ]
       },
@@ -1602,28 +1701,32 @@
             "sha256": "83a7d7115a068e572bdf294c15fbcb5531ed03d549c6c84e755031b112512bd1"
           },
           {
-            "local_path": "om/palm-reject-efficientnet-b0.om",
-            "filename": "palm-reject-efficientnet-b0.om",
+            "local_path": "om/palm-reject-efficientnet-b0__20t__cann8.0.0.om",
+            "filename": "palm-reject-efficientnet-b0__20t__cann8.0.0.om",
             "bytes": 15186271,
-            "sha256": "1d164ead7c8a49ae4d9542dbb30bd7b79e8036547df377b4065f2ea10bb6ee0d"
+            "sha256": "1d164ead7c8a49ae4d9542dbb30bd7b79e8036547df377b4065f2ea10bb6ee0d",
+            "generated_cann": "8.0.0",
+            "generated_tier": "20T"
           }
         ]
       },
       "input_contract": "RGB ROI converted to BGR, centered zero-filled LetterBox to 416x416, NanoDet mean/std normalization; float32[1,3,416,416]",
       "output_contract": "two logits [palm,reject]; palm acceptance threshold 0.1597617268562317",
-      "npu_status": "om_ready_admission_blocked",
-      "manual_test_pending": true,
-      "production_enabled": false,
+      "npu_status": "om_ready_quality_issues",
       "contract_path": "onnx/palm-reject-efficientnet-b0.contract.json",
-      "notes": "Candidate remains outside production registry until human camera and end-to-end validation.",
+      "notes": "Candidate remains 在完成质量与稳定性验收前仅保留在教学目录 until human camera and end-to-end validation.",
       "conversion_8t": {
         "soc_version": "Ascend310B4",
         "precision_mode": "allow_mix_precision",
         "source_sha256": "83a7d7115a068e572bdf294c15fbcb5531ed03d549c6c84e755031b112512bd1",
         "om_bytes": 14658405,
         "om_sha256": "7aa913cf4deea136729d12ce862e5d8664d7c738898d47178fcc5c54b2e847b8",
-        "status": "success"
-      }
+        "status": "success",
+        "generated_cann": "8.0.0",
+        "generated_tier": "8T",
+        "om_filename": "palm_reject_efficientnet_b0__8t__cann8.0.0.om"
+      },
+      "validation_pending": true
     },
     {
       "id": "palm_reject_lcnet_100",
@@ -1652,28 +1755,32 @@
             "sha256": "540c68e2b1af41d014c1509fd7be2e355312253d660f8c4a26a60246c38ae46f"
           },
           {
-            "local_path": "om/palm-reject-lcnet-100.om",
-            "filename": "palm-reject-lcnet-100.om",
+            "local_path": "om/palm-reject-lcnet-100__20t__cann8.0.0.om",
+            "filename": "palm-reject-lcnet-100__20t__cann8.0.0.om",
             "bytes": 5699627,
-            "sha256": "2d1c3e92117edac218598fb9388be5e294878032383df158f844f2bdf78b0158"
+            "sha256": "2d1c3e92117edac218598fb9388be5e294878032383df158f844f2bdf78b0158",
+            "generated_cann": "8.0.0",
+            "generated_tier": "20T"
           }
         ]
       },
       "input_contract": "RGB ROI converted to BGR, centered zero-filled LetterBox to 416x416, NanoDet mean/std normalization; float32[1,3,416,416]",
       "output_contract": "two logits [palm,reject]; palm acceptance threshold 0.15316201746463776",
-      "npu_status": "om_ready_admission_blocked",
-      "manual_test_pending": true,
-      "production_enabled": false,
+      "npu_status": "om_ready_quality_issues",
       "contract_path": "onnx/palm-reject-lcnet-100.contract.json",
-      "notes": "Candidate remains outside production registry until human camera and end-to-end validation.",
+      "notes": "Candidate remains 在完成质量与稳定性验收前仅保留在教学目录 until human camera and end-to-end validation.",
       "conversion_8t": {
         "soc_version": "Ascend310B4",
         "precision_mode": "allow_mix_precision",
         "source_sha256": "540c68e2b1af41d014c1509fd7be2e355312253d660f8c4a26a60246c38ae46f",
         "om_bytes": 5534020,
         "om_sha256": "a8915cdad9b5f6d200c14671e0a8f0df25133f9f2a4c20c060995bd97db254f8",
-        "status": "success"
-      }
+        "status": "success",
+        "generated_cann": "8.0.0",
+        "generated_tier": "8T",
+        "om_filename": "palm_reject_lcnet_100__8t__cann8.0.0.om"
+      },
+      "validation_pending": true
     },
     {
       "id": "palm_reject_nanodet_shufflenetv2_x1",
@@ -1702,28 +1809,32 @@
             "sha256": "a5122bec9440b28da15dfdc769b253e519f016a7b6cb849335a9c48c7f2ef328"
           },
           {
-            "local_path": "om/palm-reject-nanodet-shufflenetv2-x1.om",
-            "filename": "palm-reject-nanodet-shufflenetv2-x1.om",
+            "local_path": "om/palm-reject-nanodet-shufflenetv2-x1__20t__cann8.0.0.om",
+            "filename": "palm-reject-nanodet-shufflenetv2-x1__20t__cann8.0.0.om",
             "bytes": 3364451,
-            "sha256": "2a84c1101cabf154bbefac6fc5beebb4f38faa284c58b3488a4559f6b5775cb4"
+            "sha256": "2a84c1101cabf154bbefac6fc5beebb4f38faa284c58b3488a4559f6b5775cb4",
+            "generated_cann": "8.0.0",
+            "generated_tier": "20T"
           }
         ]
       },
       "input_contract": "RGB ROI converted to BGR, centered zero-filled LetterBox to 416x416, NanoDet mean/std normalization; float32[1,3,416,416]",
       "output_contract": "two logits [palm,reject]; palm acceptance threshold 0.13814690709114075",
-      "npu_status": "om_ready_admission_blocked",
-      "manual_test_pending": true,
-      "production_enabled": false,
+      "npu_status": "om_ready_quality_issues",
       "contract_path": "onnx/palm-reject-nanodet-shufflenetv2-x1.contract.json",
-      "notes": "Candidate remains outside production registry until human camera and end-to-end validation.",
+      "notes": "Candidate remains 在完成质量与稳定性验收前仅保留在教学目录 until human camera and end-to-end validation.",
       "conversion_8t": {
         "soc_version": "Ascend310B4",
         "precision_mode": "allow_mix_precision",
         "source_sha256": "a5122bec9440b28da15dfdc769b253e519f016a7b6cb849335a9c48c7f2ef328",
         "om_bytes": 3281994,
         "om_sha256": "697be02b990e8fd5df5c12b7447e0119e1f9bc4bb82fc49fe033d3fd9964e127",
-        "status": "success"
-      }
+        "status": "success",
+        "generated_cann": "8.0.0",
+        "generated_tier": "8T",
+        "om_filename": "palm_reject_nanodet_shufflenetv2_x1__8t__cann8.0.0.om"
+      },
+      "validation_pending": true
     }
   ]
 }

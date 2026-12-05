@@ -10,7 +10,7 @@ TORCH_AVAILABLE = importlib.util.find_spec("torch") is not None
 if TORCH_AVAILABLE:
     import torch
 
-    from tools.export.compnet_static import build_static_compnet
+    from palmprint_tools.export.compnet_static import build_static_compnet
 else:
     torch = None
     build_static_compnet = None

@@ -168,7 +168,7 @@ class TemplateStoreTests(unittest.TestCase):
             if os.name != "nt":
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
-    def test_manual_test_store_ignores_encryption_settings(self) -> None:
+    def test_test_store_ignores_encryption_settings(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             key_path = root / "template.key"
@@ -190,7 +190,7 @@ class TemplateStoreTests(unittest.TestCase):
             self.assertEqual(codes.shape, (3, 2))
             self.assertEqual(metadata[0]["user_name"], "Alice")
 
-    def test_readiness_reports_plaintext_manual_test_policy(self) -> None:
+    def test_readiness_reports_plaintext_test_policy(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             store = TemplateStore(root, require_encryption=True, defer_key_error=True)

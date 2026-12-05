@@ -6,12 +6,17 @@ import type {
   CandidateRunResult,
   CandidateRuntimeOption,
   CameraDevice,
+  ComparisonRequest,
+  ComparisonRow,
+  ComparisonTask,
   DatasetOption,
   DetectorOption,
   EnrollmentSession,
   EvaluationRequest,
   EvaluationTask,
   HealthStatus,
+  LiveCameraAnalysisResult,
+  ManualPalmSampleResult,
   MatchItem,
   ModelArtifact,
   ModelInventoryData,
@@ -59,6 +64,9 @@ const numberValue = (value: unknown, fallback = 0): number => {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
 };
+
+const finiteNumber = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 const boolValue = (value: unknown, fallback = false): boolean =>
   typeof value === "boolean" ? value : fallback;
@@ -177,8 +185,8 @@ const normalizeModel = (value: unknown): ModelOption => {
     license: stringValue(item.license || asRecord(item.license).spdx) || undefined,
     source: stringValue(item.source_url || sourceInfo.url || item.source) || undefined,
     revision: stringValue(item.source_revision || sourceInfo.revision || item.revision) || undefined,
-    // Fail closed: an omitted backend/precision claim remains unavailable
-    // instead of being upgraded to an NPU production model in the browser.
+    // Fail closed: an omitted backend, precision, or task-adapter claim remains
+    // unavailable instead of being inferred from any deployment mode.
     availableBackends: backendSource.includes("npu") ? ["npu"] as BackendId[] : [],
     precisionOptions: precisionSource.includes("mixed_fp16") ? ["mixed_fp16"] as PrecisionId[] : [],
     conversionOnly: boolValue(item.conversion_only || item.conversionOnly),
@@ -190,17 +198,16 @@ const normalizeModel = (value: unknown): ModelOption => {
     trainingDomains: list(item, "training_domains", "trainingDomains").map(String),
     weightStatus: stringValue(item.weight_status) || undefined,
     npuStatus: stringValue(item.npu_status) || undefined,
-    eligibilityReason: stringValue(item.eligibility_reason) || undefined,
-    threshold: item.threshold === undefined ? undefined : numberValue(item.threshold),
-    manualTestPending: boolValue(item.manual_test_pending),
-    admissionStatus: stringValue(item.admission_status) || undefined,
-    admissionReasons: uniqueText([
-      ...list(item, "admission_reasons"),
-      item.eligibility_reason,
-      ...list(assetStatus, "reasons"),
-    ]),
-    productionEnabled: optionalBool(item.production_enabled),
-    productionListed: optionalBool(item.production_listed),
+    eligibilityReason: stringValue(item.runtime_reason || item.eligibility_reason) || undefined,
+    runtimeReason: stringValue(item.runtime_reason) || undefined,
+    knownIssues: list(item, "known_issues").map(String),
+    threshold: (() => {
+      const value = typeof item.threshold === "object" && item.threshold !== null
+        ? asRecord(item.threshold).value
+        : item.threshold;
+      const threshold = numberValue(value, Number.NaN);
+      return Number.isFinite(threshold) ? threshold : undefined;
+    })(),
     comparisonScope: stringValue(item.comparison_scope) || undefined,
     conversion: asRecord(item.conversion),
     artifacts: normalizeArtifacts(item.artifacts || asRecord(item.weights).artifacts),
@@ -211,6 +218,7 @@ const normalizeModel = (value: unknown): ModelOption => {
 const normalizeDetector = (value: unknown): DetectorOption => {
   const item = asRecord(value);
   const sourceInfo = asRecord(item.source);
+  const artifactStatus = asRecord(item.artifact_status);
   const geometry = stringValue(item.geometry);
   if (geometry !== "palm_letterbox") {
     throw new Error(`不支持的检测器输入几何：${geometry || "missing"}`);
@@ -224,6 +232,7 @@ const normalizeDetector = (value: unknown): DetectorOption => {
     catalogStatus: stringValue(item.catalog_status) || undefined,
     available: boolValue(item.available),
     runnable: optionalBool(item.runnable),
+    fileReady: boolValue(item.file_present ?? artifactStatus.file_present),
     reason: stringValue(item.reason) || undefined,
     source: stringValue(sourceInfo.url || item.source) || undefined,
     revision: stringValue(sourceInfo.revision || item.revision) || undefined,
@@ -252,13 +261,8 @@ const normalizeCandidate = (value: unknown): CandidateOption => {
     modality: stringValue(item.modality) || undefined,
     license: stringValue(item.license || item.weight_license || asRecord(item.license).spdx) || undefined,
     comparisonScope: stringValue(item.comparison_scope) || undefined,
-    admissionStatus: stringValue(item.admission_status) || undefined,
-    admissionReasons: uniqueText([
-      ...list(item, "admission_reasons"),
-      item.eligibility_reason,
-    ]),
-    productionEnabled: optionalBool(item.production_enabled),
-    productionListed: optionalBool(item.production_listed),
+    validationPending: boolValue(item.validation_pending),
+    knownIssues: list(item, "known_issues").map(String),
     conversion: asRecord(item.conversion),
     artifacts: normalizeArtifacts(item.artifacts || asRecord(item.weights).artifacts),
     weightStatus: stringValue(item.weight_status) || undefined,
@@ -278,7 +282,6 @@ const normalizeCandidate = (value: unknown): CandidateOption => {
     metrics: Object.fromEntries(Object.entries(metrics).map(([key, metric]) => [key, metric === null ? null : typeof metric === "number" ? metric : stringValue(metric)])),
     performance: Object.fromEntries(Object.entries(performance).map(([key, metric]) => [key, metric === null ? null : typeof metric === "number" ? metric : stringValue(metric)])),
     naReasons: Object.fromEntries(Object.entries(asRecord(item.na_reasons)).map(([key, reason]) => [key, stringValue(reason)])),
-    manualTestPending: boolValue(item.manual_test_pending),
     diagnosticStatus: stringValue(item.diagnostic_status) || undefined,
     diagnosticBlockingCategories: list(item, "diagnostic_blocking_categories").map(String),
   };
@@ -314,14 +317,14 @@ const normalizeModelInventoryItem = (value: unknown): ModelInventoryItem => {
   const runnable = boolValue(item.runnable);
   const available = boolValue(item.available);
   const reasons = uniqueText([
-    ...list(item, "reasons", "admission_reasons"),
+    ...list(item, "reasons"),
     item.reason,
     item.eligibility_reason,
   ]);
-  const membershipSource = item.manifest_membership ?? item.manifestMembership;
-  const manifestMembership = Array.isArray(membershipSource)
-    ? membershipSource.map(textValue).filter(Boolean)
-    : [textValue(membershipSource)].filter(Boolean);
+  const artifacts = normalizeArtifacts(item.artifacts);
+  const fileReady = artifacts.some(({ fields }) =>
+    fields.file_present === true || fields.exists === true || fields.available === true,
+  );
   return {
     id,
     displayName: stringValue(item.display_name || item.displayName || item.name, id),
@@ -336,16 +339,14 @@ const normalizeModelInventoryItem = (value: unknown): ModelInventoryItem => {
     source: stringValue(item.source || asRecord(item.source).url) || undefined,
     revision: stringValue(item.revision || asRecord(item.source).revision) || undefined,
     license: stringValue(item.license || asRecord(item.license).spdx) || undefined,
-    productionAdmitted: boolValue(item.production_admitted ?? item.productionAdmitted),
-    manualTestPending: boolValue(item.manual_test_pending ?? item.manualTestPending),
-    executionScope: stringValue(item.execution_scope || item.executionScope, "inventory_only"),
     available,
     runnable,
+    fileReady,
+    threshold: finiteNumber(item.threshold),
+    thresholdSource: stringValue(item.threshold_source || item.thresholdSource) || undefined,
     reasons,
-    artifacts: normalizeArtifacts(item.artifacts),
-    manifestMembership: manifestMembership.length ? manifestMembership : ["未声明"],
+    artifacts,
     status: stringValue(item.status) || (runnable ? "runnable" : available ? "available" : "unavailable"),
-    admissionStatus: stringValue(item.admission_status) || undefined,
     comparisonScope: stringValue(item.comparison_scope) || undefined,
     conversion: asRecord(item.conversion),
   };
@@ -354,24 +355,20 @@ const normalizeModelInventoryItem = (value: unknown): ModelInventoryItem => {
 const normalizeModelInventory = (value: unknown): ModelInventoryData => {
   const item = payload(value);
   const counts = asRecord(item.counts);
+  const items = list(item, "items", "models").map(normalizeModelInventoryItem);
   return {
-    items: list(item, "items", "models").map(normalizeModelInventoryItem),
-    releaseProfile: stringValue(item.release_profile || item.releaseProfile) || undefined,
+    items,
     releaseId: stringValue(item.release_id || item.releaseId) || undefined,
-    manualTestModelIds: list(item, "manual_test_model_ids").map(String),
     archivedCandidateIds: list(item, "archived_candidate_ids").map(String),
     archivedCount: numberValue(item.archived_count),
     counts: Object.keys(counts).length ? {
       total: numberValue(counts.total),
       categories: Object.fromEntries(Object.entries(asRecord(counts.categories)).map(([key, count]) => [key, numberValue(count)])),
-      manifestMembership: Object.fromEntries(Object.entries(asRecord(counts.manifest_membership)).map(([key, count]) => [key, numberValue(count)])),
-      executionScope: Object.fromEntries(Object.entries(asRecord(counts.execution_scope)).map(([key, count]) => [key, numberValue(count)])),
       taskTypes: Object.fromEntries(Object.entries(asRecord(counts.task_types)).map(([key, count]) => [key, numberValue(count)])),
       available: numberValue(counts.available),
       runnable: numberValue(counts.runnable),
+      fileReady: items.filter((entry) => entry.fileReady).length,
     } : undefined,
-    testExecutionEnabled: item.test_execution_enabled === undefined ? undefined : boolValue(item.test_execution_enabled),
-    testEndpoint: stringValue(item.test_endpoint) || undefined,
   };
 };
 
@@ -382,8 +379,6 @@ const normalizeCandidateInventory = (value: unknown): CandidateInventoryData => 
     activeCandidateIds: list(item, "active_candidate_ids").map(String),
     archivedCandidateIds: list(item, "archived_candidate_ids").map(String),
     archivedCount: numberValue(item.archived_count),
-    releaseProfile: stringValue(item.release_profile) || undefined,
-    manualTestModelIds: list(item, "manual_test_model_ids").map(String),
   };
 };
 
@@ -453,7 +448,10 @@ const normalizeCamera = (value: unknown): CameraDevice => {
   };
 };
 
-const normalizeRecognitionHand = (value: unknown): RecognitionResult["hands"][number] => {
+const normalizeRecognitionHand = (
+  value: unknown,
+  fallback: Pick<RecognitionResult, "threshold" | "thresholdSource" | "calibrationStatus"> = {},
+): RecognitionResult["hands"][number] => {
   const item = payload(value);
   const matches = list(item, "matches", "top_k").map((entry): MatchItem => {
     const match = asRecord(entry);
@@ -478,6 +476,9 @@ const normalizeRecognitionHand = (value: unknown): RecognitionResult["hands"][nu
     accepted: item.accepted === undefined ? undefined : item.accepted === null ? null : boolValue(item.accepted),
     outcome: stringValue(item.outcome) || undefined,
     score: item.score === undefined ? undefined : numberValue(item.score),
+    threshold: finiteNumber(item.threshold) ?? finiteNumber(decision.threshold) ?? fallback.threshold,
+    thresholdSource: stringValue(item.threshold_source || decision.threshold_source) || fallback.thresholdSource,
+    calibrationStatus: stringValue(item.calibration_status || decision.calibration_status) || fallback.calibrationStatus,
     palmId: stringValue(item.palm_id || item.user_id) || undefined,
     personId: stringValue(item.person_id) || undefined,
     displayName: stringValue(item.display_name || item.user_name || item.userName) || undefined,
@@ -507,17 +508,21 @@ const normalizeRecognitionHand = (value: unknown): RecognitionResult["hands"][nu
       palmProbability: numberValue(palmGate.palm_probability),
       rejectProbability: numberValue(palmGate.reject_probability),
       threshold: numberValue(palmGate.threshold),
+      thresholdSource: stringValue(palmGate.threshold_source) || undefined,
       passed: boolValue(palmGate.passed),
+      confirmation: Object.keys(asRecord(palmGate.confirmation)).length ? {
+        modelId: stringValue(asRecord(palmGate.confirmation).model_id, "palm_confirmation"),
+        palmProbability: numberValue(asRecord(palmGate.confirmation).palm_probability),
+        rejectProbability: numberValue(asRecord(palmGate.confirmation).reject_probability),
+        threshold: numberValue(asRecord(palmGate.confirmation).threshold),
+        passed: boolValue(asRecord(palmGate.confirmation).passed),
+      } : undefined,
     } : undefined,
     decision: Object.keys(decision).length ? {
       identityScore: numberValue(decision.identity_score),
       palmProbability: decision.palm_probability === null || decision.palm_probability === undefined
         ? undefined : numberValue(decision.palm_probability),
-      fusedScore: decision.fused_score === null || decision.fused_score === undefined
-        ? undefined : numberValue(decision.fused_score),
       threshold: numberValue(decision.threshold),
-      identityWeight: numberValue(decision.identity_weight),
-      palmWeight: numberValue(decision.palm_weight),
     } : undefined,
     matches,
     timing: Object.fromEntries(
@@ -528,16 +533,55 @@ const normalizeRecognitionHand = (value: unknown): RecognitionResult["hands"][nu
 
 const normalizeRecognition = (value: unknown): RecognitionResult => {
   const item = payload(value);
+  const threshold = finiteNumber(item.threshold);
+  const thresholdSource = stringValue(item.threshold_source) || undefined;
+  const calibrationStatus = stringValue(item.calibration_status) || undefined;
   return {
     status: stringValue(item.status),
     detectorId: stringValue(item.detector_id) || undefined,
+    threshold,
+    thresholdSource,
+    calibrationStatus,
     captureResolution: stringValue(item.capture_resolution) || undefined,
     previewResolution: stringValue(item.preview_resolution) || undefined,
     detectionCount: numberValue(item.detection_count),
-    hands: list(item, "hands").map(normalizeRecognitionHand),
+    hands: list(item, "hands").map((hand) =>
+      normalizeRecognitionHand(hand, { threshold, thresholdSource, calibrationStatus }),
+    ),
     previewUrl: urlForImage(item.preview_url),
     roiPipelineId: stringValue(item.roi_pipeline_id) || undefined,
     timing: Object.fromEntries(Object.entries(asRecord(item.timing)).map(([key, timing]) => [key, numberValue(timing)])),
+  };
+};
+
+const normalizeLiveCameraAnalysis = (value: unknown): LiveCameraAnalysisResult => {
+  const item = payload(value);
+  const result = normalizeRecognition(item);
+  const frameId = stringValue(item.frame_id);
+  const previewUrl = urlForImage(item.preview_url);
+  const captureResolution = stringValue(item.capture_resolution);
+  const previewResolution = stringValue(item.preview_resolution);
+  if (!frameId || !previewUrl || !captureResolution || !previewResolution) {
+    throw new ApiError("实时分析响应缺少同帧标识或预览图像。", 502);
+  }
+  const stream = asRecord(item.stream);
+  return {
+    ...result,
+    frameId,
+    frameTimestampNs: numberValue(item.frame_timestamp_ns),
+    previewUrl,
+    captureResolution,
+    previewResolution,
+    requestedCaptureFps: item.requested_capture_fps === undefined
+      ? undefined : numberValue(item.requested_capture_fps),
+    captureFps: item.capture_fps === null || item.capture_fps === undefined
+      ? undefined : numberValue(item.capture_fps),
+    stream: Object.keys(stream).length ? {
+      queuedFrames: numberValue(stream.queued_frames),
+      capturedFrames: numberValue(stream.captured_frames),
+      deliveredFrames: numberValue(stream.delivered_frames),
+      queueCapacity: numberValue(stream.queue_capacity),
+    } : undefined,
   };
 };
 
@@ -603,6 +647,36 @@ const normalizeTemplates = (value: unknown): TemplateItem[] => {
   });
 };
 
+const normalizeComparisonRow = (value: unknown, index: number): ComparisonRow => {
+  const item = asRecord(value);
+  const metrics = asRecord(item.metrics);
+  return {
+    modelId: stringValue(item.model_id || item.modelId || item.id, `model-${index + 1}`),
+    displayName: stringValue(item.display_name || item.displayName || item.model_id || item.id, `模型 ${index + 1}`),
+    status: stringValue(item.status, "unknown"),
+    reason: stringValue(item.reason || item.error) || undefined,
+    metrics: Object.fromEntries(Object.entries(metrics).map(([key, metric]) => [
+      key,
+      metric === null || typeof metric === "number" || typeof metric === "string" || typeof metric === "boolean"
+        ? metric
+        : textValue(metric),
+    ])),
+  };
+};
+
+const normalizeComparison = (value: unknown): ComparisonTask => {
+  const item = payload(value);
+  return {
+    id: stringValue(item.id || item.comparison_id || item.comparisonId),
+    status: stringValue(item.status, "queued"),
+    progress: Math.min(1, Math.max(0, numberValue(item.progress))),
+    message: stringValue(item.message) || undefined,
+    datasetId: stringValue(item.dataset_id || item.datasetId) || undefined,
+    rows: list(item, "rows").map(normalizeComparisonRow),
+    reportUrl: stringValue(item.report_url || item.reportUrl) || undefined,
+  };
+};
+
 const normalizeEvaluation = (value: unknown): EvaluationTask => {
   const item = payload(value);
   const performanceSource = asRecord(item.performance);
@@ -653,12 +727,10 @@ export const api = {
     return {
       appVersion: stringValue(item.app_version || item.version) || undefined,
       releaseId: stringValue(item.release_id) || undefined,
-      releaseProfile: stringValue(item.release_profile) || undefined,
       models: list(item, "models").map(normalizeModel),
       detectors: list(item, "detectors").map(normalizeDetector),
       datasets: list(item, "datasets").map(normalizeDataset),
       candidates: list(item, "candidates").map(normalizeCandidate),
-      manualTestPendingModelIds: list(item, "manual_test_pending_model_ids").map(String),
       modelInventory: list(item, "model_inventory").map(normalizeModelInventoryItem),
       defaults: {
         modelId: stringValue(defaults.model_id || defaults.modelId),
@@ -667,6 +739,11 @@ export const api = {
         backend: "npu",
         precision: stringValue(defaults.precision, "mixed_fp16") as PrecisionId,
         threshold: numberValue(defaults.threshold, 0.75),
+        thresholdSource: stringValue(defaults.threshold_source || defaults.thresholdSource) || undefined,
+        thresholdCalibrated: optionalBool(defaults.threshold_calibrated ?? defaults.thresholdCalibrated),
+        usePalmGate: optionalBool(defaults.use_palm_gate ?? defaults.usePalmGate),
+        palmGateThreshold: finiteNumber(defaults.palm_gate_threshold ?? defaults.palmGateThreshold),
+        palmGateThresholdSource: stringValue(defaults.palm_gate_threshold_source || defaults.palmGateThresholdSource) || undefined,
         cameraResolution: stringValue(defaults.camera_resolution || defaults.cameraResolution, "1280x720"),
       },
     };
@@ -677,11 +754,10 @@ export const api = {
     return {
       status: stringValue(item.status, "unknown"),
       message: stringValue(item.message || item.detail) || undefined,
-      releaseProfile: stringValue(item.release_profile) || undefined,
       transportReady: item.transport_ready === undefined ? undefined : boolValue(item.transport_ready),
       runtimeImportable: item.runtime_importable === undefined ? undefined : boolValue(item.runtime_importable),
       modelReady: item.model_ready === undefined ? undefined : boolValue(item.model_ready),
-      admittedModelIds: list(item, "admitted_model_ids").map(String),
+      runnableModelIds: list(item, "runnable_model_ids").map(String),
     };
   },
 
@@ -745,7 +821,35 @@ export const api = {
     form.append("precision", config.precision);
     form.append("threshold", String(config.threshold));
     form.append("assume_roi", String(config.assumeRoi));
+    form.append("use_palm_gate", String(config.usePalmGate));
+    form.append("palm_gate_threshold", String(config.palmGateThreshold));
     return normalizeRecognition(await request<unknown>("/api/recognitions", { method: "POST", body: form, signal }));
+  },
+
+  async analyzeLiveCamera(
+    device: string,
+    resolution: string,
+    config: RecognitionConfig,
+    session?: string,
+    signal?: AbortSignal,
+  ): Promise<LiveCameraAnalysisResult> {
+    const query = new URLSearchParams();
+    if (session) query.set("session", session);
+    const suffix = query.size ? `?${query.toString()}` : "";
+    return normalizeLiveCameraAnalysis(
+      await json<unknown>(`/api/cameras/${encodeURIComponent(device)}/live-analysis${suffix}`, "POST", {
+        model_id: config.modelId,
+        detector_id: config.detectorId,
+        palm_gate_id: config.palmGateId,
+        backend: config.backend,
+        precision: config.precision,
+        threshold: config.threshold,
+        assume_roi: false,
+        use_palm_gate: config.usePalmGate,
+        palm_gate_threshold: config.palmGateThreshold,
+        resolution,
+      }, signal),
+    );
   },
 
   async detectCamera(device: string, resolution: string, detectorId: string, session?: string, signal?: AbortSignal): Promise<RecognitionResult> {
@@ -758,6 +862,37 @@ export const api = {
         detector_id: detectorId,
       }, signal,
     ));
+  },
+
+  async saveManualPalmSample(
+    device: string,
+    resolution: string,
+    label: "palm" | "back",
+    session?: string,
+    signal?: AbortSignal,
+  ): Promise<ManualPalmSampleResult> {
+    const query = new URLSearchParams();
+    if (session) query.set("session", session);
+    const suffix = query.size ? `?${query.toString()}` : "";
+    const item = await json<JsonRecord>(
+      `/api/cameras/${encodeURIComponent(device)}/manual-samples${suffix}`,
+      "POST",
+      { resolution, label },
+      signal,
+    );
+    return {
+      ok: boolValue(item.ok),
+      label: stringValue(item.label) as "palm" | "back",
+      meaning: stringValue(item.meaning),
+      createdAt: numberValue(item.created_at),
+      path: stringValue(item.path),
+      metadataPath: stringValue(item.metadata_path),
+      relativePath: stringValue(item.relative_path),
+      width: numberValue(item.width),
+      height: numberValue(item.height),
+      bytes: numberValue(item.bytes),
+      sha256: stringValue(item.sha256),
+    };
   },
 
   async recognizeCamera(device: string, resolution: string, config: RecognitionConfig, session?: string, signal?: AbortSignal): Promise<RecognitionResult> {
@@ -775,6 +910,8 @@ export const api = {
         // V4L2 supplies a full frame.  The server repeats this guard for
         // direct or cached clients, but send the correct contract as well.
         assume_roi: false,
+        use_palm_gate: config.usePalmGate,
+        palm_gate_threshold: config.palmGateThreshold,
         resolution,
       }, signal),
     );
@@ -803,7 +940,8 @@ export const api = {
         detector_id: config.detectorId,
         backend: config.backend,
         precision: config.precision,
-        // Automatic enrollment always starts from full camera frames.
+        // Automatic enrollment starts from full camera frames. Its current
+        // algorithm does not run the recognition palm classifier.
         assume_roi: false,
         display_name: identity.displayName || undefined,
         mode: identity.mode,
@@ -910,6 +1048,27 @@ export const api = {
 
   evaluationReportUrl(taskId: string): string {
     return `/api/evaluations/${encodeURIComponent(taskId)}/report`;
+  },
+
+  async startComparison(requestBody: ComparisonRequest): Promise<ComparisonTask> {
+    return normalizeComparison(
+      await json<unknown>("/api/comparisons", "POST", {
+        candidate_ids: requestBody.modelIds,
+        dataset_id: requestBody.datasetId,
+        precision: "mixed_fp16",
+        max_identities: requestBody.maxIdentities,
+      }),
+    );
+  },
+
+  async comparison(comparisonId: string, signal?: AbortSignal): Promise<ComparisonTask> {
+    return normalizeComparison(
+      await json<unknown>(`/api/comparisons/${encodeURIComponent(comparisonId)}`, "GET", undefined, signal),
+    );
+  },
+
+  comparisonReportUrl(comparisonId: string): string {
+    return `/api/comparisons/${encodeURIComponent(comparisonId)}/report`;
   },
 
   async systemStatus(): Promise<SystemStatus> {

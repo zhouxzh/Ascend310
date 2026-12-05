@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from tools.offline.generate_synthetic_roi import ROI_SIZE, synthetic_roi, write_pgm
+from palmprint_tools.offline.generate_synthetic_roi import ROI_SIZE, synthetic_roi, write_pgm
 
 
 class SyntheticRoiTests(unittest.TestCase):

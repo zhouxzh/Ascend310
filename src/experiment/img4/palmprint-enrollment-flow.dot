@@ -1,0 +1,22 @@
+digraph palmprint_enrollment_flow {
+  graph [rankdir=TB, fontname="Microsoft YaHei", fontsize=18, label="注册：5个合格样本形成一组模板", labelloc=t, size="8.2,5.8", ratio="compress", dpi=160, pad="0.14", nodesep="0.5", ranksep="0.28", splines=polyline, bgcolor=white];
+  node [fontname="Microsoft YaHei", fontsize=16, margin="0.14,0.10", height="0.5", shape=box, style="rounded,filled", fillcolor="#F1F5F9", color="#607D8B"];
+  edge [fontname="Microsoft YaHei", fontsize=13, color="#546E7A", arrowsize="0.7"];
+  identity [label="建立注册会话\n填写身份与掌侧、选择模式", fillcolor="#EAF2FF"];
+  capture [label="采集一只手的画面\n人工核实掌心朝向", fillcolor="#FFF4E5"];
+  check [label="检测、ROI与质量检查\n注册未调用掌心／手背分类", fillcolor="#FFF4E5"];
+  count [label="已累计5个合格样本？\n不足5个则继续采集"];
+  self [label="自助模式\n满5张后自动提交", fillcolor="#EAF2FF"];
+  assisted [label="辅助模式\n人工审阅后确认提交", fillcolor="#EAF2FF"];
+  save [label="NPU编码5个ROI\n保存／更新模板", fillcolor="#EAF6EE"];
+  identity -> capture -> check;
+  check -> count [label="合格"];
+  check -> capture [label="不合格：调整后重采", constraint=false, color="#B65B57"];
+  count -> capture [label="不足5个", constraint=false];
+  count -> self [label="自助"];
+  count -> assisted [label="辅助"];
+  { rank=same; self; assisted; }
+  self -> save;
+  assisted -> save [label="确认"];
+  assisted -> capture [label="删除不合格样本后补采", constraint=false, color="#B65B57"];
+}

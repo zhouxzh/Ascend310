@@ -43,19 +43,22 @@ MIN_SHARPNESS = 30.0
 MIN_ROI_BRIGHTNESS = 12.0
 MAX_ROI_BRIGHTNESS = 245.0
 MAX_CLIPPED_RATIO = 0.35
-MIN_ENROLL_SAMPLES = 3
+MIN_ENROLL_SAMPLES = 5
 MAX_ENROLL_SAMPLES = 5
 TOP_K = 5
-DEFAULT_THRESHOLD = 0.75
-MANUAL_TEST_DEFAULT_THRESHOLD = 0.60
+# This is an initial value, not a model-quality claim. The API returns its
+# source with every decision so callers can distinguish it from measured
+# calibration.
+DEFAULT_THRESHOLD = 0.60
+DEFAULT_THRESHOLD_SOURCE = "teaching_default_uncalibrated"
+SUPPORTED_BACKEND = "npu"
+SUPPORTED_PRECISION = "mixed_fp16"
 PALM_REJECT_GATE_ID = "palm_reject_efficientnet_b0"
 PALM_REJECT_GATE_IDS = (
     "palm_reject_efficientnet_b0",
     "palm_reject_lcnet_100",
     "palm_reject_nanodet_shufflenetv2_x1",
 )
-PALM_REJECT_SAFETY_THRESHOLD = 0.20
-
 # The automatic registration worker owns the V4L2 session.  These are
 # deliberately conservative defaults for a USB visible-light camera and can
 # be tuned through a future calibration release without changing templates.
@@ -108,7 +111,7 @@ def _float_environment(name: str, default: str, *, minimum: float | None = None)
 
 
 # HTTP evaluation is deliberately bounded. Full-dataset campaigns belong to
-# ``tools.offline`` and must not occupy the interactive NPU worker indefinitely
+# ``palmprint_tools.offline`` and must not occupy the interactive NPU worker indefinitely
 # or grow ``reports/runs`` without limit.
 JOB_TIMEOUT_SECONDS = _integer_environment(
     "PALMPRINT_JOB_TIMEOUT_SECONDS", "900", minimum=10
@@ -124,26 +127,18 @@ MAX_API_REPORT_BYTES = _integer_environment(
 )
 
 
-# The production contract is intentionally explicit.  Offline CPU/EDCC tools
-# may still import the compatibility constants below, but the FastAPI boundary
-# must only accept this pair.
-PRODUCTION_BACKEND = "npu"
-PRODUCTION_PRECISION = "mixed_fp16"
-RELEASE_PROFILE = _environment("PALMPRINT_PROFILE", "production").strip().lower()
-MANUAL_TEST_PROFILE = "manual_test"
-MANUAL_TEST_MODEL_IDS = (
-    "compnet_tongji_600",
-    "compnet_iitd_460",
-    "compnet_rest_358",
-    "compnet_xjtu_flash_200",
-    "compnet_xjtu_natural_200",
+# ``test`` is a display label for this teaching workbench. It must never be
+# used to enable or disable algorithms, models, or decision semantics.
+WORKBENCH_MODE = "test"
+_requested_profile = _environment("PALMPRINT_PROFILE", WORKBENCH_MODE).strip().lower()
+if _requested_profile != WORKBENCH_MODE:
+    raise RuntimeError(
+        "PALMPRINT_PROFILE no longer selects production/manual behaviour. "
+        f"Set PALMPRINT_PROFILE={WORKBENCH_MODE!r}."
+    )
+PALM_GATE_DEFAULT_ENABLED = _boolean_environment(
+    "PALMPRINT_PALM_GATE_DEFAULT", "1"
 )
-
-
-def manual_test_enabled() -> bool:
-    """Return whether the frozen manual-test release channel is active."""
-
-    return RELEASE_PROFILE == MANUAL_TEST_PROFILE
 
 NPU_DEVICE_ID = _integer_environment("PALMPRINT_NPU_DEVICE", "0", minimum=0)
 SERVER_HOST = _environment("PALMPRINT_HOST", "0.0.0.0")
@@ -161,6 +156,18 @@ CAMERA_DEFAULT_DEVICE = _environment(
 CAMERA_DEFAULT_WIDTH = _integer_environment("PALMPRINT_CAMERA_WIDTH", "1280", minimum=1)
 CAMERA_DEFAULT_HEIGHT = _integer_environment("PALMPRINT_CAMERA_HEIGHT", "720", minimum=1)
 CAMERA_DEFAULT_FPS = _float_environment("PALMPRINT_CAMERA_FPS", "30", minimum=0.1)
+# Every live-analysis frame must be processed before the next source frame is
+# captured.  The C922 supports 5 FPS as its lowest 1920x1080 interval; the API
+# returns the negotiated V4L2 value as evidence.
+LIVE_ANALYSIS_CAPTURE_FPS = _float_environment(
+    "PALMPRINT_LIVE_ANALYSIS_FPS", "5", minimum=0.1
+)
+LIVE_ANALYSIS_QUEUE_MAX_FRAMES = _integer_environment(
+    "PALMPRINT_LIVE_ANALYSIS_QUEUE_MAX_FRAMES", "24", minimum=1
+)
+LIVE_ANALYSIS_FRAME_WAIT_SECONDS = _float_environment(
+    "PALMPRINT_LIVE_ANALYSIS_FRAME_WAIT_SECONDS", "10", minimum=0.1
+)
 
 # Camera detection frames contain biometric information. Continuous capture is
 # disabled by default and can only be enabled explicitly for a bounded board-side

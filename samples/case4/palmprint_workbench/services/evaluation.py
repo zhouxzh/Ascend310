@@ -1,9 +1,9 @@
-"""NPU-only evaluation services used by the production API.
+"""NPU-only evaluation services used by the teaching test API.
 
 This module intentionally contains the small evaluation surface needed by the
 interactive service. Research baselines, candidate adapters, and numerical
 cross-backend comparisons stay outside the serving package. Every entry point
-revalidates the production backend, precision, and registry admission so a
+revalidates the test backend, precision, task adapter, and model files so a
 caller cannot bypass the HTTP validation layer by invoking the service
 directly.
 """
@@ -30,13 +30,13 @@ import numpy as np
 
 from ..config import (
     BENCHMARK_SEED,
-    PRODUCTION_BACKEND,
-    PRODUCTION_PRECISION,
+    SUPPORTED_BACKEND,
+    SUPPORTED_PRECISION,
     REPORT_DIR,
     ROOT,
     ensure_runtime_dirs,
 )
-from ..domain.admission import resolve_runtime_model
+from ..domain.runtime_catalog import resolve_runtime_model
 from ..domain.datasets import audit_archive, audit_extracted, records
 from ..domain.metrics import benchmark_call, rank1_decision, timing_as_dict, verification_metrics
 from ..domain.preprocessing import PalmPreprocessor
@@ -52,24 +52,24 @@ _SAFE_STEM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 
 
 def _require_npu(backend: str, precision: str) -> None:
-    """Enforce the exact production inference contract."""
+    """Enforce the exact teaching test inference contract."""
 
-    if backend != PRODUCTION_BACKEND or precision != PRODUCTION_PRECISION:
+    if backend != SUPPORTED_BACKEND or precision != SUPPORTED_PRECISION:
         raise ValueError(
-            "Production evaluation supports only backend=npu and precision=mixed_fp16"
+            "Teaching evaluation supports only backend=npu and precision=mixed_fp16"
         )
 
 
-def _production_spec(model_id: str):
+def _teaching_spec(model_id: str):
     """Resolve an admitted embedding without consulting offline inventory."""
 
     spec = resolve_runtime_model(model_id, verify_assets=True)
     if spec.kind != "embedding":
-        raise ValueError(f"Production evaluation requires an embedding model: {model_id}")
+        raise ValueError(f"Teaching evaluation requires an embedding model: {model_id}")
     if spec.input_shape != (1, 1, 128, 128):
-        raise ValueError(f"Unsupported production input shape for {model_id}: {spec.input_shape}")
+        raise ValueError(f"Unsupported teaching input shape for {model_id}: {spec.input_shape}")
     if spec.metric != "cosine":
-        raise ValueError(f"Unsupported production metric for {model_id}: {spec.metric}")
+        raise ValueError(f"Unsupported teaching metric for {model_id}: {spec.metric}")
     return spec
 
 
@@ -83,13 +83,13 @@ def _build_adapter(model_id: str, backend: str, precision: str, threads: int) ->
     _require_npu(backend, precision)
     if int(threads) < 1:
         raise ValueError("threads must be >= 1")
-    return _create_npu_adapter(_production_spec(model_id), threads)
+    return _create_npu_adapter(_teaching_spec(model_id), threads)
 
 
 def _create_npu_adapter(spec: Any, threads: int) -> PalmAdapter:
     if int(threads) < 1:
         raise ValueError("threads must be >= 1")
-    return create_adapter(spec, PRODUCTION_BACKEND, PRODUCTION_PRECISION, threads=threads)
+    return create_adapter(spec, SUPPORTED_BACKEND, SUPPORTED_PRECISION, threads=threads)
 
 
 def _read_roi(path: Path) -> np.ndarray:
@@ -233,7 +233,7 @@ def performance_benchmark(
     """Measure the admitted OM's model and end-to-end NPU pipeline latency."""
 
     _require_npu(backend, precision)
-    spec = _production_spec(model_id)
+    spec = _teaching_spec(model_id)
     cv2.setNumThreads(max(1, int(threads)))
     adapter: PalmAdapter | None = None
     result: dict[str, Any] | None = None
@@ -259,8 +259,8 @@ def performance_benchmark(
         probe = adapter.encode(roi)
         result = {
             "model_id": model_id,
-            "backend": PRODUCTION_BACKEND,
-            "precision": PRODUCTION_PRECISION,
+            "backend": SUPPORTED_BACKEND,
+            "precision": SUPPORTED_PRECISION,
             "cpu_threads": None,
             "warmup": warmup,
             "loops": loops,
@@ -375,7 +375,7 @@ def _domain_relation(model_id: str, dataset_id: str) -> dict[str, str]:
     return {
         "classification": "cross_domain_evaluation",
         "warning": (
-            "The production NPU model's training-domain relation must be interpreted "
+            "The teaching NPU model's training-domain relation must be interpreted "
             "from its registry evidence."
         ),
     }
@@ -409,8 +409,8 @@ def evaluate_dataset(
 
     _require_npu(backend, precision)
     # Resolve before touching the dataset so an unknown or unadmitted model
-    # cannot produce a report that looks like a production result.
-    production_spec = _production_spec(model_id)
+    # cannot produce a report that looks like a quality result.
+    teaching_spec = _teaching_spec(model_id)
     archive_audit = audit_archive(dataset_id)
     extracted_audit = audit_extracted(dataset_id, spectrum)
     if not archive_audit.get("integrity_ok"):
@@ -436,7 +436,7 @@ def evaluate_dataset(
     }
     started = time.perf_counter()
     try:
-        adapter = _create_npu_adapter(production_spec, threads)
+        adapter = _create_npu_adapter(teaching_spec, threads)
         for index, item in enumerate(chosen):
             encoded[item.identity][item.session].append(adapter.encode(_read_roi(item.path)).code)
             if progress and (index % 20 == 0 or index + 1 == len(chosen)):
@@ -474,8 +474,8 @@ def evaluate_dataset(
         )
         result = {
             "model_id": model_id,
-            "backend": PRODUCTION_BACKEND,
-            "precision": PRODUCTION_PRECISION,
+            "backend": SUPPORTED_BACKEND,
+            "precision": SUPPORTED_PRECISION,
             "dataset_id": dataset_id,
             "spectrum": spectrum if dataset_id == "polyu" else None,
             "seed": BENCHMARK_SEED,
@@ -546,12 +546,12 @@ def _flatten(value: Any, prefix: str = "") -> dict[str, Any]:
 
 
 def _validate_report_contract(value: Any) -> None:
-    """Reject a report carrying a non-production inference contract."""
+    """Reject a report carrying a non-teaching test inference contract."""
 
     if isinstance(value, dict):
-        if "backend" in value and value["backend"] != PRODUCTION_BACKEND:
+        if "backend" in value and value["backend"] != SUPPORTED_BACKEND:
             raise ValueError("Production reports may contain only backend=npu")
-        if "precision" in value and value["precision"] != PRODUCTION_PRECISION:
+        if "precision" in value and value["precision"] != SUPPORTED_PRECISION:
             raise ValueError("Production reports may contain only precision=mixed_fp16")
         for item in value.values():
             _validate_report_contract(item)

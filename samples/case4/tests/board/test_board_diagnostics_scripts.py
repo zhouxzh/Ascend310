@@ -13,12 +13,11 @@ class BoardDiagnosticsScriptTests(unittest.TestCase):
     def test_shell_diagnostics_are_not_formal_release_entries(self) -> None:
         shell_sources = list(ROOT.glob("*.sh"))
         shell_sources += list((ROOT / "palmprint_workbench").rglob("*.sh"))
-        shell_sources += list((ROOT / "tools").rglob("*.sh"))
+        shell_sources += list((ROOT / "palmprint_tools").rglob("*.sh"))
         self.assertEqual(shell_sources, [])
-        self.assertIn("legacy_shell", (ROOT / ".gitignore").read_text(encoding="utf-8"))
 
     def test_python_lifecycle_probe_is_npu_only(self) -> None:
-        probe = (ROOT / "tools" / "board" / "acl_lifecycle_probe.py").read_text(encoding="utf-8")
+        probe = (ROOT / "palmprint_tools" / "board" / "acl_lifecycle_probe.py").read_text(encoding="utf-8")
         self.assertIn('create_adapter(spec, "npu", "mixed_fp16", threads=args.threads)', probe)
         self.assertIn('contains_biometric_data": False', probe)
         self.assertIn("shutdown_acl_runtime", probe)
@@ -27,16 +26,20 @@ class BoardDiagnosticsScriptTests(unittest.TestCase):
         self.assertIn("before_runtime_shutdown_final", probe)
 
     def test_python_trace_collector_is_available(self) -> None:
-        source = (ROOT / "tools" / "board" / "collect_npu_trace.py").read_text(encoding="utf-8")
+        source = (ROOT / "palmprint_tools" / "board" / "collect_npu_trace.py").read_text(encoding="utf-8")
         self.assertIn("npu-smi", source)
         self.assertIn("reports/system", source)
 
-    def test_runtime_asset_verifier_resolves_manual_test_models(self) -> None:
-        source = (ROOT / "tools" / "board" / "verify_runtime_assets.py").read_text(
+    def test_runtime_asset_verifier_uses_task_adapted_registry_models(self) -> None:
+        source = (ROOT / "palmprint_tools" / "board" / "verify_runtime_assets.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn("include_manual_test=manual_test_enabled()", source)
-        self.assertIn("manual_test_candidate_admission", source)
+        self.assertIn("selected = [spec.id for spec in registry.all()]", source)
+        self.assertIn(
+            "spec = registry.runtime_spec_for_board(registry.get_runtime(model_id))",
+            source,
+        )
+        self.assertIn("registry.candidate_runtime_readiness(", source)
 
 
 if __name__ == "__main__":

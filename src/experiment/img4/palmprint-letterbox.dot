@@ -1,0 +1,20 @@
+digraph palmprint_letterbox {
+  graph [rankdir=LR, fontname="Microsoft YaHei", fontsize=18, label="LetterBox：等比例缩放、补边与坐标还原", labelloc=t, size="8.5,4.8", ratio="compress", dpi=160, pad="0.14", nodesep="0.4", ranksep="0.4", splines=polyline, bgcolor=white];
+  node [fontname="Microsoft YaHei", fontsize=16, margin="0.12,0.10", height="0.5", shape=box, style="rounded,filled", fillcolor="#F1F5F9", color="#607D8B"];
+  edge [fontname="Microsoft YaHei", fontsize=13, color="#546E7A", arrowsize="0.7"];
+  source [label="原始帧\n640×480", width="1.7", height="1.27", fillcolor="#EAF2FF"];
+  resized [label="缩放后\n416×312\ns＝416/640＝0.65", width="2.0", height="1.5", fillcolor="#EAF6EE"];
+  padded [shape=plain, label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="8" COLOR="#607D8B">
+      <TR><TD BGCOLOR="#DEE3E8" HEIGHT="32">上补52像素</TD></TR>
+      <TR><TD BGCOLOR="#EAF6EE" HEIGHT="120" WIDTH="190">416×312图像<BR/>放入416×416画布</TD></TR>
+      <TR><TD BGCOLOR="#DEE3E8" HEIGHT="32">下补52像素</TD></TR>
+    </TABLE>>];
+  inverse [label="检测框坐标逆变换\nx＝x′/0.65\ny＝(y′−52)/0.65", fillcolor="#FFF4E5"];
+  clip [label="框坐标限制在\n原图范围", fillcolor="#EAF2FF"];
+  source -> resized [label="等比例缩放"];
+  resized -> padded [label="居中补边"];
+  padded -> inverse [label="检测框(x′, y′)"];
+  inverse -> clip;
+  { rank=same; inverse; clip; }
+}

@@ -32,6 +32,7 @@ interface ImageStageProps {
   coordinateResolution?: string;
   countdown?: number;
   statusOverlay?: ReactNode;
+  showBoxLabels?: boolean;
 }
 
 const LABEL_STAGE_PADDING = 8;
@@ -121,6 +122,7 @@ export function ImageStage({
   coordinateResolution,
   countdown,
   statusOverlay,
+  showBoxLabels = true,
 }: ImageStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState({width: 0, height: 0});
@@ -172,7 +174,7 @@ export function ImageStage({
           className={cx("image-stage__box", box.tone && `image-stage__box--${box.tone}`)}
           style={geometry}
           aria-label={`${box.label || "手掌"} ${box.index}`}
-        ><StageBoxLabel box={box} geometry={geometry} stageRef={stageRef} /></div>;
+        >{showBoxLabels ? <StageBoxLabel box={box} geometry={geometry} stageRef={stageRef} /> : null}</div>;
       })}
       {countdown !== undefined && countdown > 0 ? <div className="image-stage__countdown" role="status" aria-label={`采集倒计时 ${countdown} 秒`}>{countdown}</div> : null}
       <div className="image-stage__overlay image-stage__overlay--top"><span>{active ? "实时帧" : "输入画面"}</span><span className={error ? "stage-error" : active ? "live-dot" : ""}>{error ? "ERROR" : active ? "LIVE" : "READY"}</span></div>

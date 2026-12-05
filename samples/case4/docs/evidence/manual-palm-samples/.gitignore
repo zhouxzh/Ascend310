@@ -1,0 +1,9 @@
+# Raw palm/back images and per-image metadata are local-only biometric evidence.
+*.jpg
+*.jpeg
+*.png
+*.json
+!results-summary.json
+!compnet-cross-side-results.json
+!README.md
+!.gitignore

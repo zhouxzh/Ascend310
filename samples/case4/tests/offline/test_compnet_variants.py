@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from palmprint_workbench.config import ROOT
-from tools.export.prepare_models import (
+from palmprint_tools.export.prepare_models import (
     COMPNET_FEATURE_DIM,
     COMPNET_INPUT_SHAPE,
     COMPNET_VARIANT_IDS,
@@ -58,16 +58,16 @@ class CompNetVariantPathTests(unittest.TestCase):
             )
             self.assertEqual(
                 conversion["om_paths"]["mixed_fp16"],
-                f"models/om/{identifier}_mixed_fp16.om",
+                f"models/om/{identifier}__8t__cann8.0.0__mixed_fp16.om",
             )
             paths = compnet_variant_conversion_paths(identifier)
             self.assertEqual(paths["onnx"], ROOT / f"models/onnx/{identifier}.onnx")
             self.assertEqual(
-                paths["origin"], ROOT / f"models/om/{identifier}_origin.om"
+                paths["origin"], ROOT / f"models/om/{identifier}__8t__cann8.0.0__origin.om"
             )
             self.assertEqual(
                 paths["mixed_fp16"],
-                ROOT / f"models/om/{identifier}_mixed_fp16.om",
+                ROOT / f"models/om/{identifier}__8t__cann8.0.0__mixed_fp16.om",
             )
 
     def test_export_contract_constants_are_fixed_shape(self):

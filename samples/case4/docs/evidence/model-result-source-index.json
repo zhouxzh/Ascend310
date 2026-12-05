@@ -1,0 +1,538 @@
+{
+  "schema_version": 1,
+  "scope": "existing model result sources plus current board-refresh lifecycle reports; no new model pass is implied",
+  "sources": [
+    {
+      "path": "D:/Github/Ascend310-model-archive/case4-models-cleanup-20261127/single-palm-v001/20t/bundle/aggregate/summary.json",
+      "bytes": 45814,
+      "sha256": "49684d6baa356b1c3ad7cb640f5ca98794deaaf5f5d959ba32c32eb0133a031c"
+    },
+    {
+      "path": "samples/case4/reports/nanodet-sweep-20261116/final-summary.json",
+      "bytes": 16178,
+      "sha256": "f9555127ac12d05879f6640f40d258773e3ed831b9fed5faf8ce62504be546e8"
+    },
+    {
+      "path": "samples/case4/reports/nanodet-sweep-20261116/board-8t/om-fulltest/map-summary.json",
+      "bytes": 27652,
+      "sha256": "ea5f8782ffaf4063d4d189181a00b5f2d2fb66039a995505c2dc708914c613de"
+    },
+    {
+      "path": "samples/case4/reports/nanodet-sweep-20261116/board-20t/om-fulltest/map-summary.json",
+      "bytes": 27716,
+      "sha256": "49426c7b5a986ef8647149ee45c9b651f60244d54ed2f458611a9bfebbab4d03"
+    },
+    {
+      "path": "samples/case4/reports/runs/picodet-xs-20261116/final-summary.json",
+      "bytes": 2316,
+      "sha256": "dfb1c2f076df3b7340e3871b8ca922cec80de20ecf932f9e518016cba0c3d070"
+    },
+    {
+      "path": "samples/case4/reports/runs/eval_edcc_cpu_tongji.md",
+      "bytes": 14978,
+      "sha256": "a395eb93059d6d65f46cb7e68ea9e0753b714a7acb924bb4212226ca1343312e"
+    },
+    {
+      "path": "samples/case4/reports/runs/eval_edcc_cpu_polyu.md",
+      "bytes": 12577,
+      "sha256": "0a991f14ea4a8e5d1f198910605edd50df29bc6769ad4a8e6c007a9d01370d92"
+    },
+    {
+      "path": "samples/case4/reports/runs/eval_ccnet_cpu_tongji.md",
+      "bytes": 14927,
+      "sha256": "f88163d273ae1a5fa1be88d2141cca33df9464d0f4db270b3daf46c1a59b206d"
+    },
+    {
+      "path": "samples/case4/reports/runs/eval_ccnet_npu_tongji.md",
+      "bytes": 14918,
+      "sha256": "432b6a3f028f021762567d131d0391e428dd1a16d30f32df7d11597e4b482362"
+    },
+    {
+      "path": "samples/case4/reports/runs/eval_ccnet_npu_polyu.md",
+      "bytes": 12524,
+      "sha256": "1a5637159c2a1466678fd3b9485f61cfc2548f280bbc0f6475b3f63fa89c8cc7"
+    },
+    {
+      "path": "samples/case4/reports/runs/perf_ccnet_cpu_fp32_t1.json",
+      "bytes": 2366,
+      "sha256": "7e220abf316cdbc3a88a31b58de535927a60e507232bb1d1b07aa37a69e4d8cd"
+    },
+    {
+      "path": "samples/case4/reports/runs/perf_ccnet_cpu_fp32_t4.json",
+      "bytes": 2372,
+      "sha256": "b05e047511d7eedec2c374c1898ed1db38f15e655c4dddc77ef6f1f13d36d00a"
+    },
+    {
+      "path": "samples/case4/reports/runs/perf_ccnet_npu_mixed_fp16_t4.json",
+      "bytes": 2361,
+      "sha256": "96cca8a94f02c4def2efb77fc76c25fab4d5e31027118f81782dae198b93023b"
+    },
+    {
+      "path": "samples/case4/reports/runs/perf_compnet_cpu_fp32_t1.json",
+      "bytes": 2312,
+      "sha256": "f14fcfbc1ffa48946f1655afca8e1a20c1fb6f8d662968d9a10c93e7e6f36b57"
+    },
+    {
+      "path": "samples/case4/reports/runs/perf_compnet_cpu_fp32_t4.json",
+      "bytes": 2382,
+      "sha256": "1b893d1ab876bfb8d4abceb30da0628d50340d873769139305804d6afc09ecd9"
+    },
+    {
+      "path": "samples/case4/reports/runs/perf_compnet_npu_mixed_fp16_t4.json",
+      "bytes": 2294,
+      "sha256": "7e5abd4a9dfdffb73d1ab3d20fce797ab31c142c7ed689a2ef43196075d339fe"
+    },
+    {
+      "path": "samples/case4/reports/runs/perf_edcc_cpu_fp32_t1.json",
+      "bytes": 2294,
+      "sha256": "c817c3546aafc1fd5180fbe4d678cd1c351ef843db2bc7d0c7619fe15a8ebe4c"
+    },
+    {
+      "path": "samples/case4/reports/runs/perf_edcc_cpu_fp32_t4.json",
+      "bytes": 2247,
+      "sha256": "b37527917fadca7c94f98dc3c3267a09a07561e62a878e4e813171e3f9cdc6a6"
+    },
+    {
+      "path": "samples/case4/reports/runs/perf_edcc_cpu_mixed_fp16.json",
+      "bytes": 1525,
+      "sha256": "265f1a2194695bb90b766e9d6d296fd0b9fd3697d65a5d7e8b4618f1365da674"
+    },
+    {
+      "path": "samples/case4/docs/archive/05-candidate-weight-download-and-310b1-evaluation-20261008.md",
+      "bytes": 10666,
+      "sha256": "e55e6f8d74a0fc8f79bce892646bdde99847e12ca336b30c786d910459efdf24"
+    },
+    {
+      "path": "samples/case4/docs/evidence/om-deployment-validation-20260911.json",
+      "bytes": 4203,
+      "sha256": "8ee7cf3da13e94f7edc0ef1b1b6575d2da6d5d45724edec7baaabc23ded4447d"
+    },
+    {
+      "path": "samples/case4/docs/evidence/candidate-final-status-20260911.json",
+      "bytes": 4702,
+      "sha256": "0c1493fc8f8000331a83f722d57de42bf765804fc0db923dd4e65fec0f027a03"
+    },
+    {
+      "path": "samples/case4/reports/runs/palm-reject-classifier-20t-20261126/board-summary.json",
+      "bytes": 7499,
+      "sha256": "d6447a2cbcc2ba6a184061acc6446cdca6b2874d86aa03e47b054cd1d0eb2010"
+    },
+    {
+      "path": "samples/case4/reports/runs/palm-reject-classifier-20t-paired-20261126/comparison-summary.json",
+      "bytes": 12320,
+      "sha256": "5c5517ef2c6cb130f20bd687434e64a7deaa48c294e983c9bae4009bff33df94"
+    },
+    {
+      "path": "samples/case4/reports/runs/compare_ccnet_mixed_fp16_tongji.md",
+      "bytes": 316,
+      "sha256": "6f9313bd6bedc13c5fc98774bbe69c384a99d47f9c16ecb4011a6d18aaf3ef65"
+    },
+    {
+      "path": "samples/case4/reports/runs/compare_compnet_mixed_fp16_tongji.md",
+      "bytes": 320,
+      "sha256": "bd93c1f0ffe51da4ec90aa2b052401b1972660dc1cee247dbb8d38969bacf993"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_ccnet_npu_polyu.json",
+      "bytes": 6845,
+      "sha256": "cad46cc5b207bc3a74e3a3b3454d779217e3b09849ddbfab8ab51cfd9d63119d"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_ccnet_npu_tongji.json",
+      "bytes": 6926,
+      "sha256": "b46cad607d19c959fea45e8fbdf01eaa7c5b9748e0da22720a8916d6de6098b4"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_compnet_iitd_460_npu_polyu.json",
+      "bytes": 6947,
+      "sha256": "07da082c6c9a3c3dcbfb0a0fbb9a699b933c820fbe30d4859fd606bd7d420487"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_compnet_iitd_460_npu_tongji.json",
+      "bytes": 6881,
+      "sha256": "0711dccc12a52e0c439daab6c68c26644b33811118c56bd22d4e5f9f1b0e2d9b"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_compnet_rest_358_npu_polyu.json",
+      "bytes": 6943,
+      "sha256": "c150b9c8a1f78cfd9b32c52223d7f90b7d6cef63fa5c51fba6177018b7c01fd9"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_compnet_rest_358_npu_tongji.json",
+      "bytes": 6925,
+      "sha256": "f38d4acea5ce8dd2e09c91a610e8be6facf22bad9def0922ab5fa308ba1e8ac5"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_compnet_tongji_600_npu_polyu.json",
+      "bytes": 6948,
+      "sha256": "e2393a21e5dc26c7e5f7be66d0fbebf3adccfce7f608905bf4c66c3127b449b3"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_compnet_tongji_600_npu_tongji.json",
+      "bytes": 6889,
+      "sha256": "7b18e1c5b6bafe63da41dcbe3a352f0be330514b2a66053a51acb17f61361b58"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_compnet_xjtu_flash_200_npu_polyu.json",
+      "bytes": 6911,
+      "sha256": "10d1248ad0b192c32f2568922cc50cf87ecf2803a9d3eebdb9ad2fa6805ebe46"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_compnet_xjtu_flash_200_npu_tongji.json",
+      "bytes": 7013,
+      "sha256": "f507523ccce6b0a1cf286617ff35b7e755fc1bee44fc2932b39d53523dc46a07"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_compnet_xjtu_natural_200_npu_polyu.json",
+      "bytes": 6909,
+      "sha256": "2bfd4ba5489f3c5d383a96ae3ed357f06c684c086c1c1d48d165be3cf46cd0c2"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_compnet_xjtu_natural_200_npu_tongji.json",
+      "bytes": 6973,
+      "sha256": "83110188af044104b2b93b02f04c150eae4d570d29ed0268ea3b298bd4621d7a"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/eval_ppnet_npu_tongji.json",
+      "bytes": 942,
+      "sha256": "f311726cc7d4a46d3005a72fa2eed8ec188b9b9e33dc827033664e9b9832a295"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/perf_ccnet_npu_mixed_fp16_t1.json",
+      "bytes": 3180,
+      "sha256": "840aa469823deb7abb34dc5b1c7d240046fc6aa52e57ff5710f2e2969a272a3d"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/perf_compnet_iitd_460_npu_mixed_fp16_t1.json",
+      "bytes": 3198,
+      "sha256": "0d4813c45e03e8e823d4a8400375143cfcfeda535f5dabc912baabd0355e3da8"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/perf_compnet_rest_358_npu_mixed_fp16_t1.json",
+      "bytes": 3169,
+      "sha256": "0960a394857f8a1e207f05ede5de02831eb859fb4e378628a2cf3e3aaf7adbd2"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/perf_compnet_tongji_600_npu_mixed_fp16_t1.json",
+      "bytes": 3192,
+      "sha256": "aec0a118d7b29a129f63ecc5bd5411b0b8616887ce60027bdda7d266ac79bb1f"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/perf_compnet_xjtu_flash_200_npu_mixed_fp16_t1.json",
+      "bytes": 3223,
+      "sha256": "d42757837e876f4a4096aab7a80d73e060526f0dd64bf878c3094ecf81b0ca76"
+    },
+    {
+      "path": "samples/case4/reports/runs/board310b1_20261008/perf_compnet_xjtu_natural_200_npu_mixed_fp16_t1.json",
+      "bytes": 3226,
+      "sha256": "fd636939e35d4e20b91f488e95e31ac281cf1adf2948da1e17a52696b7be838a"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-8t-compnet-tongji-acl-lifecycle.json",
+      "bytes": 7645,
+      "sha256": "168e3bbe6463b70be8ee7c7022dbd7ec699667cba7567f2c4e80ac4c67d2cff7"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-20t-compnet-tongji-acl-lifecycle.json",
+      "bytes": 7581,
+      "sha256": "b07ea926e78ac28d65fd1f9706280de1d22428ac8076dc5b51b361affcc9674f"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-20t-compnet-iitd_460_20261130_172414.json",
+      "bytes": 7579,
+      "sha256": "206eddb153966e90e39e560032ffc675482444cecf249deb9fec2ea2b7e591e3"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-20t-compnet-rest_358_20261130_172416.json",
+      "bytes": 7579,
+      "sha256": "e0fc6198594f2511bede44dcd0eb8b97de1d7f0efdc4896a700aa2d3b06f99f2"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-20t-compnet-tongji_600_20261130_172412.json",
+      "bytes": 7581,
+      "sha256": "6176dc9f3509a5116d7bc440830dc9754025540e416cfb500015742fa27ed728"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-20t-compnet-xjtu_flash_200_20261130_172419.json",
+      "bytes": 7585,
+      "sha256": "118a251ed9f178543bd8eda85f5ee87c093e01e0aac10eba6af65f4f6c919d6c"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-20t-compnet-xjtu_natural_200_20261130_172421.json",
+      "bytes": 7587,
+      "sha256": "2c51f77e03148f4fc2613d46ae7c898624eca8ac0ee612be06dccc93a89038a2"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-8t-compnet-iitd_460_20261130_172352.json",
+      "bytes": 7643,
+      "sha256": "1de701ef0c727e5d7df2527c94bd6323004f7fdd889ed827c1a55a930081b44f"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-8t-compnet-rest_358_20261130_172354.json",
+      "bytes": 7643,
+      "sha256": "751b55d35023f62b9de479b58b4979e16fdb106bc5ba498205d9d34f2e8ac92e"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-8t-compnet-tongji_600_20261130_172350.json",
+      "bytes": 7645,
+      "sha256": "9bbcf987dcb3f8b3dedfe313a6cc4ea65ceb9e939c2e2c5707579eff285259c2"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-8t-compnet-xjtu_flash_200_20261130_172356.json",
+      "bytes": 7649,
+      "sha256": "42da143b0be5927d13f51d1eccf56d1f2c9436dbd4ff22d78b6b663f9a537631"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-8t-compnet-xjtu_natural_200_20261130_172358.json",
+      "bytes": 7651,
+      "sha256": "aa6f136c6db2a4ddf9a38e7250f1a6a69dadbd2c25fb5965a2e66eabdadd73ef"
+    },
+    {
+      "path": "samples/case4/docs/evidence/board-refresh-20261130/board-8t-compnet-tongji-reboot-acl-lifecycle.json",
+      "bytes": 7645,
+      "sha256": "34fcba59cfdadffa454415ebf46c7a2f521cbc0fc3ba5c4cd6cb2a0adb4084e5"
+    }
+  ],
+  "current_model_coverage": [
+    {
+      "model_id": "ccnet",
+      "tier8_evidence": "A：10次生命周期；RGB固定基线左掌失败；合成API smoke",
+      "tier20_evidence": "B：ACL、性能、Tongji子集；PolyU崩溃前指标无效",
+      "remaining_gap": "当前摄像头多人员与开放集；不能因registry准入忽略质量失败"
+    },
+    {
+      "model_id": "compnet_tongji_600",
+      "tier8_evidence": "A；100样本数值、Tongji完整评估及重复性能；固定基线分离比较",
+      "tier20_evidence": "B：ACL、性能、Tongji子集；PolyU rc139",
+      "remaining_gap": "当前人员持久模板、独立阈值及跨域稳定性"
+    },
+    {
+      "model_id": "compnet_iitd_460",
+      "tier8_evidence": "同模型独立8T数值、质量、性能；8T PolyU有rc139无效记录",
+      "tier20_evidence": "B：ACL、性能、Tongji；PolyU子集rc0",
+      "remaining_gap": "两档PolyU证据不能互相覆盖；仍需重复稳定性"
+    },
+    {
+      "model_id": "compnet_rest_358",
+      "tier8_evidence": "A及独立数值、Tongji、性能；固定基线比较",
+      "tier20_evidence": "B：ACL、性能、Tongji；PolyU rc139",
+      "remaining_gap": "当前模板、阈值、跨域与长期稳定性"
+    },
+    {
+      "model_id": "compnet_xjtu_flash_200",
+      "tier8_evidence": "A及独立数值、Tongji、性能；固定基线比较",
+      "tier20_evidence": "B：ACL、性能、Tongji；PolyU rc139",
+      "remaining_gap": "同上，不能共享其他变体指标"
+    },
+    {
+      "model_id": "compnet_xjtu_natural_200",
+      "tier8_evidence": "A及独立数值、Tongji、性能；固定基线比较",
+      "tier20_evidence": "B：ACL、性能、Tongji；PolyU rc139",
+      "remaining_gap": "同上，不能共享其他变体指标"
+    },
+    {
+      "model_id": "ppnet",
+      "tier8_evidence": "A：10次512维输出、质量not_run；F候选HTTP",
+      "tier20_evidence": "B：ACL单次；Tongji研究probe",
+      "remaining_gap": "来源与许可、正式协议、重复性能和生产准入"
+    },
+    {
+      "model_id": "holzweber_resnet18_tongji",
+      "tier8_evidence": "A：10次600类输出、质量not_run；F候选HTTP",
+      "tier20_evidence": "B：随机输入ACL smoke",
+      "remaining_gap": "闭集分类准确率、权重数据许可；不当身份embedding"
+    },
+    {
+      "model_id": "holzweber_mobilenet_v2_tongji",
+      "tier8_evidence": "A：10次600类输出、质量not_run；F候选HTTP",
+      "tier20_evidence": "B：随机输入ACL smoke",
+      "remaining_gap": "同上；该ID仅在异构清单额外出现"
+    },
+    {
+      "model_id": "holzweber_roi_lanet",
+      "tier8_evidence": "A：10次18参数输出、质量not_run；F候选HTTP",
+      "tier20_evidence": "B：随机输入ACL smoke",
+      "remaining_gap": "ROI几何误差、固定来源与原始全手图合同"
+    },
+    {
+      "model_id": "lin_dxin_resnet18_pair",
+      "tier8_evidence": "A：10次双路512输出、质量not_run；F候选HTTP",
+      "tier20_evidence": "B：多输入ACL smoke",
+      "remaining_gap": "成对识别协议、数值与质量、授权"
+    },
+    {
+      "model_id": "kenan_cnn_palmar_veins",
+      "tier8_evidence": "A：10次500类输出、质量not_run；F候选HTTP",
+      "tier20_evidence": "B：随机输入ACL smoke",
+      "remaining_gap": "NIR真实任务准确率、许可，不用可见光结果替代"
+    },
+    {
+      "model_id": "palm_reject_efficientnet_b0",
+      "tier8_evidence": "F：候选HTTP与RGB固定四图；在线左掌严格门拒绝",
+      "tier20_evidence": "E：完整1556图质量、配对数值及ACL计时",
+      "remaining_gap": "C922多人员独立分类集与身份放行误拒率"
+    },
+    {
+      "model_id": "palm_reject_lcnet_100",
+      "tier8_evidence": "F：候选HTTP；固定四图标签1/4",
+      "tier20_evidence": "E：完整1556图质量、配对数值及ACL计时",
+      "remaining_gap": "不宜从离线高F1推断C922默认门有效"
+    },
+    {
+      "model_id": "palm_reject_nanodet_shufflenetv2_x1",
+      "tier8_evidence": "F：候选HTTP；固定四图标签2/4",
+      "tier20_evidence": "E：完整1556图质量、配对数值及ACL计时",
+      "remaining_gap": "同上，标签阈值与在线严格门须分开"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-l-320",
+      "tier8_evidence": "F：7项批量smoke的一项，无逐项当前摄像头mAP",
+      "tier20_evidence": "D：完整test AP；独立P50/P95",
+      "remaining_gap": "8T任务质量、当前摄像头负样本"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-m-320",
+      "tier8_evidence": "F：批量smoke",
+      "tier20_evidence": "D：完整test AP与计时",
+      "remaining_gap": "同上"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-m-416",
+      "tier8_evidence": "F：默认检测器、摄像头及固定基线",
+      "tier20_evidence": "D：完整test AP与计时",
+      "remaining_gap": "当前输入域正式mAP、错误检测与端到端"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-s-320",
+      "tier8_evidence": "F：批量smoke",
+      "tier20_evidence": "D：完整test AP与计时",
+      "remaining_gap": "8T任务质量、当前摄像头负样本"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-s-416",
+      "tier8_evidence": "F：批量smoke",
+      "tier20_evidence": "D：完整test AP与计时",
+      "remaining_gap": "同上"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-xs-320",
+      "tier8_evidence": "F：批量smoke",
+      "tier20_evidence": "D：完整test AP与计时",
+      "remaining_gap": "同上；不与其他XS独立批次自动合并"
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-xs-416",
+      "tier8_evidence": "F：批量smoke",
+      "tier20_evidence": "D：完整test AP与计时",
+      "remaining_gap": "同上"
+    },
+    {
+      "model_id": "nanodet-plus-m-320-palm",
+      "tier8_evidence": "F：单图1框、置信度0.78366；原始数值门未通过",
+      "tier20_evidence": "现有活动制品未给独立20T全量结果",
+      "remaining_gap": "不继承legacy或通用COCO NanoDet结论；C922质量待测"
+    },
+    {
+      "model_id": "ee_prnet",
+      "tier8_evidence": "C：blocked_license，未形成运行测试",
+      "tier20_evidence": "B：Dropbox超时未取到权重",
+      "remaining_gap": "权重实体、许可、导出和任务协议"
+    },
+    {
+      "model_id": "alignnet_roi_lanet",
+      "tier8_evidence": "C：blocked_license",
+      "tier20_evidence": "B：Dropbox超时未取到权重",
+      "remaining_gap": "权重、ROI合同和任务验证"
+    },
+    {
+      "model_id": "edcc",
+      "tier8_evidence": "NPU为not_applicable；已有CPU质量和性能报告不能归8T",
+      "tier20_evidence": "NPU无权重；CPU报告也不能归20T",
+      "remaining_gap": "CPU结果见待溯源旧报告；硬件与源码绑定不足，不等于未测试"
+    },
+    {
+      "model_id": "mpsnet",
+      "tier8_evidence": "C：blocked_source",
+      "tier20_evidence": "B：无可验证任务权重",
+      "remaining_gap": "固定来源、NIR数据与合同"
+    },
+    {
+      "model_id": "pklnet",
+      "tier8_evidence": "C：blocked_source",
+      "tier20_evidence": "B：无可验证任务权重",
+      "remaining_gap": "checkpoint、ROI适配与指标"
+    },
+    {
+      "model_id": "co3net",
+      "tier8_evidence": "C：blocked_license",
+      "tier20_evidence": "B：无可验证任务权重",
+      "remaining_gap": "许可、来源、模型合同"
+    },
+    {
+      "model_id": "tpa_cnn",
+      "tier8_evidence": "C：blocked_source",
+      "tier20_evidence": "B：无可验证任务权重",
+      "remaining_gap": "固定来源、双分支合同"
+    },
+    {
+      "model_id": "robust_palm_roi",
+      "tier8_evidence": "C：blocked_license",
+      "tier20_evidence": "B：无可验证任务权重",
+      "remaining_gap": "权重与ROI误差协议"
+    },
+    {
+      "model_id": "glnet",
+      "tier8_evidence": "C：blocked_license",
+      "tier20_evidence": "B：来源或权重不可验证",
+      "remaining_gap": "先恢复来源、许可与合同"
+    },
+    {
+      "model_id": "palmwildnet",
+      "tier8_evidence": "C：blocked_license",
+      "tier20_evidence": "B：无可直接下载权重",
+      "remaining_gap": "checkpoint与数据许可"
+    },
+    {
+      "model_id": "palmnet",
+      "tier8_evidence": "C：blocked_source",
+      "tier20_evidence": "B：无可直接下载权重",
+      "remaining_gap": "固定来源、GPL集成与导出器"
+    },
+    {
+      "model_id": "fusionnet",
+      "tier8_evidence": "C：blocked_source，无运行合同",
+      "tier20_evidence": "B：5份MAT/PCANet资产下载核验，无ONNX/OM测试",
+      "remaining_gap": "多模态完整合同，不以MAT存在宣称推理通过"
+    },
+    {
+      "model_id": "jpfa",
+      "tier8_evidence": "C：blocked_license",
+      "tier20_evidence": "B：无可直接下载任务权重",
+      "remaining_gap": "许可、TensorFlow导出与合同"
+    },
+    {
+      "model_id": "ddh",
+      "tier8_evidence": "C：blocked_license",
+      "tier20_evidence": "B：无可直接下载任务权重",
+      "remaining_gap": "同上"
+    },
+    {
+      "model_id": "kby_palmprint_sdk",
+      "tier8_evidence": "C：透明NPU合同not_applicable",
+      "tier20_evidence": "B：opaque SDK需授权",
+      "remaining_gap": "SDK真实API测试无有效记录，不称已验证"
+    },
+    {
+      "model_id": "kby_palmvein_sdk",
+      "tier8_evidence": "C：透明NPU合同not_applicable",
+      "tier20_evidence": "B：opaque SDK需授权",
+      "remaining_gap": "NIR与授权测试均不能推断已完成"
+    },
+    {
+      "model_id": "tencent_palm_ai",
+      "tier8_evidence": "C：本地NPU合同not_applicable",
+      "tier20_evidence": "B：云服务无可下载权重",
+      "remaining_gap": "云API调用与服务质量无有效记录"
+    }
+  ]
+}

@@ -279,16 +279,64 @@ class _AclEnvironment:
             return result
 
 
-def shutdown_acl_runtime() -> dict[str, Any]:
-    """Public explicit shutdown hook for service and benchmark owners."""
+_RETAINED_OM_RUNNERS: dict[int, Any] = {}
+_RETAINED_OM_RUNNERS_LOCK = threading.RLock()
 
-    return _AclEnvironment.shutdown()
+
+def _retain_om_runner(runner: Any) -> None:
+    with _RETAINED_OM_RUNNERS_LOCK:
+        _RETAINED_OM_RUNNERS[id(runner)] = runner
+
+
+def _forget_retained_om_runner(runner: Any) -> None:
+    with _RETAINED_OM_RUNNERS_LOCK:
+        _RETAINED_OM_RUNNERS.pop(id(runner), None)
+
+
+def cleanup_retained_om_runners(*, attempts: int = 3) -> dict[str, Any]:
+    """Retry cleanup for runners whose construction failed after ACL allocation."""
+
+    if attempts < 1:
+        raise ValueError("attempts must be at least 1")
+    with _RETAINED_OM_RUNNERS_LOCK:
+        runners = list(_RETAINED_OM_RUNNERS.values())
+    for runner in runners:
+        for _ in range(attempts):
+            try:
+                runner.close(suppress_errors=True)
+            except BaseException:
+                pass
+            if bool(getattr(runner, "closed", False)):
+                _forget_retained_om_runner(runner)
+                break
+    with _RETAINED_OM_RUNNERS_LOCK:
+        remaining = len(_RETAINED_OM_RUNNERS)
+    return {
+        "ok": remaining == 0,
+        "retained_before": len(runners),
+        "remaining": remaining,
+    }
+
+
+def shutdown_acl_runtime() -> dict[str, Any]:
+    """Retry retained-runner cleanup, then release the process ACL runtime."""
+
+    retained = cleanup_retained_om_runners()
+    runtime = _AclEnvironment.shutdown()
+    runtime["retained_runner_cleanup"] = retained
+    if not retained["ok"]:
+        runtime["ok"] = False
+        runtime["status"] = "retained_runner_cleanup_failed"
+    return runtime
 
 
 def acl_runtime_status() -> dict[str, Any]:
     """Return bounded lifecycle diagnostics without touching the NPU."""
 
-    return _AclEnvironment.status()
+    status = _AclEnvironment.status()
+    with _RETAINED_OM_RUNNERS_LOCK:
+        status["retained_om_runners"] = len(_RETAINED_OM_RUNNERS)
+    return status
 
 
 class _OmRunner:
@@ -344,6 +392,8 @@ class _OmRunner:
                 self.close(suppress_errors=True)
                 if self.closed:
                     break
+            if not self.closed:
+                _retain_om_runner(self)
             raise
 
     def _shape(self, is_input: bool, index: int) -> tuple[int, ...]:
@@ -657,6 +707,7 @@ class _OmRunner:
                 self._runtime_registered = False
                 self.closed = True
                 self.closing = False
+                _forget_retained_om_runner(self)
 
             failures = attempt_failures or (
                 [{"phase": "live_acl_resources", "ok": False}] if live_resources else []

@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+from pathlib import Path
+import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 
 _HAS_RUNTIME = all(
@@ -18,6 +22,19 @@ class CandidateRunnerCleanupTests(unittest.TestCase):
 
         cls.module = candidate_runners
         cls.runner_class = candidate_runners._CandidateRunner
+
+    def test_rgb_roi_preprocess_uses_bgr_letterbox_contract(self):
+        import numpy as np
+
+        rgb = np.full((20, 40, 3), [10, 20, 30], dtype=np.uint8)
+        tensor = self.module._preprocess(rgb, "rgb_roi", (1, 3, 416, 416))
+
+        self.assertEqual(tensor.shape, (1, 3, 416, 416))
+        self.assertEqual(tensor.dtype, np.float32)
+        # 40x20 scales to 416x208 and is zero-padded vertically.
+        self.assertAlmostEqual(float(tensor[0, 0, 0, 0]), -103.53 / 57.375, places=5)
+        self.assertAlmostEqual(float(tensor[0, 0, 208, 208]), (30 - 103.53) / 57.375, places=5)
+        self.assertAlmostEqual(float(tensor[0, 2, 208, 208]), (10 - 123.675) / 58.395, places=5)
 
     def test_binary_logits_expose_palm_and_reject_probabilities(self):
         import numpy as np
@@ -37,13 +54,45 @@ class CandidateRunnerCleanupTests(unittest.TestCase):
             places=6,
         )
 
+    def test_known_tier_rejects_foreign_candidate_artifact_without_fallback(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            artifact = root / "models" / "om" / "candidate-20t.om"
+            artifact.parent.mkdir(parents=True)
+            artifact.write_bytes(b"20T-OM")
+            spec = {
+                "id": "candidate-test",
+                "om_path": "models/om/candidate-20t.om",
+                "bytes": 6,
+                "sha256": hashlib.sha256(b"20T-OM").hexdigest(),
+                "tier": "20T",
+                "generated_cann": "8.0.0",
+                "source_revision": "a" * 40,
+            }
+
+            with patch.object(self.module, "MODEL_ASSET_ROOT", root), patch.object(
+                self.module, "_runtime_tier", return_value="8T"
+            ), patch.object(
+                self.module, "_runtime_cann_version", return_value="8.0.0"
+            ):
+                status = self.module.candidate_asset_status(spec)
+                self.assertEqual(status["status"], "tier_mismatch")
+                self.assertFalse(status["available"])
+                self.assertIn("8T", status["reason"])
+                with self.assertRaisesRegex(ValueError, "no OM artifact"):
+                    self.module.verify_candidate_asset(spec)
+
     def setUp(self):
         with self.module._RETAINED_RUNNERS_LOCK:
             self.module._RETAINED_RUNNERS.clear()
+        with self.module._LIVE_CANDIDATE_RUNNERS_LOCK:
+            self.module._LIVE_CANDIDATE_RUNNERS.clear()
 
     def tearDown(self):
         with self.module._RETAINED_RUNNERS_LOCK:
             self.module._RETAINED_RUNNERS.clear()
+        with self.module._LIVE_CANDIDATE_RUNNERS_LOCK:
+            self.module._LIVE_CANDIDATE_RUNNERS.clear()
 
     class _Runtime:
         def __init__(self, calls):
@@ -196,6 +245,20 @@ class CandidateRunnerCleanupTests(unittest.TestCase):
             calls.index("destroy_dataset:partial_input_dataset"),
             calls.index("free:partial_pointer"),
         )
+
+    def test_shutdown_releases_cached_live_candidate_runners(self):
+        calls = []
+        runner = self._bare_runner(calls)
+        with self.module._LIVE_CANDIDATE_RUNNERS_LOCK:
+            self.module._LIVE_CANDIDATE_RUNNERS["palm_reject_efficientnet_b0"] = runner
+
+        released = self.module.cleanup_candidate_runners(attempts=1)
+
+        self.assertTrue(released["ok"])
+        self.assertEqual(released["live_cached"], 1)
+        self.assertTrue(runner.closed)
+        with self.module._LIVE_CANDIDATE_RUNNERS_LOCK:
+            self.assertFalse(self.module._LIVE_CANDIDATE_RUNNERS)
 
     def test_failed_cleanup_is_retained_for_shutdown_retry(self):
         class EventuallyClosesRunner:

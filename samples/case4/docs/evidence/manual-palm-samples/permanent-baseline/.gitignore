@@ -1,0 +1,6 @@
+# Permanent local biometric regression baseline. Never commit its raw files.
+*
+!.gitignore
+!README.md
+!cross-validation-protocol.md
+!detector-comparison-note.md

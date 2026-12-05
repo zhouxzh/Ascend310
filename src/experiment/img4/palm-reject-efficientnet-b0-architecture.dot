@@ -1,0 +1,231 @@
+// Fixed-position DOT. Render: neato -n2 -Tsvg <source.dot> -o <figure.svg>
+digraph EfficientNetB0PalmReject {
+  graph [
+    layout=neato,
+    notranslate=true,
+    overlap=true,
+    splines=true,
+    size="10.4,7.6",
+    dpi=100,
+    pad="0.08",
+    margin=0,
+    bgcolor="white",
+    fontname="Noto Sans CJK SC"
+  ];
+  node [
+    shape=box,
+    style="rounded,filled",
+    fontname="Noto Sans CJK SC",
+    fontsize=16,
+    fixedsize=true,
+    margin=0,
+    penwidth=1.0
+  ];
+  edge [
+    fontname="Noto Sans CJK SC",
+    fontsize=13,
+    color="#526577",
+    penwidth=1.0,
+    arrowsize=0.65,
+    headclip=false,
+    tailclip=false
+  ];
+
+  title [
+    label="EfficientNet-B0 掌心 / 拒绝分类器",
+    pos="520,758!",
+    width=8.0,
+    height=0.5,
+    shape=plaintext,
+    style="",
+    fontcolor="#283645",
+    fontsize=22
+  ];
+  main_label [
+    label="主干与分类头",
+    pos="240,708!",
+    width=3.0,
+    height=0.35,
+    shape=plaintext,
+    style="",
+    fontcolor="#283645",
+    fontsize=16
+  ];
+
+  input [
+    label="手部RGB区域\n[1,3,416,416]",
+    pos="240,670!",
+    width=4.4,
+    height=0.72,
+    fillcolor="#edf3fb",
+    color="#426b9c"
+  ];
+  stem [
+    label="Stem：3×3卷积 / 步长2\n32通道 · 208×208",
+    pos="240,600!",
+    width=4.4,
+    height=0.72,
+    fillcolor="#edf3fb",
+    color="#426b9c"
+  ];
+  s1 [
+    label="Stage 1：MBConv1 · k3 / 步长1 ×1\n16通道 · 208×208",
+    pos="240,530!",
+    width=4.4,
+    height=0.72,
+    fillcolor="#eff7f1",
+    color="#477a57"
+  ];
+  s2 [
+    label="Stage 2：MBConv6 · k3 / 步长2 ×2\n24通道 · 104×104",
+    pos="240,460!",
+    width=4.4,
+    height=0.72,
+    fillcolor="#eff7f1",
+    color="#477a57"
+  ];
+  s3 [
+    label="Stage 3：MBConv6 · k5 / 步长2 ×2\n40通道 · 52×52",
+    pos="240,390!",
+    width=4.4,
+    height=0.72,
+    fillcolor="#eff7f1",
+    color="#477a57"
+  ];
+  s4 [
+    label="Stage 4：MBConv6 · k3 / 步长2 ×3\n80通道 · 26×26",
+    pos="240,320!",
+    width=4.4,
+    height=0.72,
+    fillcolor="#eff7f1",
+    color="#477a57"
+  ];
+  s5 [
+    label="Stage 5：MBConv6 · k5 / 步长1 ×3\n112通道 · 26×26",
+    pos="240,250!",
+    width=4.4,
+    height=0.72,
+    fillcolor="#eff7f1",
+    color="#477a57"
+  ];
+  s6 [
+    label="Stage 6：MBConv6 · k5 / 步长2 ×4\n192通道 · 13×13",
+    pos="240,180!",
+    width=4.4,
+    height=0.72,
+    fillcolor="#eff7f1",
+    color="#477a57"
+  ];
+  s7 [
+    label="Stage 7：MBConv6 · k3 / 步长1 ×1\n320通道 · 13×13",
+    pos="240,110!",
+    width=4.4,
+    height=0.72,
+    fillcolor="#eff7f1",
+    color="#477a57"
+  ];
+  head [
+    label="1×1卷积 → 全局平均池化 → 全连接\n1280维 → logits [1,2]",
+    pos="240,40!",
+    width=4.8,
+    height=0.72,
+    fillcolor="#fff5e7",
+    color="#a3732b"
+  ];
+  boundary [
+    label="ONNX输出：logits [1,2]\n图外：softmax → palm_gate_threshold",
+    pos="240,-28!",
+    width=4.8,
+    height=0.72,
+    fillcolor="#f3f4f6",
+    color="#68717c",
+    style="rounded,filled,dashed"
+  ];
+
+  input -> stem [tailport=s, headport=n];
+  stem -> s1 [tailport=s, headport=n];
+  s1 -> s2 [tailport=s, headport=n];
+  s2 -> s3 [tailport=s, headport=n];
+  s3 -> s4 [tailport=s, headport=n];
+  s4 -> s5 [tailport=s, headport=n];
+  s5 -> s6 [tailport=s, headport=n];
+  s6 -> s7 [tailport=s, headport=n];
+  s7 -> head [tailport=s, headport=n];
+  head -> boundary [tailport=s, headport=n, style=dashed];
+
+  subgraph cluster_mbconv {
+    label="MBConv6内部：Stage 2–7重复此结构";
+    labelloc=t;
+    bb="585,715,965,215";
+    fontname="Noto Sans CJK SC";
+    fontsize=16;
+    fontcolor="#283645";
+    color="#8b9baa";
+    style="rounded,dashed";
+    margin=18;
+
+    mb_input [
+      label="输入特征",
+      pos="750,635!",
+      width=3.8,
+      height=0.62,
+      fillcolor="#f8fafc",
+      color="#7b8794"
+    ];
+    mb_expand [
+      label="1×1扩展卷积\n提高通道数",
+      pos="750,565!",
+      width=3.8,
+      height=0.72,
+      fillcolor="#eef5ff",
+      color="#4f78a8"
+    ];
+    mb_dw [
+      label="k×k深度卷积\n每通道独立卷积",
+      pos="750,490!",
+      width=3.8,
+      height=0.72,
+      fillcolor="#eef5ff",
+      color="#4f78a8"
+    ];
+    mb_se [
+      label="SE通道注意力\n压缩 → 激励 → 加权",
+      pos="750,415!",
+      width=3.8,
+      height=0.72,
+      fillcolor="#eef8f1",
+      color="#4f8060"
+    ];
+    mb_project [
+      label="1×1投影卷积\n恢复到输出通道数",
+      pos="750,340!",
+      width=3.8,
+      height=0.72,
+      fillcolor="#fff6e8",
+      color="#a3732b"
+    ];
+    mb_add [
+      label="与输入特征残差相加\n尺寸一致时使用",
+      pos="750,265!",
+      width=3.8,
+      height=0.72,
+      fillcolor="#fff6e8",
+      color="#a3732b"
+    ];
+
+    mb_input -> mb_expand [tailport=s, headport=n];
+    mb_expand -> mb_dw [tailport=s, headport=n];
+    mb_dw -> mb_se [tailport=s, headport=n];
+    mb_se -> mb_project [tailport=s, headport=n];
+    mb_project -> mb_add [tailport=s, headport=n];
+  }
+
+  s2 -> mb_input [
+    style=dashed,
+    color="#748a7b",
+    fontcolor="#748a7b",
+    label="展开",
+    tailport=e,
+    headport=w
+  ];
+}

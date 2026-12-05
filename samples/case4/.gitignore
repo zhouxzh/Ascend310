@@ -28,6 +28,14 @@ models/*
 !models/om/
 models/om/*
 !models/om/README.md
+!models/om/ace1_nanodet_dual_board_manifest.json
+!models/om/case4_dualboard_minimal_cann8_inventory.json
+!models/om/case4_compnet_dualboard_teaching_catalog.json
+!models/om/case4_detector_dualboard_teaching_catalog.json
+!models/om/detector-atc-20t-summary.json
+!models/om/detector-atc-8t-summary.json
+!models/model_hub_manifest.json
+!models/hf_verification.json
 !data/
 data/*
 !data/.gitkeep
@@ -59,14 +67,22 @@ data/**/*.tmp
 !requirements/
 !requirements/*.lock
 
-# Shell launch/install/deployment helpers are retained locally for historical
-# board investigations, but are intentionally outside the source release.
-# Production operation uses the Python entry points and manual README steps.
-tools/offline/legacy_shell/
-
 # Ascend compiler/runtime artifacts
 *.om
 *.log
 kernel_meta/
 atc_data/
 palmprint-deploy.tar.gz
+
+# Retired one-off campaign and migration probes. General board diagnostics
+# remain under palmprint_tools/board/.
+palmprint_tools/board/publish_single_palm_v001.py
+palmprint_tools/board/run_handed_nanodet_intermediate_probe.py
+palmprint_tools/board/run_handed_nanodet_resize_probe.py
+palmprint_tools/board/run_nanodet_sweep_atc.py
+palmprint_tools/board/smoke_two_stage.py
+palmprint_tools/board/smoke_two_stage_api.py
+palmprint_tools/board/validate_two_stage_image.py
+palmprint_tools/offline/ppnet_quality_probe.py
+palmprint_tools/offline/legacy/
+docs/12-ace1-nanodet-dual-board-conversion.md

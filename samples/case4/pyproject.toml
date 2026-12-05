@@ -4,15 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "palmprint-workbench"
-version = "1.0.0"
-description = "NPU-only palmprint recognition workbench for Ascend 310B4 / 8T"
+version = "1.1.0"
+description = "Teaching test palmprint recognition workbench for Ascend 310B"
 readme = "README.md"
-requires-python = ">=3.9,<3.14"
+requires-python = ">=3.9,<3.11"
 authors = [{ name = "Ascend310 samples maintainers" }]
-dependencies = []
-
-[project.optional-dependencies]
-board = [
+dependencies = [
   "fastapi==0.115.12",
   "uvicorn==0.34.3",
   "python-multipart==0.0.20",
@@ -21,31 +18,27 @@ board = [
   "opencv-python-headless==4.10.0.84",
   "cryptography==42.0.8",
 ]
+
+[project.optional-dependencies]
+board = []
 dev = [
   "pytest==8.3.4",
   "httpx==0.28.1",
   "tomli==2.2.1; python_version < '3.11'",
 ]
-export = [
-  "numpy==2.3.5",
-  "onnx==1.20.1",
-  "onnxruntime==1.24.2",
-  "torch==2.13.0",
-]
-
 [project.scripts]
 palmprint-workbench = "palmprint_workbench.api:main"
 palmprint-verify-assets = "palmprint_workbench.tools.verify_assets:main"
-palmprint-offline-benchmark = "tools.offline.benchmark:main"
-palmprint-prepare-models = "tools.export.prepare_models:main"
-palmprint-candidate-campaign = "tools.offline.candidate_campaign:main"
+palmprint-offline-benchmark = "palmprint_tools.offline.benchmark:main"
+palmprint-prepare-models = "palmprint_tools.export.prepare_models:main"
+palmprint-candidate-campaign = "palmprint_tools.offline.candidate_campaign:main"
 
 [tool.setuptools]
 include-package-data = true
 
 [tool.setuptools.packages.find]
-include = ["palmprint_workbench*", "tools*"]
-exclude = ["tools.offline.legacy*", "tools.offline.legacy_shell*"]
+include = ["palmprint_workbench*", "palmprint_tools*"]
+exclude = ["palmprint_tools.offline.legacy*", "palmprint_tools.offline.legacy_shell*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

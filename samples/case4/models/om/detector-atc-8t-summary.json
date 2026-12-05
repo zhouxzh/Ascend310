@@ -1,0 +1,163 @@
+{
+  "soc": "Ascend310B4",
+  "models": [
+    {
+      "model_id": "picodet-letterbox-picodet-l-320",
+      "command": [
+        "atc",
+        "--model=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/inputs/picodet-letterbox-picodet-l-320.onnx",
+        "--framework=5",
+        "--input_format=NCHW",
+        "--input_shape=image:1,3,320,320",
+        "--output=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/outputs/picodet-letterbox-picodet-l-320__b4__cann8.0.0__allow_mix_precision",
+        "--soc_version=Ascend310B4",
+        "--precision_mode=allow_mix_precision"
+      ],
+      "exit_code": 0,
+      "status": "observed_pass_atc",
+      "log": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/logs/picodet-letterbox-picodet-l-320.atc.log",
+      "onnx": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/inputs/picodet-letterbox-picodet-l-320.onnx",
+        "bytes": 23325550,
+        "sha256": "d54a550b20cd42fd5ec35bc4f7bcd79a0024c25e735f64782ea079b29b2b54a8"
+      },
+      "om": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/outputs/picodet-letterbox-picodet-l-320__b4__cann8.0.0__allow_mix_precision.om",
+        "bytes": 21075055,
+        "sha256": "3d3eeaaeecfd95e85ec9e7bf12cd48e3e1585407f12bfe63af9a1b7cb6c9c3d5"
+      }
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-m-320",
+      "command": [
+        "atc",
+        "--model=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/inputs/picodet-letterbox-picodet-m-320.onnx",
+        "--framework=5",
+        "--input_format=NCHW",
+        "--input_shape=image:1,3,320,320",
+        "--output=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/outputs/picodet-letterbox-picodet-m-320__b4__cann8.0.0__allow_mix_precision",
+        "--soc_version=Ascend310B4",
+        "--precision_mode=allow_mix_precision"
+      ],
+      "exit_code": 0,
+      "status": "observed_pass_atc",
+      "log": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/logs/picodet-letterbox-picodet-m-320.atc.log",
+      "onnx": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/inputs/picodet-letterbox-picodet-m-320.onnx",
+        "bytes": 13968117,
+        "sha256": "64439a99c394d36034851d48630cd99d8469ce00d0b5aadcacba10ab39e451ae"
+      },
+      "om": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/outputs/picodet-letterbox-picodet-m-320__b4__cann8.0.0__allow_mix_precision.om",
+        "bytes": 14634330,
+        "sha256": "b2d2a23b6daaf815261777e272a44d9fff0930bb30ff2d7fa646190464c179b9"
+      }
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-s-320",
+      "command": [
+        "atc",
+        "--model=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/inputs/picodet-letterbox-picodet-s-320.onnx",
+        "--framework=5",
+        "--input_format=NCHW",
+        "--input_shape=image:1,3,320,320",
+        "--output=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/outputs/picodet-letterbox-picodet-s-320__b4__cann8.0.0__allow_mix_precision",
+        "--soc_version=Ascend310B4",
+        "--precision_mode=allow_mix_precision"
+      ],
+      "exit_code": 0,
+      "status": "observed_pass_atc",
+      "log": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/logs/picodet-letterbox-picodet-s-320.atc.log",
+      "onnx": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/inputs/picodet-letterbox-picodet-s-320.onnx",
+        "bytes": 4810836,
+        "sha256": "6a2acb62640f138268ed23d1b9b66f3092aa912b353314d08fb55255c69fd373"
+      },
+      "om": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/outputs/picodet-letterbox-picodet-s-320__b4__cann8.0.0__allow_mix_precision.om",
+        "bytes": 7172727,
+        "sha256": "ee291dacb7586d0ad612bd6db8ab6a086f5c1ab7ddcecd4d85b71f4dc0559a37"
+      }
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-s-416",
+      "command": [
+        "atc",
+        "--model=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/inputs/picodet-letterbox-picodet-s-416.onnx",
+        "--framework=5",
+        "--input_format=NCHW",
+        "--input_shape=image:1,3,416,416",
+        "--output=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/outputs/picodet-letterbox-picodet-s-416__b4__cann8.0.0__allow_mix_precision",
+        "--soc_version=Ascend310B4",
+        "--precision_mode=allow_mix_precision"
+      ],
+      "exit_code": 0,
+      "status": "observed_pass_atc",
+      "log": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/logs/picodet-letterbox-picodet-s-416.atc.log",
+      "onnx": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/inputs/picodet-letterbox-picodet-s-416.onnx",
+        "bytes": 4810842,
+        "sha256": "1157677608ff178e6b42b2caacab77603e88e36b479152ea088754f451ba70b7"
+      },
+      "om": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/outputs/picodet-letterbox-picodet-s-416__b4__cann8.0.0__allow_mix_precision.om",
+        "bytes": 7201465,
+        "sha256": "0e15787fb01ca42a9533f20be0fbdb2da2d2190ee2609e02c550572b32fc447e"
+      }
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-xs-320",
+      "command": [
+        "atc",
+        "--model=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/inputs/picodet-letterbox-picodet-xs-320.onnx",
+        "--framework=5",
+        "--input_format=NCHW",
+        "--input_shape=image:1,3,320,320",
+        "--output=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/outputs/picodet-letterbox-picodet-xs-320__b4__cann8.0.0__allow_mix_precision",
+        "--soc_version=Ascend310B4",
+        "--precision_mode=allow_mix_precision"
+      ],
+      "exit_code": 0,
+      "status": "observed_pass_atc",
+      "log": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/logs/picodet-letterbox-picodet-xs-320.atc.log",
+      "onnx": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/inputs/picodet-letterbox-picodet-xs-320.onnx",
+        "bytes": 2864171,
+        "sha256": "64a77c20e4ccf1d792e500be2d692292ab5387ecb003f011cae8e350d7c92994"
+      },
+      "om": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/outputs/picodet-letterbox-picodet-xs-320__b4__cann8.0.0__allow_mix_precision.om",
+        "bytes": 5636959,
+        "sha256": "2f747203c8e2bad704df9597ae0a3170eb6d501071ef977fc036a2459214044a"
+      }
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-xs-416",
+      "command": [
+        "atc",
+        "--model=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/inputs/picodet-letterbox-picodet-xs-416.onnx",
+        "--framework=5",
+        "--input_format=NCHW",
+        "--input_shape=image:1,3,416,416",
+        "--output=/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/outputs/picodet-letterbox-picodet-xs-416__b4__cann8.0.0__allow_mix_precision",
+        "--soc_version=Ascend310B4",
+        "--precision_mode=allow_mix_precision"
+      ],
+      "exit_code": 0,
+      "status": "observed_pass_atc_retry",
+      "log": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/logs/picodet-letterbox-picodet-xs-416.atc.log",
+      "onnx": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/inputs/picodet-letterbox-picodet-xs-416.onnx",
+        "bytes": 2864177,
+        "sha256": "4dbf369fba028a977100159be1c21fcb448e0383c7a2c0cf638b7c5c7e47b830"
+      },
+      "om": {
+        "path": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/outputs/picodet-letterbox-picodet-xs-416__b4__cann8.0.0__allow_mix_precision.om",
+        "bytes": 5667132,
+        "sha256": "86b84d4ce206bf18fec1fc13578db3280c3b7533e47662fc9f9ef7b180434027"
+      },
+      "retry_log": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/detector-atc-8t-20261205/logs/picodet-letterbox-picodet-xs-416.retry.atc.log"
+    }
+  ],
+  "passed": 6
+}

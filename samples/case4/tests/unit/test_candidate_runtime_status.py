@@ -33,8 +33,15 @@ class CandidateRuntimeAssetStatusTests(unittest.TestCase):
                 "om_path": "models/om/candidate.om",
                 "bytes": 4,
                 "sha256": hashlib.sha256(b"AAAA").hexdigest(),
+                "tier": "8T",
+                "generated_cann": "8.0.0",
+                "source_revision": "a" * 40,
             }
-            with patch.object(self.module, "MODEL_ASSET_ROOT", root):
+            with patch.object(self.module, "MODEL_ASSET_ROOT", root), patch.object(
+                self.module, "_runtime_tier", return_value="8T"
+            ), patch.object(
+                self.module, "_runtime_cann_version", return_value="8.0.0"
+            ):
                 ready = self.module.candidate_asset_status(spec)
                 self.assertEqual(ready["status"], "ready")
                 self.assertTrue(ready["hash_match"])
@@ -75,6 +82,47 @@ class CandidateRuntimeAssetStatusTests(unittest.TestCase):
             with self.module._RETAINED_RUNNERS_LOCK:
                 self.module._RETAINED_RUNNERS.pop(999, None)
 
+    def test_unknown_board_or_cann_fails_closed(self) -> None:
+        spec = {
+            "id": "candidate-test",
+            "om_path": "models/om/candidate.om",
+            "bytes": 4,
+            "sha256": hashlib.sha256(b"AAAA").hexdigest(),
+            "tier": "8T",
+            "generated_cann": "8.0.0",
+            "source_revision": "a" * 40,
+        }
+        with patch.object(self.module, "_runtime_tier", return_value=None), patch.object(
+            self.module, "_runtime_cann_version", return_value="8.0.0"
+        ):
+            unknown_tier = self.module.candidate_asset_status(spec)
+        self.assertEqual(unknown_tier["status"], "tier_mismatch")
+        self.assertFalse(unknown_tier["available"])
+
+        with patch.object(self.module, "_runtime_tier", return_value="8T"), patch.object(
+            self.module, "_runtime_cann_version", return_value=None
+        ):
+            unknown_cann = self.module.candidate_asset_status(spec)
+        self.assertEqual(unknown_cann["status"], "cann_mismatch")
+        self.assertFalse(unknown_cann["available"])
+
+    def test_mutable_source_revision_is_not_runnable(self) -> None:
+        spec = {
+            "id": "candidate-test",
+            "om_path": "models/om/candidate.om",
+            "bytes": 4,
+            "sha256": hashlib.sha256(b"AAAA").hexdigest(),
+            "tier": "8T",
+            "generated_cann": "8.0.0",
+            "source_revision": "main",
+        }
+        with patch.object(self.module, "_runtime_tier", return_value="8T"), patch.object(
+            self.module, "_runtime_cann_version", return_value="8.0.0"
+        ):
+            status = self.module.candidate_asset_status(spec)
+        self.assertEqual(status["status"], "source_revision_unpinned")
+        self.assertFalse(status["available"])
+
     def test_tier_variant_is_selected_by_full_hash(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -87,6 +135,8 @@ class CandidateRuntimeAssetStatusTests(unittest.TestCase):
                 "bytes": 4,
                 "sha256": hashlib.sha256(b"20T!").hexdigest(),
                 "tier": "20T",
+                "generated_cann": "8.0.0",
+                "source_revision": "a" * 40,
                 "artifact_variants": [
                     {
                         "om_path": "models/om/candidate-8t.om",
@@ -94,11 +144,14 @@ class CandidateRuntimeAssetStatusTests(unittest.TestCase):
                         "sha256": hashlib.sha256(b"8T-OM").hexdigest(),
                         "tier": "8T",
                         "precision": "allow_mix_precision",
+                        "generated_cann": "8.0.0",
                     }
                 ],
             }
             with patch.object(self.module, "MODEL_ASSET_ROOT", root), patch.object(
                 self.module, "_runtime_tier", return_value="8T"
+            ), patch.object(
+                self.module, "_runtime_cann_version", return_value="8.0.0"
             ):
                 status = self.module.candidate_asset_status(spec)
                 self.assertEqual(status["status"], "ready")

@@ -2,7 +2,17 @@
 
 > 本文件是案例 4 的唯一测试问题台账。原始板端报告、日志和真实掌纹资产保留在受控设备目录，不进入源码仓库。
 
-## 测试环境快照
+## 当前阅读口径
+
+2026-12-05文档与当前工作树再次对齐。以下2026-09-11环境表只属于该次历史候选测试，不是所有问题共同的当前环境。每条记录的`resolved`只针对其明确描述的故障和回归范围，不表示当前所有模型、所有摄像头或8T/20T均已验收。
+
+当前服务只接受`WORKBENCH_MODE=test`和`PALMPRINT_PROFILE=test`；`production`、`manual_test`及其准入/白名单分支已移除。早期条目中的`manual_test`是记录时版本的标签，`0.50`最低身份阈值、`candidates_only`回退和profile专用候选路由也是旧行为，不能作为当前操作说明。当前识别请求用`use_palm_gate`显式控制掌心分类，阈值接受`[0,1]`并通过`value/source/calibrated`报告来源与风险；候选运行和模型比较均开放，但必须满足任务适配、文件及SoC/CANN检查。
+
+旧灰度ROI、双掌心门和早期阈值数值按当时协议保留；当前RGB框、单分类器身份放行门和固定基线结论以`CASE4-ISS-20261130-01`至`04`及[完整模型矩阵](archive/legacy-documentation/09-full-model-test-matrix.md)为准。现有固定基线左掌仍有假拒绝和同侧身份分不足，不能将历史“手背拒绝”扩展为完整任务通过。
+
+2026-12-05已在Ascend310B1 / 20T和Ascend310B4 / 8T完成本轮部署回归：本地Python与前端测试通过，20T重新生成5个CompNet OM，两档分别完成5项ACL生命周期、服务健康、模型目录、掌心开关和摄像头开关检查。模型比较入口可创建后台任务；由于当前发行资产未包含符合两会话合同的Tongji数据，任务在数据完整性门停止，未生成EER、AUC或Rank-1。本轮发现和修复见`CASE4-ISS-20261205-01`至`05`。
+
+## 2026-09-11测试环境快照
 
 | 字段 | 值 |
 | --- | --- |
@@ -13,7 +23,7 @@
 | Python / 框架 | 板端 conda 环境；具体版本见板端报告 |
 | 模型 / revision | 六个 embedding 候选；revision 和 OM hash 见候选报告 |
 | 代码提交 | 未记录 |
-| 输入与命令 | `python -m tools.offline.candidate_campaign ...`；候选报告契约 |
+| 输入与命令 | `python -m palmprint_tools.offline.candidate_campaign ...`；候选报告契约 |
 | 原始证据 | 板端私有目录 `/home/HwHiAiUser/Documents/case4/releases/candidate-campaign-20260910/reports/candidates-corrected/` |
 
 ## 问题索引
@@ -37,13 +47,38 @@
 | `CASE4-ISS-20261123-06` | `resolved` | `major` | 2026-11-23 | 全工作台审查发现身份语义、异步竞态、模板删除、候选HTTP和资源生命周期缺陷 | 修复后前端23项、板端Python139项通过；记录见`archive/37-workbench-audit-fixes-20261123.md` |
 | `CASE4-ISS-20261127-01` | `resolved` | `critical` | 2026-11-27 | 掌纹注册点击“开始自动采集”返回500，无法注册 | `begin_auto_capture()`嵌套函数缺少`global _AUTO_ENROLL_SESSION_ID`；补充声明和取消时全局清理，真实接口进入countdown，板端回归通过 |
 | `CASE4-ISS-20261127-02` | `resolved` | `high` | 2026-11-27 | 左掌保存成功后“登记同一人另一只掌”不可用，页面持续轮询 | 会话只在完成瞬间返回`palm_id`，后续状态轮询丢失；改为在`EnrollmentState`持久保存，并增加已有人员“登记对象”选择 |
-| `CASE4-ISS-20261127-03` | `resolved` | `critical` | 2026-11-27 | 测试程序前端只显示生产模型和可用检测器，31项候选与9项异构运行时未完整展示或执行 | 新增`/api/model-inventory`完整并集和`manual_test`候选执行页；不可用项保留并显示原因，生产候选执行仍返回409 |
+| `CASE4-ISS-20261127-03` | `resolved` | `critical` | 2026-11-27 | 测试程序前端只显示当时的生产模型和可用检测器，31项候选与9项异构运行时未完整展示或执行 | 新增`/api/model-inventory`完整并集和记录时`manual_test`候选执行页；不可用项保留并显示原因，当时的生产候选执行仍返回409 |
 | `CASE4-ISS-20261127-04` | `resolved` | `high` | 2026-11-27 | 6个已部署候选OM在模型库存中显示缺失 | 候选运行时的OM路径错误地以发行目录为根；改为`MODEL_ASSET_ROOT`并增加字节/SHA-256及tier变体校验 |
 | `CASE4-ISS-20261127-05` | `resolved` | `high` | 2026-11-27 | direct-stretch检测器效果不足且转换耗时 | 按人工决定删除5个direct-stretch检测器的ONNX/OM、转换输入、日志和转换输出；模型清单只保留7个letterbox检测器 |
 | `CASE4-ISS-20261127-06` | `resolved` | `high` | 2026-11-27 | 检测框出现且已有模板，但实时页不显示匹配人员 | 缺少本机校准记录时后端忽略页面阈值并返回`candidates_only`；`manual_test`改为明确的人工阈值判定，默认0.55，已用保存ROI验证P-000121:left分数0.5581匹配 |
 | `CASE4-ISS-20261127-07` | `resolved` | `high` | 2026-11-27 | 实时识别频繁提示ROI不及格 | 清晰度下限40会拒绝38.4但仍能正确匹配的帧；`manual_test`质量下限调整为30，原拒绝帧以0.7035匹配P-000121:right，页面同时显示ROI清晰度 |
 | `CASE4-ISS-20261127-08` | `resolved` | `high` | 2026-11-27 | 手背也被单类别检测器送入CCNet并显示为匹配人员 | 检测器只负责手掌框；EfficientNet-B0掌心/拒绝门已接入`manual_test`识别路径并在`192.168.1.138`验证：手背类ROI返回`not_palm`，掌心ROI继续匹配 |
 | `CASE4-ISS-20261129-01` | `resolved` | `major` | 2026-11-29 | 注册页选择旧模板后提示“待重注册的掌纹模板不存在” | 模板库已为空但页面缓存了旧登记对象；提交前强制刷新模板，缺失时清空旧人员并切换新人员，部署新bundle |
+| `CASE4-ISS-20261129-02` | `resolved` | `major` | 2026-11-29 | 反转手心/手背时界面看似沿用同一结果 | 板端帧、检测框和分类结果均持续更新，但旧界面未显示帧序号、判定时间或`not_palm`专用标签；新增实时新鲜度与手背/非掌心状态层 |
+| `CASE4-ISS-20261129-03` | `resolved` | `major` | 2026-11-29 | 缺少由操作者按正确姿态主动保存的分类测试样本 | 新增“掌心样本/手背样本”按钮，由人工确认姿态后保存新帧到板端`reports/manual-palm-samples`，附标签、分辨率、时间和SHA-256，不进入仓库 |
+| `CASE4-ISS-20261129-04` | `resolved` | `major` | 2026-11-29 | 掌心概率与CCNet分数被无依据加权成融合分 | 删除`0.8/0.2`融合分；掌心分类只做前置拒绝门，CCNet身份分独立使用校准/人工阈值，界面分别展示两类分数 |
+| `CASE4-ISS-20261129-05` | `resolved` | `critical` | 2026-11-29 | 手背帧被显示为已匹配人员 | CompNet模型阈值`null`被前端归一化为`0.0`，身份门接受任意候选；修前后端均禁止零/缺失阈值，manual_test缺省回退`0.60` |
+| `CASE4-ISS-20261129-06` | `resolved` | `major` | 2026-11-29 | 单一EfficientNet门仍将部分手背判为掌心 | 默认门改为EfficientNet初筛加LCNet确认；两者均通过才执行身份检索，否则返回`palm_uncertain`并显示两模型概率 |
+| `CASE4-ISS-20261129-07` | `resolved` | `critical` | 2026-11-29 | 预览、检测和识别来自不同帧，且非逐帧分析 | 同帧`live-analysis`事务改为5 FPS节拍FIFO采集；20帧实测每帧均按序分析、无队列积压和静默丢帧，响应显示帧ID、实际FPS和队列计数 |
+| `CASE4-ISS-20261130-01` | `resolved` | `critical` | 2026-11-30 | 掌心/手背分类器错误接收128×128灰度掌纹ROI | 分类器改接原始RGB手部检测框，经BGR LetterBox至416×416；仅掌心通过后生成128×128灰度身份ROI |
+| `CASE4-ISS-20261130-02` | `mitigated` | `high` | 2026-11-30 | 原始RGB分类器对实时左手手背仍有0.16–0.32掌心假通过 | 身份放行门提高到`0.35`，低置信帧不生成身份ROI；但左掌心标记图仅`0.1605`，需要更多C922标签样本校准或重训，不能用单阈值同时保证全部掌心通过和手背拒绝 |
+| `CASE4-ISS-20261130-03` | `open` | `high` | 2026-11-30 | 左右掌模板已独立注册，但固定左掌测试图未达到同侧身份阈值 | `P-000349`左右模板各5样本；右掌矩阵通过，左掌对左模板`0.57685<0.60`失败。模板侧别与身份阈值需用独立验证样本重新校准 |
+| `CASE4-ISS-20261130-04` | `open` | `major` | 2026-11-30 | 当前CCNet在固定左右掌基线上侧别分离过小 | 六个编码器比较中CompNet Tongji 600分离最大；但其持久模板仍为旧人员`P-000213`，不能直接切换，须为`P-000349`独立创建CompNet模板并重新校准 |
+| `CASE4-ISS-20261130-05` | `resolved` | `moderate` | 2026-11-30 | 训练NanoDet Plus检测OM存在但未出现在手掌检测备选菜单 | 8T OM遗漏于detector manifest；补入`nanodet-plus-m-320-palm`人工测试项，真实左掌图NPU检测返回1框，默认PicoDet不变 |
+| `CASE4-ISS-20261130-06` | `resolved` | `critical` | 2026-11-30 | 辅助注册取消或会话过期可能遗留/删除错误的生物采集文件 | 上传处理结束后在会话锁中复核会话、阶段和容量；拒绝即清理新capture，完成会话过期查询不再清理已提交采集 |
+| `CASE4-ISS-20261130-07` | `resolved` | `high` | 2026-11-30 | 离开注册页后迟到响应仍可能开启自动采集；实时队列溢出重试无法恢复 | 前端绑定组件会话所有权、回收迟到会话；重试同时轮换camera租约令牌以重建采集流 |
+| `CASE4-ISS-20261130-08` | `resolved` | `high` | 2026-11-30 | 已知8T/20T档位缺匹配资产时可能跨档位回退；检测器合同失败后ACL runner清理责任不完整 | 候选资产按已知档位故障关闭；检测器合同失败使用有界清理并保留失败runner供服务退出重试 |
+| `CASE4-ISS-20261130-09` | `mitigated` | `high` | 2026-11-30 | 活动文档的注册、ROI、模型合同、隐私及结果分析落后于程序 | 按当前工作树与既有证据同步文档；不新增硬件通过结论 |
+| `CASE4-ISS-20261130-10` | `open` | `blocker` | 2026-11-30 | 当前8T/20T最小设备设置探针出现运行时设备门阻断 | 需在设备门恢复后重跑模型生命周期；不将该探针扩大为所有OM失败 |
+| `CASE4-ISS-20261130-11` | `open` | `high` | 2026-11-30 | 16个ACE1 NanoDet LetterBox ONNX双板ATC与ACL可执行，但均未通过当前数值容差 | 20T和8T各16/16 ATC、加载、执行与清理成功，数值门均0/16；8T长批次一次LPM中断后通过隔离恢复完成，不进入在线菜单 |
+| `CASE4-ISS-20261130-12` | `blocked` | `blocker` | 2026-11-30 | 全部剩余候选ONNX双板ATC期间两板均出现新的LPM内核错误；Tongji归档不满足两会话评测合同 | 保存部分ATC制品与日志后停止两板队列；Tongji文件哈希正确但仅6000张扁平BMP，未生成EER/Rank-1 |
+| `CASE4-ISS-20261205-01` | `resolved` | `moderate` | 2026-12-05 | 活动工程文档仍描述旧profile、运行白名单、候选/比较禁用和旧阈值语义，并含已删除文档链接 | 已按当前模式、模型解析、阈值元数据和开放路由更新活动文档；双板部署后再次核对活动入口 |
+| `CASE4-ISS-20261205-02` | `resolved` | `major` | 2026-12-05 | 单档位资产registry无法找到源码发行根中的`candidate_manifest.json`，服务只显示CCNet | 候选清单定位改为资产registry显式回退到发行根；两档均恢复31个候选和6个可运行embedding |
+| `CASE4-ISS-20261205-03` | `resolved` | `high` | 2026-12-05 | 模型库存把缺少文件的双输入、静脉和两个掌心分类器显示为可运行 | `candidate_runtime`行同时要求任务适配、文件可用和档位匹配；两档可运行库存由13降为真实8项 |
+| `CASE4-ISS-20261205-04` | `resolved` | `high` | 2026-12-05 | 创建模型比较任务后后台worker因`ComparisonState.cancel_event`缺失立即失败 | 为比较状态补充线程事件；任务可进入数据集完整性门并按正常错误结束 |
+| `CASE4-ISS-20261205-05` | `resolved` | `high` | 2026-12-05 | 部署启动器未声明摄像头模态/光谱，C922和USB摄像头被发现但打开失败 | 启动器按8T/20T发行ID解析各自资产根并设置`palmprint/visible`；两板640×480打开/关闭均通过 |
+| `CASE4-ISS-20261205-06` | `resolved` | `major` | 2026-12-05 | 掌心分类仍被隐藏的`0.15`下限和`0.35`第二层门改写，页面无法真正测试分类阈值 | 删除隐藏门，新增可见`palm_gate_threshold`；两板`0.20→not_palm`、`0.02→no_templates`均按请求阈值执行 |
+| `CASE4-ISS-20261205-07` | `resolved` | `major` | 2026-12-05 | 源码已有8类检测器，但新发行只部署默认M416，页面只显示1个候选 | 检测清单增加20T/8T制品变体，补齐两档OM；修复后两板接口分别列出8个可运行检测器 |
 
 ## CASE4-ISS-20260911-01：六个 CompNet 候选的 ACL 运行时阻断
 
@@ -53,7 +88,7 @@
 - 级别：`blocker`
 - 影响对象：`ACL / device / candidate-campaign`
 - 影响范围：六个具备实际 OM 的 embedding 候选；生产默认 CCNet 不受影响
-- 是否阻塞发布：阻塞五个 CompNet 的生产准入；不改变 CCNet 的发布边界
+- 是否阻塞发布（记录时）：阻塞五个 CompNet 的生产准入；不改变 CCNet 的发布边界。该“准入”字段是历史工程结论，当前文档不再把质量结果写成运行白名单。
 
 ### 预期行为
 
@@ -72,7 +107,7 @@
 
 ### 原始证据
 
-- 摘要：[候选模型审计](03-model-candidate-audit.md)
+- 摘要：[候选模型审计](archive/legacy-documentation/03-model-candidate-audit.md)
 - 板端目录：`/home/HwHiAiUser/Documents/case4/releases/candidate-campaign-20260910/reports/candidates-corrected/`
 - 证据摘要：[candidate-campaign-20260910](evidence/candidate-campaign-20260910.md)
 - 完整日志、真实图像和模板不进入 Git。
@@ -88,7 +123,7 @@
 
 ### 临时处理与修复
 
-- 临时处理：候选保持 `manual_test_pending` / `acl_failed`，生产 registry 继续只包含 CCNet。
+- 临时处理（记录时）：候选保持 `manual_test_pending` / `acl_failed`，生产 registry 继续只包含 CCNet。
 - 代码/配置修复：无。
 - 未采用方案：不重写网络来掩盖失败，不把 ACL smoke 写成质量通过，不升级冻结版本。
 
@@ -96,9 +131,9 @@
 
 | 检查 | 修复前 | 修复后 | 证据 |
 | --- | --- | --- | --- |
-| 单候选 ACL load/run/close | 10 次基础调用通过 | 诊断仍出现 `-512` | [候选模型审计](03-model-candidate-audit.md) |
+| 单候选 ACL load/run/close | 10 次基础调用通过 | 诊断仍出现 `-512` | [候选模型审计](archive/legacy-documentation/03-model-candidate-audit.md) |
 | 六候选诊断 trace | 出现 `err_ret=-512` | 未恢复 | 板端私有报告 |
-| 生产 CCNet | 可用 | 保持默认 | [发布清单](04-release-checklist.md) |
+| 生产 CCNet | 可用 | 保持默认 | [发布清单](09-release-checklist.md) |
 
 回归结论：`open`。需要新的设备/驱动诊断证据，不能在当前版本内宣称修复。
 
@@ -108,9 +143,9 @@
 
 ### 关联文档
 
-- [候选模型审计](03-model-candidate-audit.md)
-- [发布与人工测试清单](04-release-checklist.md)
-- [设备部署与功能验收](02-device-deployment-and-acceptance-report.md)
+- [候选模型审计](archive/legacy-documentation/03-model-candidate-audit.md)
+- [发布与人工测试清单](09-release-checklist.md)
+- [设备部署与功能验收](archive/legacy-documentation/02-device-deployment-and-acceptance-report.md)
 
 ## CASE4-ISS-20261023-01：aarch64 V4L2 格式偏移导致真实摄像头被过滤
 
@@ -334,7 +369,7 @@ _V4L2_FORMAT_WIDTH_OFFSET = 8
 - 症状：`candidate_manifest.json`有31项，但`/api/candidates`只返回6项运行时ID；前端丢弃归档ID。13个检测器只渲染`available=true`的条目，9项异构候选没有执行入口。
 - 判定层级：`UI / API contract`。
 - 根因：后端库存以生产运行时允许列表代替完整审计清单；前端归一化只保留`items`；不可用项被选择器过滤。
-- 修复：新增`GET /api/model-inventory`合并生产模型、检测器、31项候选和9项运行时候选；前端增加完整模型测试矩阵、筛选、产物状态和禁用原因。新增仅`manual_test`开放的`POST /api/test/candidate-runs`。生产兼容接口继续返回HTTP 409。
+- 修复（记录时）：新增`GET /api/model-inventory`合并运行时模型、检测器、31项候选和9项运行时候选；前端增加完整模型测试矩阵、筛选、产物状态和禁用原因。新增`POST /api/test/candidate-runs`。当时的兼容接口返回HTTP 409，当前重构后两个候选POST入口统一开放；当前运行时清单为6项。
 - 修复后矩阵：生产/人工掌纹特征模型6项、letterbox检测器7项、候选中17项独立记录、候选运行时9项；按ID去重后共39项。
 - 回归：ATC结束并停止并发负载后，9/9异构候选顺序通过真实NPU执行，HTTP均为200；输出shape覆盖分类、ROI theta、双512维pair、512维embedding、500类静脉和2类掌心/拒绝合同。7/7 letterbox检测器完成OM加载和推理smoke。
 - 板端回归：`198 passed, 2 deselected`；前端`30 passed`。
@@ -380,6 +415,7 @@ _V4L2_FORMAT_WIDTH_OFFSET = 8
 - 修复：`MIN_SHARPNESS`从`40.0`调整为`30.0`；保留亮度、过曝比例和人工匹配阈值门禁。实时结果摘要增加ROI清晰度数值，便于判断。
 - 回归：原被拒绝帧通过ROI门，`roi_ok=true`；CCNet输出`accepted=true`、`P-000121:right`、分数`0.7035`。板端Python回归`198 passed, 2 deselected`，前端`30 passed`。
 - 剩余边界：严重运动模糊、过暗、过曝或手掌区域错误的帧仍会被拒绝；建议手掌稳定停留约1秒再等待识别刷新。
+- 2026-11-29复核：最近实时拒绝帧的清晰度为`17.8`、`7.5`、`5.8`，门槛`30.0`；亮度约`150–162`且过曝/欠曝接近0，说明主因是运动模糊或ROI过小，不是曝光。另有一帧掌心概率`0.1305`，属于`not_palm`，与ROI质量失败是不同层。前端现已分别显示“ROI清晰度不足/亮度不合格/曝光不合格/手掌框过小”和清晰度、亮度、ROI面积。
 
 ## CASE4-ISS-20261127-08：手背被检测并匹配为人员
 
@@ -387,11 +423,11 @@ _V4L2_FORMAT_WIDTH_OFFSET = 8
 - 症状：画面中显示手背，单类别检测器仍返回手掌框，随后CCNet把ROI匹配到已注册人员。
 - 判定层级：`model routing / missing palm-side gate`。
 - 根因：PicoDet是单类别“palm box”检测器，只学习框位置，不区分掌心与手背；此前检测框通过质量和注册模板后直接进入CCNet，没有独立的掌心/拒绝分类阶段。
-- 修复：在`manual_test`识别路径中，ROI质量检查之后、CCNet embedding之前调用8T `palm_reject_efficientnet_b0`。有效掌心阈值取模型阈值`0.1597617268562317`与测试安全下限`0.20`中的较大值；低于门禁时返回`outcome=not_palm`，不查询模板。门禁通过后，最终融合分为`0.8×CCNet身份分 + 0.2×掌心概率`，并要求融合分达到人工阈值`0.60`。
-- 板端证据：手背类帧掌心概率`0.0950`返回`outcome=not_palm`；另一个曾误匹配的边界帧掌心概率`0.3826`、CCNet分数`0.5717`，在`0.60`阈值下改为`below_threshold`且`accepted=false`；真实掌心帧身份分`0.7883`、掌心概率`0.2666`，融合分`0.6839`，仍匹配`P-000167:left`。
+- 修复：在`manual_test`识别路径中，ROI质量检查之后、CCNet embedding之前调用8T `palm_reject_efficientnet_b0`。有效掌心阈值取模型阈值`0.1597617268562317`与测试安全下限`0.20`中的较大值；低于门禁时返回`outcome=not_palm`，不查询模板。门禁通过后，CCNet身份分单独与人工身份阈值`0.60`比较，不与掌心概率加权。
+- 板端证据：手背类帧掌心概率`0.0950`返回`outcome=not_palm`；另一个曾误匹配的边界帧掌心概率`0.3826`、CCNet身份分`0.5717`，在`0.60`身份阈值下改为`below_threshold`且`accepted=false`；真实掌心帧身份分`0.7883`、掌心概率`0.2666`，仍在`0.60`身份阈值下匹配`P-000167:left`。
 - 页面语义：检测框出现时不再直接写“已检测到手掌”，而是显示“检测到手部区域，正在判断掌心/手背”；门禁拒绝后显示“检测到手背或非掌心，未执行身份识别”。识别配置提供EfficientNet-B0、LCNet-100和NanoDet ShuffleNetV2三个掌心分类器选择，所选分类器参与下一次识别。
-- 选择验证：同一掌心ROI下EfficientNet-B0掌心概率`0.2666`、融合分`0.6839`并匹配；LCNet-100掌心概率`0.0306`、NanoDet ShuffleNetV2掌心概率`0.0899`，均被硬门禁拒绝。说明选择器改变实际推理路径，不是只改显示。
-- 板端回归：Python`200 passed, 2 deselected`；前端`31 passed`。
+- 选择验证：同一掌心ROI下EfficientNet-B0掌心概率`0.2666`并通过掌心门；LCNet-100掌心概率`0.0306`、NanoDet ShuffleNetV2掌心概率`0.0899`，均被硬门禁拒绝。说明选择器改变实际推理路径，不是只改显示。
+- 板端回归：Python`202 passed, 2 deselected`；前端`33 passed`。
 - 剩余验证：连续摄像头手背视频的逐帧假阳性率仍应由操作者人工统计；单帧ROI功能和识别路由已通过。
 - 剩余边界：模型阈值来自已有掌心/拒绝验证集；应在当前C922摄像头、当前光照和实际用户姿态上补测后调整。
 
@@ -406,3 +442,241 @@ _V4L2_FORMAT_WIDTH_OFFSET = 8
 - 修复：开始采集前在需要重注册时强制刷新`/api/templates`；若目标ID不存在，自动清空人员编号、显示名和`reenroll_palm_id`，将“登记对象”切回“新人员”，并提示重新开始。API仍保留404作为最终一致性保护。
 - 回归：前端测试`31 passed`，构建和静态bundle校验通过；当前bundle `index-CXZMpw_H.js`已部署到`192.168.1.138`。
 - 剩余边界：已删除模板不能从空generation恢复；用户需要按新人员重新注册，或在仍有模板时使用“登记同一人另一只掌”。
+
+## CASE4-ISS-20261129-02：手心/手背翻转后疑似显示旧结果
+
+- 状态：`resolved`；级别`major`。
+- 环境：`192.168.1.109`，Ascend310B4 / 8T，C922 `/dev/video0`，1920×1080，PicoDet-M416、CCNet和EfficientNet-B0。
+- 症状：操作者翻转手心与手背后，页面没有明显展示本轮判定的新鲜度，看上去像沿用同一结果。
+- 板端证据：同一摄像头会话的检测框在连续帧中从`[751,34,1029,311]`变化到`[1263,412,1771,926]`、`[332,33,678,375]`等不同位置；识别API持续返回HTTP200。近期记录包含`matched`（身份分`0.7327`，掌心概率`0.3942`）、`below_threshold`（`0.4469`，`0.3012`）以及多个`not_palm`（掌心概率`0.1371`、`0.1420`、`0.1541`、`0.1500`）。这些是不同实时帧的不同结果，不是后端重复返回固定结果。
+- 判定层级：`UI observability`，不是摄像头冻结或NPU推理未执行。
+- 根因：界面没有展示判定接收时间、检测帧序号，以及`not_palm`的专用视觉语义；手背被门禁拒绝后容易被误读成与上一轮匹配结果相同。
+- 修复：状态层现在显示“判定中/本次判定时间/帧号”；通过掌心门时分别显示掌心概率、身份分和身份阈值；`not_palm`时明确显示“手背/非掌心”、掌心概率和“已阻止身份检索”。发起新判定、失去手部或检测失败时清除旧判定时间。
+- 回归：前端`32 passed`；1440×1000、1280×720、390×844页面布局检查无硬问题。
+- 剩余边界：这证明帧与判定链路是实时的，不等同于手心/手背分类器在所有姿态下达到固定准确率。连续姿态下的误拒绝与误通过率仍需按样本协议统计。
+
+## CASE4-ISS-20261129-03：增加人工标记掌心/手背测试样本保存
+
+- 状态：`resolved`；级别`major`。
+- 需求：操作者必须能在实时画面姿态正确时主动保存样本，而不是由后台按时间猜姿态；原始掌心/手背图片不得进入仓库。
+- 实现：实时画面增加“保存当前帧”工具条，提供“掌心样本”和“手背样本”两个明确标签按钮。按钮调用新接口`POST /api/cameras/{device}/manual-samples`，在点击时重新采集当前摄像头帧。
+- 存储边界：JPEG和同名JSON只写入板端发行目录`reports/manual-palm-samples/YYYYMMDD/`。JSON包含人工标签、含义、设备、会话、请求/实际分辨率、格式、时间和SHA-256；接口不回传图像内容。
+- 校验：标签只接受`palm`或`back`，其他值返回HTTP422；保存路径必须位于`REPORT_DIR`内。前端测试`33 passed`。
+- 后续验证：操作者点击两个按钮后，以保存文件为输入运行当前掌心分类器，分别记录掌心概率、阈值和掌心/手背判定。
+- 2026-11-29四图对照：左手掌心/手背掌心概率`0.4050`/`0.1292`，右手掌心/手背`0.4976`/`0.1686`，掌心/手背分类`4/4`正确。左手掌心对`P-000167:left`身份分`0.5753`，右手掌心与该左掌模板最高分`0.4907`，两者均低于身份阈值`0.60`。
+- 左右模板边界：当前模板库只有`P-000167:left`，没有右手模板。因此可以验证右手不会被当前左掌模板错误接受，但不能宣称右手已被识别或左右模板区分已通过；需注册右手模板后重跑同一测试。
+
+## CASE4-ISS-20261129-04：移除没有理论依据的掌心概率加权融合
+
+- 状态：`resolved`；级别`major`。
+- 症状：此前使用`0.8×CCNet身份分 + 0.2×掌心分类概率`形成“融合分”，并同时用于身份阈值判定。
+- 问题：CCNet余弦相似度与掌心/拒绝分类器的softmax概率具有不同定义、不同训练目标和不同genuine/impostor分布。仅因两者都在`[0,1]`就直接加权没有理论依据；固定`0.8/0.2`也未经过本机分数归一化、校准或错误率验证。
+- 修复：删除融合分、固定权重和相应API字段。掌心分类器仅作为前置拒绝门；通过后，CCNet身份分使用独立身份阈值判定。前端分别显示掌心概率、身份分和阈值。
+- 理论边界：多生物特征分数若要组合，先需按[Jain, Nandakumar和Ross, 2005](https://doi.org/10.1016/j.patcog.2005.01.012)所述方法进行分数归一化，并基于真实与冒认分数分布校准阈值；本机样本不足时不进行跨模型加权。NIST关于ROC和阈值估计的说明同样强调阈值必须由实际真伪分数分布估计。
+- 回归：删除融合逻辑后运行板端Python`202 passed, 2 deselected`和前端`33 passed`。
+
+## CASE4-ISS-20261129-05：CompNet缺失阈值被转换为零导致手背误接受
+
+- 状态：`resolved`；级别`critical`。
+- 环境：`192.168.1.109`，Ascend310B4 / 8T，C920/C922可见光，`compnet_tongji_600`。
+- 症状：手背持续显示为掌心并通过身份匹配；记录中的掌心概率为`0.21–0.53`，身份分仅`0.34–0.47`，身份阈值却为`0.0000`。
+- 根因：`/api/bootstrap`对CompNet返回`threshold=null`，前端归一化把`null`经过数值转换变成`0.0`。掌心分类通过后，模板检索的最高候选在零阈值下必然被接受。
+- 修复：前端只接受有限数值阈值，`null`/缺失保持`undefined`；切换模型时不再用零覆盖当前人工阈值。后端显式拒绝低于`0.50`的manual_test身份阈值，未标定或零模型阈值回退到`0.60`。
+- 分类器诊断：最新被误接受手背帧在三个掌心分类器上的概率不一致。例如EfficientNet`0.529`、LCNet`0.231`、NanoDet`0.084`；人工掌心样本为EfficientNet约`0.405/0.498`、LCNet约`0.142/0.137`、NanoDet约`0.068/0.063`。单模型`0.20`门限不能可靠代表掌心，仍需多样本校准或多模型策略。
+- 回归：前端`34 passed`；板端Python`204 passed, 2 deselected`。运行中API对显式零阈值返回HTTP422，错误为“manual_test身份阈值不得低于0.50；零阈值会接受任意候选”。
+
+## CASE4-ISS-20261129-06：单掌心分类器假通过改用保守双模型确认
+
+- 状态：`resolved`；级别`major`。
+- 症状：身份阈值修复后，手背仍可能被EfficientNet标成掌心候选。最新手背帧的EfficientNet掌心概率为`0.21–0.53`，超过有效安全门限`0.20`。
+- 数据证据：人工掌心图EfficientNet概率为`0.405/0.498`、LCNet为`0.142/0.137`；人工手背图EfficientNet为`0.129/0.169`、LCNet为`0.050/0.122`。EfficientNet单独无法区分，LCNet在当前四张标记图上可区分。
+- 修复：默认EfficientNet门通过后，再运行LCNet确认。LCNet探索性确认阈值`0.13`；两者都通过才进入身份检索。第一层拒绝返回`not_palm`，仅第一层通过但确认失败返回`palm_uncertain`，两者均阻止身份检索。
+- 边界：`0.13`由当前一名人员、左右手各一张掌心/手背图得到，属于探索性阈值，不声明泛化准确率。其他分类器被明确选择时仍按其自身门限运行。
+- 回归：前端`34 passed`；板端Python`205 passed, 2 deselected`。
+- 历史误帧复核：此前9张被零阈值接受的手背帧经双门复测，`0`张接受身份；6张为`palm_uncertain`，1张为`not_palm`，1张未检测到手掌，1张双门通过但身份分`0.5213`低于`0.60`。
+- 剩余边界：双门仍有边界误通过，不能视为正式掌心/手背准确率；`0.13`只是基于一名人员四张标记图的探索值，需要更多平衡样本后训练或校准。
+
+## CASE4-ISS-20261129-07：实时页预览、检测、掌心门和身份结果不是同一帧
+
+- 状态：`partially-resolved`；级别`critical`。
+- 症状：旧实时页以独立HTTP请求获取预览、检测和身份识别。预览约每`80 ms`更新，检测请求完成后等待`500 ms`再发下一次，身份识别另以`1500 ms`节流重新采集帧；框、掌心结果和身份结果可能覆盖在不同帧图像上。
+- 根因：摄像头请求路径每次独立调用`capture_camera_frame`。旧UI把`/detections`返回的预览/框与`/recognitions`另行采集的识别结果组合显示，IoU和会话检查只能过滤陈旧响应，不能证明同帧。
+- 修复：新增`POST /api/cameras/{device}/live-analysis`。每次请求严格执行一次采集、一次PicoDet检测、同一ROI的掌心门和身份检索，并返回唯一`frame_id`、源时间戳、同帧预览、框和判定。实时页只轮询该路由；前一帧响应结束后才请求下一帧，且图像、框和状态均绑定响应的`frame_id`。连续实时帧不归档。
+- 帧一致性验证：对独立摄像头会话连续请求10次，返回10个唯一`frame_id`。每个响应都具有`1920x1080`采集分辨率、`960x540`预览分辨率和同一响应内的手部结果；预览为返回的JPEG data URL，未混入独立`/frame`或`/detections`响应。
+- 性能瓶颈与修复：初版同帧事务虽正确，但掌心分类器每帧新建/加载/释放ACL runner，阶段计时为EfficientNet`263–270 ms`、LCNet`135–138 ms`，完整链路约`0.50 s`。改为服务生命周期缓存后，单次分类推理实测为`35.4 ms`和`11.5 ms`。随后又发现每帧V4L2设备枚举和相机锁竞争造成队列积压；实时流复用打开会话时验证的设备合同，并使消费者不再竞争V4L2读锁。
+- 逐帧采集合同：C922在`1920x1080`下支持的最低离散帧率为`5 FPS`，实时流请求并实测协商为`5 FPS`。专用采集线程按`200 ms`节拍读取帧到FIFO；每帧严格按先进先出顺序分析。响应显示`已采集/已分析/待分析`计数。队列满时停止并报告错误，不重开流、不丢弃旧帧、不伪造最新帧。
+- 最终板端验证：预热后连续20个源帧均返回唯一`frame_id`和唯一时间戳，实际帧率`5.0 FPS`；最后`captured_frames=20`、`delivered_frames=20`、`queued_frames=0`，全程满足`captured=delivered+queued`，未发现递交缺口。预热后总时延均值`173.4 ms`、最大`190.1 ms`，其中分析段约`74–77 ms`；低于`200 ms`的源帧间隔。首帧加载模型约`2150.7 ms`，不纳入稳态指标。
+- 剩余边界：此结论只适用于当前Ascend310B4/8T、C922、`1920x1080@5 FPS`、当前CCNet与双掌心门配置。若更换模型、分辨率、摄像头或帧率，必须重新测量FIFO计数和时延；持续慢于输入速率时系统会显式停止，而不是静默跳帧。
+- 回归：前端`34 passed`；板端Python`208 passed, 2 deselected`；三视口页面布局检查无硬问题。
+
+## CASE4-ISS-20261130-01：掌心/手背分类错误复用128×128掌纹ROI
+
+- 状态：`resolved`；级别`critical`。
+- 症状：掌心/手背分类器名义输入为`[1,3,416,416]`，但旧流程先把检测框转灰度、缩小为`128×128`掌纹ROI，再复制为RGB并放大至`416×416`。手指、掌缘、皮肤颜色和手背形状信息已经丢失，放大不能恢复。
+- 根因：掌心/手背分类与掌纹身份编码错误共用同一个`extract_box()`输出；分类阶段不应使用为CCNet/CompNet准备的灰度身份ROI。
+- 修复：PicoDet检测框后先调用`extract_hand_box_rgb()`保留原始RGB框。EfficientNet-B0分类器将该框按模型合同转换BGR、零填充LetterBox到`416×416`，并使用NanoDet-Plus-m BGR均值/标准差归一化。仅当掌心门通过后才调用`extract_box()`生成`128×128`灰度身份ROI并执行CCNet/CompNet。
+- 阈值修订：旧`0.20`安全下限属于错误输入路径的临时防护。原始RGB框复测中左掌心概率`0.16053`、右掌心`0.35757`，左手背`0.13342`、右手背`0.08495`；默认EfficientNet使用其模型门限`0.15976`，不再以LCNet作为默认阻断确认器。LCNet在左手背原始框的概率为`0.25243`、右掌心仅`0.07741`，不满足默认确认器要求。
+- 板端四图验证：两张掌心均通过原始RGB掌心门，随后产生`128×128`身份ROI；两张手背均为`not_palm`，身份ROI为空、身份分为`0`、不查询模板。每个响应返回`input_contract.source=detected_rgb_bbox`、原始RGB框尺寸和`[1,3,416,416]`模型合同。
+- 回归：板端Python`211 passed, 2 deselected`；前端`34 passed`。仍仅为一名人员四张标记图的结构验证，不能据此声明泛化分类准确率。
+
+## CASE4-ISS-20261130-02：原始RGB分类器在实时左手手背上仍有低置信掌心假通过
+
+- 状态：`mitigated`；级别`high`。
+- 症状：流程修正后，实时左手手背帧仍出现掌心概率`0.162–0.316`，超过模型发布门限`0.15976`，旧流程继续将其视为可进入身份检索的“掌心有效”。
+- 板端证据：同一实时会话的`live_analysis`日志显示手背帧既有`not_palm`（`0.071–0.150`），也有`below_threshold`（`0.163–0.316`并进入CCNet）。后者身份分约`0.520–0.556`，低于身份阈值`0.60`，未被接受为人员，但分类语义仍不正确。
+- 根因状态：`confirmed`为当前EfficientNet在C922原始RGB检测框域上的类别分布重叠；左掌心标记图仅`0.16053`，左手背标记图`0.13342`，而实时手背可高于`0.31`。没有一个单一阈值能在现有样本下同时保证所有掌心放行和所有手背拒绝。
+- 临时处理：掌心模型发布门限`0.15976`仍用于标签判定；身份放行另设严格门`0.35`。`0.15976–0.35`返回`palm_uncertain`和“掌心置信不足，未执行身份识别”，不生成128×128身份ROI、不查询模板、不显示为“掌心有效”。
+- 验证：严格门下左手背标记图`0.13342`、右手背`0.08495`均拒绝；右掌心`0.35757`进入身份ROI；左掌心`0.16053`被安全地标为`palm_uncertain`。这证明缓解了假通过，但同时暴露左掌心假拒绝。
+- 后续：为每个左右掌心、左右手背各采集至少20张独立C922帧，覆盖距离、角度、光照和运动；在固定测试集上报告ROC、FAR/FRR后重新选择阈值，或使用该数据微调分类器。此处不声称当前模型已满足泛化掌心/手背识别。
+
+## CASE4-ISS-20261130-03：CCNet左右掌固定基线未完全通过
+
+- 状态：`open`；级别`high`。
+- 环境：Ascend310B4 / 8T，C922 `/dev/video0`，1920×1080，CCNet，身份阈值`0.60`；人员`P-000349`左右掌各5张独立注册ROI，固定测试图不参与注册。
+- 验证协议：人工确认的左右掌心图使用同一PicoDet和128×128身份ROI，分别对左右模板独立查询；左右手背必须在身份ROI前拒绝。
+- 观察：右掌图对左模板`0.47801`拒绝、对右模板`0.74623`接受；左掌图对左模板`0.57685`拒绝、对右模板`0.53736`拒绝；两张手背均未进入身份ROI。
+- 结论：右掌侧别区分正确，左掌没有误认右掌，但同侧确认失败，完整2×2矩阵为`fail_2x2`。不得降低阈值后使用同一固定测试图宣称通过。
+- 后续：保留固定图为测试集，补充独立验证掌心图以校准身份阈值和侧别间隔。
+
+## CASE4-ISS-20261130-04：小基线组合比较指向CompNet Tongji 600，但尚不可直接切换
+
+- 状态：`open`；级别`major`。
+- 协议：以`P-000349`左右各5张独立注册ROI构建内存参考，四张固定图作为查询，不修改当前模板库。比较EfficientNet、LCNet、NanoDet三种掌心门及CCNet、五个CompNet编码器。
+- 掌心门结果：EfficientNet-B0`4/4`正确；LCNet-100`1/4`；NanoDet ShuffleNetV2`2/4`。当前固定基线中EfficientNet是唯一合格门。
+- 身份编码器：六个模型对左右掌查询均给出正确同侧排序。最小同侧减异侧间隔分别为CCNet`0.03949`、CompNet Tongji`0.32800`、IITD`0.23825`、REST`0.26269`、XJTU Flash`0.17885`、XJTU Natural`0.31126`。
+- 候选结论：在该小基线上，`EfficientNet-B0 + CompNet Tongji 600`的掌心门正确数最高、身份分离余量最大，是后续验证候选，而不是泛化“最佳模型”结论。
+- 部署阻断：当前持久CompNet Tongji模板命名空间包含旧人员`P-000213`，当前人员为`P-000349`。未经为`P-000349`独立创建CompNet左右模板和独立验证阈值校准，不得把在线工作台切换到CompNet组合。
+
+## CASE4-ISS-20261130-06：注册上传取消与完成会话过期清理
+
+- 状态：索引保留既有整改状态；本轮静态核对为`confirmed`代码已修改，新的目标板回归仍为`untested`。
+- 环境：控制器当前工作树，未形成新的固定提交；本轮不连接板卡、不运行模型。既有8T/C922质量记录不作为此次并发修复回归。
+- 复现：辅助上传图像处理尚未完成时取消会话；另对已完成会话模拟创建30分钟后查询。旧代码会在取消后写回capture或清理已提交图像。
+- 根因层级：`contract / API lifecycle`；根因`confirmed`为异步处理前后缺少同锁状态复核，以及过期分支未排除完成会话。
+- 当前修复：入选前复核会话仍存在、阶段允许、数量未满；拒绝时清理新capture。`completed`不再进入未完成会话过期清理。
+- 回归要求：用合成图并发上传与取消、超上限上传、完成后过期查询，核对HTTP状态、capture目录和模板。保留当前commit、退出码和报告路径；本轮没有新增这些运行报告。
+
+## CASE4-ISS-20261130-07：离页后迟到注册与实时流错误恢复
+
+- 状态：索引保留既有整改状态；本轮确认前端存在修复，不将静态阅读写成浏览器或摄像头通过。
+- 环境与证据：当前前端工作树；阶段记录见[注册与运行时边界整改](archive/legacy-documentation/06-audit-remediation-20261130.md)。其中前端`35 passed`是既有记录，不是本轮重跑。
+- 复现：开始创建注册会话后立即离页；另使实时FIFO队列满，点击“重试检测”。旧流程可能继续启动自动采集或重试相同错误流。
+- 根因层级：`UI / camera lifecycle`；根因`confirmed`为未检查异步返回时的组件所有权，以及重试未轮换摄像头租约。
+- 当前修复：迟到会话主动回收；重试同时更新摄像头和分析令牌。
+- 回归要求：慢网络浏览器测试、真实溢出与显式重试、旧会话释放，记录新旧会话、帧计数、HTTP响应和设备句柄。目标板运行及人工页面检查仍需独立证据。
+
+## CASE4-ISS-20261130-08：跨档位候选回退与检测器失败清理
+
+- 状态：索引保留既有整改状态；本轮确认匹配资产故障关闭和有界清理路径，未新增真实ACL清理结果。
+- 环境：当前代码及manifest，8T/20T分开验证；本轮不读取NPU设备。固定发布commit和本轮原始板端报告均未生成。
+- 复现：声明20T但仅提供8T候选资产；或检测器OM形状与合同不符且关闭runner注入失败。旧路径可能加载错误档位或失去清理所有权。
+- 根因层级：`contract / model-load / ACL lifecycle`；根因`confirmed`为无兼容资产时回退全部选项，以及局部runner关闭异常后未保留引用。
+- 当前修复：无兼容项返回`tier_mismatch`；合同失败采用有界清理并保留失败runner。
+- 回归要求：先用替身分别覆盖资产不匹配与清理失败，再在正确环境目标板核对资源回落。跨档位OM不被准入不等于证明两档模型格式必然不兼容。
+
+## CASE4-ISS-20261130-09：活动文档与程序及基线状态漂移
+
+- 状态：`mitigated`；级别`high`；根因`confirmed`，判定层级为`contract / documentation / evidence`。
+- 环境：2026-11-30当前工作树；依据代码、四份模型清单、发布manifest与本地基线脱敏摘要，不重新采集板端原始数据。
+- 预期与症状：操作、资产合同和结果应与当前实现一致；旧活动文档却仍写3样本注册、统一512维输出、候选HTTP关闭、删除模板不删图、旧ROI管线和仅左掌注册。
+- 复现：逐项对照`MAX_ENROLL_SAMPLES`、CCNet registry、候选路由、模板清理函数、ROI标识及generation 10摘要；文档审核发现差异，没有新增硬件错误码。
+- 修复：更新01至04、06至09及基线入口；分开描述生产与人工阈值、在线与`identity-only`、历史指标与当前固定基线。发布清单不再提供宽泛递归删除指令。
+- 未采用方案：不修改旧原始结果以制造新通过，不降低固定测试图阈值，不把本地工作树称为固定来源发布，不因文档更新修改模型准入。
+- 回归：文件链接、Markdown卫生和数据一致性检查由本轮执行；当前网页与操作的人工验收、板端并发和完整任务回归不包含在文档修订结果中。维护者仍需在每次版本变化后重新核对。
+- 关联：[当前审查](archive/legacy-documentation/07-review.md)、[模型矩阵](archive/legacy-documentation/09-full-model-test-matrix.md)、[固定基线协议](evidence/manual-palm-samples/permanent-baseline/cross-validation-protocol.md)。
+
+## CASE4-ISS-20261130-10：当前8T/20T最小设备设置探针阻断
+
+- 状态：`open`；级别：`blocker`；判定层级：`device / runtime`。
+- 环境：发现记录中的`192.168.1.106`为Ascend310B4 / 8T，`192.168.1.105`为Ascend310B1 / 20T；两板CANN8.0.0、driver25.2.0、统一`ascend` Python3.9.25，`import acl`和ATC可用。
+- 复现：在两板分别用现有offline/debug发行资产、五个CompNet mixed-FP16 OM和合成灰度ROI逐模型运行10次ACL生命周期探针。两板五个模型均只尝试第1周期，并在`acl.rt.set_device`返回`507033`，没有进入OM加载。
+- 观察：8T当前NPU内存约4472/15610MB，大页15/15；重启后CompNet Tongji仍返回`507033`。20T当前NPU内存约22785/23673MB（后续约91%），大页15/15；另有用户PID 24302的NanoDet转换任务和forkserver仍在运行，本次按操作者选择未终止。首轮及重启后原始JSON与五模型JSON见[当前在线板复测](evidence/board-refresh-20261130.md)。
+- 根因状态：设备健康层已观察到具体异常，模型根因仍为`unknown`。8T `npu-smi health`报告`80E3A203`（LPM获取电流异常）和`80F18003`（DDRA RAS内部配置错误），重启后`dmesg`仍有`DRV_LPM_FAULT`/`lpm get current error`；20T资源占用是另一个需要排查的环境线索。`Health: Alarm`不是单独阻断条件。
+- 结论：两板该次为`blocked`设备门；其他模型该次`untested`，不能把代表性探针失败写成所有模型OM失败，也不能把历史通过写成本次通过。
+- 后续：停止/确认占用服务后采集npu-smi、设备节点、内核日志和服务PID，重跑最小设备设置探针；设备门通过后再逐模型执行OM哈希、加载、生命周期、数值和任务测试。不得用CPU回退或强制设备重置替代证据。
+
+## CASE4-ISS-20261130-11：ACE1 NanoDet双板数值门未通过
+
+- 状态：`open`；级别：`high`；判定层级：`ATC / model-load / numerical / task-quality`。
+- 环境：ACE1离线同步的16个LetterBox NanoDet ONNX；Ascend310B1 / 20T与Ascend310B4 / 8T，CANN8.0.0，`ascend` Python3.9.25，`PYTHONNOUSERSITE=1`，ATC`allow_mix_precision`。
+- 输入：固定人工标记左掌图在控制器生成BGR线性LetterBox、NanoDet均值/标准差的NCHW张量；仅派生张量传到板端，原始图像不传输。ONNX Runtime golden与张量哈希均在板端验证。
+- ATC：20T、8T各`16/16`成功。8T首轮在legacy Transformer 320编译期间出现LPM记录且控制脚本中断；前10个OM哈希完整，隔离重试Transformer成功，复用11个验证OM后转换其余5项完成矩阵。
+- ACL：20T、8T各16项均完成加载、H2D、执行、同步、D2H及全部清理步骤，输出形状和dtype匹配ONNX合同，输出有限；无运行时或清理失败。
+- 数值：两板的16项均超过`rtol=0.03, atol=0.06`，因此数值通过均为`0/16`。最大绝对误差范围约`1.64309–7.22880`；该差异是当前模型、图和输入协议下的`observed-fail`，不能据此推出所有NanoDet或所有310B不支持。
+- 单图解码：两板按各自输出合同均为`15/16`产生阈值候选；`legacy-g-416`在`0.35`下无候选。解码IoU参照同图PicoDet框，不是人工标注真值，不能报告为mAP或召回。
+- 根因状态：`unknown`。现有证据表明数值差异覆盖legacy与Plus、33/45通道及8T/20T；需要分层ONNX中间边界探针后才能定位到FPN、Resize或其他图路径。
+- 当前处理：所有16项保持离线候选，不进入当前手掌检测菜单、生产资产目录或模板流程。活动菜单仅保留已登记的`nanodet-plus-m-320-palm`人工测试项。
+- 原始证据：双板受控工作目录`workspaces/case4/nanodet-ace1-offline-bundle-20261130/reports/`；工程解释见[ACE1 NanoDet双板转换与烟雾验证](16-ace1-nanodet-dual-board-conversion.md)。
+
+## CASE4-ISS-20261130-12：全候选ONNX campaign受设备门和Tongji归档合同阻断
+
+- 状态：`blocked`；级别：`blocker`；判定层级：`device / CANN / dataset-contract`。
+- 范围：本地`models/onnx`共40份物理ONNX。16个ACE1 NanoDet已有独立双板记录，本批准备对其余24份（CCNet、CompNet、PPNet、Lin-Dxin、Kenan、PicoDet和三项掌心分类器）运行双板ATC/ACL。
+- 模型传输：24份ONNX和固定随机ONNX golden以分段SHA-256方式传到两块板并在重组归档后核验整体SHA-256；无原始掌纹图像进入模型包。
+- Tongji数据：两板均从`dataset_manifest.json`固定URL下载归档，字节数`119490938`及SHA-256`0440959b4b2e50d00c78c686e9e0840b45005c952c032e8b53e9e34831222f84`通过。解压后却只有扁平`6000`张BMP，没有现有解析器和`palmprint-verification-v2`要求的`session1/session2`、`12000`图和每身份双会话结构。
+- 判定：Tongji下载与文件完整性为`observed-pass`，但跨会话身份协议为`blocked_dataset_contract`。不使用该归档生成EER、AUC、TAR、FAR/FRR或Rank-1；检测器、掌心分类器、静脉分类器和双输入比较器本来也不适用单输入Tongji身份协议。
+- 部分ATC结果：设备门停止前，20T记录15项中14项ATC成功、8T记录16项中15项ATC成功；两板唯一已记录的ATC失败均为未脱敏Kenan静脉ONNX，ATC报`E16005`：图含两个`domain_version`字段。对应sanitized Kenan ONNX在两板ATC成功，原版失败不能泛化为静脉分类或310B不支持。
+- 设备事件：24模型双板ATC开始后，20T与8T均在`dmesg`记录新的`DRV_LPM_FAULT`/`lpm get current error`。当时ATC仍持续生成部分OM，但这是具体设备层事件，不能继续扩展为可信的全候选ATC/ACL验证。已停止本轮启动的转换队列；两板确认无残留该campaign的ATC进程。
+- 根因状态：设备错误的模型无关根因仍为`unknown`；Tongji归档与清单会话合同不一致为`confirmed`数据合同阻断。不能将ATC部分成功、历史OM或另一板的结果用作本次未完成模型的替代验证。
+- 当前处理：保留工作区中的部分ATC日志、部分OM与输入哈希，全部候选保持`untested/blocked`，不更新运行时任务目录、检测器菜单、模板或阈值。
+- 后续：先分别解决20T/8T LPM设备事件并完成最小`acl.rt.set_device`探针；取得符合两会话结构且许可可用的Tongji版本后重跑数据审计，再按任务合同恢复模型转换。详细分组和Tongji适用边界见本轮`tmp/case4-candidate-campaign-20261130/candidate-campaign-scope.md`，在形成稳定工程记录后再写入活动模型矩阵。
+
+## CASE4-ISS-20261205-01：活动工程文档落后于统一教学模式和开放路由
+
+- 状态：`resolved`；级别`moderate`；判定层级为`contract / documentation`。
+- 环境：2026-12-05当前工作树；依据`palmprint_workbench/config.py`、`domain/runtime_catalog.py`、`api/server.py`、模型清单和活动示例配置核对，并在20T/8T部署页复核。
+- 症状：README与活动docs仍写`production`/`manual_test`、运行白名单、候选接口409、比较接口409、固定最低身份阈值和旧掌心门限；另有链接指向已移入`archive/legacy-documentation/`的文档。
+- 根因：接口与模型解析完成重构后，活动文档仍沿用上一个部署阶段的术语和路由状态。
+- 修复：统一写为`WORKBENCH_MODE=test`且`PALMPRINT_PROFILE=test`；说明模型由任务适配器、文件、SoC/算力档和CANN决定，数值/数据集结果独立展示；记录`use_palm_gate`、阈值`value/source/calibrated`、开放候选运行和比较入口，以及未改变的注册算法；修正活动文档相对链接和工具命名。
+- 回归：活动Markdown相对链接、标题和尾随空白检查通过；20T/8T服务启动后均返回`WORKBENCH_MODE=test`，页面与`/api/bootstrap`一致显示6个可运行embedding。
+- 剩余边界：文档和入口一致不等于任务质量通过；识别准确率仍需数据、模板与校准协议单独验收。
+
+## CASE4-ISS-20261205-02：单档位资产registry找不到候选清单
+
+- 状态：`resolved`；级别`major`；判定层级为`model-contract / deployment`。
+- 环境：Ascend310B1 / 20T与Ascend310B4 / 8T，CANN8.0.0，Python3.9.25；发行`case4-teaching-test-20261205`，`PALMPRINT_MODEL_ASSET_ROOT`指向档位独立资产目录。
+- 症状：服务健康，但`/api/candidates`的`candidate_count=0`，`/api/bootstrap`只返回CCNet，5个CompNet不在教学模型目录。
+- 根因：外部档位registry按资产根寻找`candidate_manifest.json`；候选清单实际位于源码发行根，首次部署又未提供发行根回退。
+- 修复：仅当外部registry位于独立`MODEL_ASSET_ROOT`且未显式传入候选路径时，回退到`PALMPRINT_ROOT/candidate_manifest.json`；源码内临时registry仍保持严格空候选行为。
+- 回归：两档均加载31个候选和5个CompNet运行时候选；`/api/health`和`/api/bootstrap`都列出`ccnet`与5个CompNet。对应模型文件按档位分别通过字节数和SHA-256检查。
+
+## CASE4-ISS-20261205-03：缺失文件的任务候选被误标为可运行
+
+- 状态：`resolved`；级别`high`；判定层级为`model-contract / inventory`。
+- 症状：`/api/model-inventory`把未随本次资产包提供的双输入比较器、静脉分类器和另外两个掌心分类器显示为可运行，库存可运行数为13。
+- 根因：候选运行时行的runnable判定只考虑任务适配和档位原因，没有同时采用该行文件可用状态。
+- 修复：runnable现在要求`_candidate_runtime_runnable`、`available`和档位检查全部成立。
+- 回归：两档可运行库存变为8项：6个embedding、1个检测器和EfficientNet-B0掌心分类器；缺失的其他任务模型仍在库存中，但保持禁用并显示文件原因。
+
+## CASE4-ISS-20261205-04：模型比较后台状态缺少取消事件
+
+- 状态：`resolved`；级别`high`；判定层级为`service / concurrency`。
+- 症状：`POST /api/comparisons`返回任务ID，但随后状态为`failed`，消息为`'ComparisonState' object has no attribute 'cancel_event'`。
+- 根因：比较后台worker读取`cancel_event`，`ComparisonState`数据类没有该字段。
+- 修复：为每个比较任务创建独立`threading.Event`，不做跨请求共享。
+- 回归：两档均能创建比较任务并轮询到终态；当前因未部署符合两会话合同的Tongji数据，正常停在`Dataset archive integrity check failed: tongji`，未伪造EER、AUC或Rank-1。
+
+## CASE4-ISS-20261205-05：新发行未继承摄像头模态和光谱合同
+
+- 状态：`resolved`；级别`high`；判定层级为`deployment / camera`。
+- 症状：20T USB摄像头和8T C922都能被V4L2发现，但页面打开提示“摄像头未配置兼容的模式和光谱”。
+- 根因：首次启动新发行时只设置了root、asset root和`PALMPRINT_PROFILE=test`，没有设置`PALMPRINT_CAMERA_MODALITY`和`PALMPRINT_CAMERA_SPECTRUM`，因此设备合同为`unknown`。
+- 修复：`scripts/run_palmprint_service.sh`按发行路径识别8T/20T，使用同发行ID的档位资产根，并显式设置`palmprint/visible`；测试启动器使用同一合同。
+- 回归：两档`/api/cameras`均返回可见光掌纹合同；20T USB摄像头和8T C922均在640×480成功打开并关闭。未执行真实掌纹注册或任务准确率测试。
+
+## CASE4-ISS-20261205-06：掌心分类阈值仍被隐藏门改写
+
+- 状态：`resolved`；级别`major`；判定层级为`contract / recognition`。
+- 环境：2026-12-05双板部署；Ascend310B1 / 20T与Ascend310B4 / 8T，CANN8.0.0，EfficientNet-B0掌心分类器。
+- 症状：代码仍把所选分类器阈值与隐藏的`0.15`比较，并在分类器之后增加隐藏的`0.35`掌心概率门；页面和请求无法真正测试更低阈值，且响应中的`identity_threshold`容易被误读为身份余弦阈值。
+- 根因：旧版人工测试路径的两层安全门没有随统一教学模式移除，模型清单阈值和实际执行阈值不一致。
+- 修复：删除`PALM_REJECT_SAFETY_THRESHOLD`和`PALM_REJECT_IDENTITY_THRESHOLD`；`RecognitionOptions`新增范围`[0,1]`的`palm_gate_threshold`，未提供时使用所选分类器清单阈值。页面显示可编辑掌心阈值并显式发送；响应`palm_gate.threshold_source`区分`request`与`model_manifest`。
+- 回归：两板对同一合成图记录掌心概率`0.0885046571`；阈值`0.20`返回`not_palm`，阈值`0.02`继续通过掌心门并返回`no_templates`，两次数值均为请求值，证明没有隐藏下限或第二层门。该结果验证参数语义，不证明掌心分类准确率。
+
+## CASE4-ISS-20261205-07：完整检测器清单在部署时被裁剪成单模型
+
+- 状态：`resolved`；级别`major`；判定层级为`deployment / model-catalog`。
+- 症状：源码`detector_manifest.json`有7个PicoDet和1个NanoDet，但部署后的`/api/bootstrap`只有默认PicoDet-M416。
+- 根因：生成部署覆盖清单时只保留默认M416，且未把已有检测OM复制进新发行资产目录；源码清单与部署资产边界不一致。
+- 修复：检测清单增加`artifact_variants`，每个模型声明20T和8T的路径、字节数和SHA-256；运行时按当前SoC选择。20T补齐7个PicoDet和1个20T NanoDet；8T保留M416/NanoDet并ATC补齐6个PicoDet。原运行目录中的OM不删除。
+- 回归：两板`/api/bootstrap.detectors`均返回8个条目，8个文件均通过字节数/SHA-256检查；每个检测器通过服务接口完成一次NPU检测调用。8T `xs-416`首次ATC在CANN TBE知识库连接处失败，隔离重试成功，未记为模型不支持。

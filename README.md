@@ -1,10 +1,10 @@
 # 昇腾 310B 实战教材与案例仓库
 
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-CC0%201.0-lightgrey.svg)](LICENSE)
 [![VuePress](https://img.shields.io/badge/VuePress-2.0-3aab95)](https://vuejs.press/)
 [![pnpm](https://img.shields.io/badge/pnpm-10-ff6b35)](https://pnpm.io/)
 
-这是一本以昇腾 310B 为目标平台的边缘 AI 教材，同时包含可在真实开发板上运行的章节示例和完整案例。书稿源码、运行代码、工程文档和生成输出分开维护。
+这是一本以昇腾 310B 为目标平台的边缘 AI 教材，同时包含可在真实开发板上运行的章节示例和完整案例。书稿源码、运行代码、工程文档和生成输出分开维护。根[LICENSE](LICENSE)采用CC0 1.0；模型、数据集、第三方源码和板端软件不自动继承该许可，分别以其来源清单和许可证为准。
 
 作者：周贤中（zhouxzh@gdut.edu.cn）
 

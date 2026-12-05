@@ -28,7 +28,7 @@ FLAT_MODULES = {
 }
 
 
-class ProductionPackageBoundaryTests(unittest.TestCase):
+class TeachingPackageBoundaryTests(unittest.TestCase):
     def test_package_has_no_absolute_flat_module_imports(self) -> None:
         failures: list[str] = []
         for path in PACKAGE.rglob("*.py"):
@@ -50,7 +50,7 @@ class ProductionPackageBoundaryTests(unittest.TestCase):
         setuptools = payload["tool"]["setuptools"]
         self.assertNotIn("py-modules", setuptools)
         include = setuptools["packages"]["find"]["include"]
-        self.assertEqual(include, ["palmprint_workbench*", "tools*"])
+        self.assertEqual(include, ["palmprint_workbench*", "palmprint_tools*"])
 
     def test_app_is_a_thin_package_entry(self) -> None:
         source = (ROOT / "app.py").read_text(encoding="utf-8")
@@ -60,26 +60,26 @@ class ProductionPackageBoundaryTests(unittest.TestCase):
 
     def test_cpu_and_edcc_adapters_are_offline_only(self) -> None:
         runtime = (PACKAGE / "runtime" / "adapters.py").read_text(encoding="utf-8")
-        offline = (ROOT / "tools" / "offline" / "adapters.py").read_text(encoding="utf-8")
+        offline = (ROOT / "palmprint_tools" / "offline" / "adapters.py").read_text(encoding="utf-8")
         self.assertNotIn("class OnnxEmbeddingAdapter", runtime)
         self.assertNotIn("class EdccAdapter", runtime)
         self.assertIn("class OnnxEmbeddingAdapter", offline)
         self.assertIn("class EdccAdapter", offline)
 
-    def test_production_evaluation_uses_npu_facade(self) -> None:
+    def test_evaluation_uses_npu_facade(self) -> None:
         server = (PACKAGE / "api" / "server.py").read_text(encoding="utf-8")
         facade = (PACKAGE / "services" / "evaluation.py").read_text(encoding="utf-8")
         self.assertIn("from ..services.evaluation import", server)
-        self.assertNotIn("from tools.offline.benchmark import", server)
+        self.assertNotIn("from palmprint_tools.offline.benchmark import", server)
         self.assertIn("_require_npu", facade)
-        self.assertNotIn("tools.offline", facade)
+        self.assertNotIn("palmprint_tools.offline", facade)
         self.assertNotIn("OnnxEmbeddingAdapter", facade)
         self.assertNotIn("EdccAdapter", facade)
         self.assertNotIn("numerical_consistency", facade)
         self.assertIn("resolve_runtime_model", facade)
         for forbidden in (
-            "from tools",
-            "import tools",
+            "from palmprint_tools",
+            "import palmprint_tools",
             "OnnxEmbeddingAdapter",
             "EdccAdapter",
             "numerical_consistency",
@@ -87,9 +87,9 @@ class ProductionPackageBoundaryTests(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, facade)
 
-    def test_production_package_has_no_research_backend_imports(self) -> None:
+    def test_serving_package_has_no_research_backend_imports(self) -> None:
         failures: list[str] = []
-        forbidden_modules = {"tools", "onnxruntime"}
+        forbidden_modules = {"palmprint_tools", "onnxruntime"}
         forbidden_names = {
             "OnnxEmbeddingAdapter",
             "EdccAdapter",
@@ -125,8 +125,8 @@ class ProductionPackageBoundaryTests(unittest.TestCase):
         self.assertEqual(failures, [])
 
     def test_offline_cli_help_is_lazy(self) -> None:
-        source = (ROOT / "tools" / "offline" / "__main__.py").read_text(encoding="utf-8")
-        tree = ast.parse(source, filename="tools/offline/__main__.py")
+        source = (ROOT / "palmprint_tools" / "offline" / "__main__.py").read_text(encoding="utf-8")
+        tree = ast.parse(source, filename="palmprint_tools/offline/__main__.py")
         top_level_benchmark_imports = [
             node
             for node in tree.body

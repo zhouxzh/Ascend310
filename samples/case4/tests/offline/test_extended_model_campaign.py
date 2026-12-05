@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from tools.offline.extended_model_campaign import (
+from palmprint_tools.offline.extended_model_campaign import (
     ARCHITECTURE_SPECS,
     SPECIALIZED_SPECS,
 )

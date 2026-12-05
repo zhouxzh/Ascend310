@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
 
@@ -26,6 +27,20 @@ class DetectorInventoryTests(unittest.TestCase):
             detector.MANIFEST_PATH.read_text(encoding="utf-8")
         )
 
+    def setUp(self) -> None:
+        environment = types.SimpleNamespace(
+            observed=True,
+            compute_tier="20T",
+            cann_version="8.0.0",
+        )
+        detector_patch = patch.object(
+            self.detector,
+            "_observed_detector_environment",
+            return_value=environment,
+        )
+        detector_patch.start()
+        self.addCleanup(detector_patch.stop)
+
     def test_catalog_excludes_removed_direct_stretch_models(self) -> None:
         model_ids = [
             str(model["id"]) for model in self.manifest_payload["models"]
@@ -35,8 +50,12 @@ class DetectorInventoryTests(unittest.TestCase):
             any("direct_stretch" in model_id for model_id in model_ids)
         )
         self.assertTrue(
-            all("letterbox" in model_id for model_id in model_ids)
+            all(
+                "letterbox" in model_id or model_id.startswith("nanodet-plus-")
+                for model_id in model_ids
+            )
         )
+        self.assertIn("nanodet-plus-m-320-palm", model_ids)
 
     def _catalog_fixture(
         self,
@@ -111,6 +130,26 @@ class DetectorInventoryTests(unittest.TestCase):
             self.assertEqual(missing[0]["status"], "missing")
             self.assertTrue(missing[0]["reason"])
 
+    def test_unknown_board_never_reports_detector_as_ready(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            manifest, _artifact = self._catalog_fixture(root, b"ORIGINAL-OM")
+            unknown = types.SimpleNamespace(
+                observed=False,
+                compute_tier=None,
+                cann_version=None,
+            )
+            with patch.object(self.detector, "MANIFEST_PATH", manifest), patch.object(
+                self.detector, "MODEL_ASSET_ROOT", root
+            ), patch.object(
+                self.detector,
+                "_observed_detector_environment",
+                return_value=unknown,
+            ):
+                catalog = self.detector.detector_catalog()
+            self.assertEqual(catalog[0]["status"], "board_unknown")
+            self.assertFalse(catalog[0]["available"])
+
     def test_hash_mismatch_is_visible_but_not_executable(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -136,6 +175,46 @@ class DetectorInventoryTests(unittest.TestCase):
                 self.assertFalse(catalog[0]["runnable"])
                 with self.assertRaisesRegex(ValueError, "SHA-256"):
                     self.detector.PalmDetector()._model_path()
+
+    def test_contract_mismatch_retains_runner_when_acl_cleanup_fails(self) -> None:
+        from palmprint_workbench.runtime import candidate_runners
+
+        class StuckRunner:
+            input_shapes: list[tuple[int, ...]] = []
+            output_shapes: list[tuple[int, ...]] = []
+
+            def __init__(self) -> None:
+                self.closed = False
+                self.close_calls: list[bool] = []
+
+            def close(self, *, suppress_errors: bool = False) -> list[object]:
+                self.close_calls.append(suppress_errors)
+                return []
+
+        runner = StuckRunner()
+        with candidate_runners._RETAINED_RUNNERS_LOCK:
+            candidate_runners._RETAINED_RUNNERS.clear()
+        detector = self.detector.PalmDetector()
+        try:
+            with patch.object(
+                self.detector.PalmDetector,
+                "_model_path",
+                return_value=Path("ignored.om"),
+            ), patch.object(
+                candidate_runners,
+                "_CandidateRunner",
+                return_value=runner,
+            ):
+                with self.assertRaisesRegex(ValueError, "输入输出形状不匹配"):
+                    detector._run(None)
+
+            self.assertIsNone(detector.runner)
+            self.assertEqual(runner.close_calls, [True, True, True])
+            with candidate_runners._RETAINED_RUNNERS_LOCK:
+                self.assertIs(candidate_runners._RETAINED_RUNNERS[id(runner)], runner)
+        finally:
+            with candidate_runners._RETAINED_RUNNERS_LOCK:
+                candidate_runners._RETAINED_RUNNERS.clear()
 
 
 if __name__ == "__main__":

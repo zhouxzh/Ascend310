@@ -50,20 +50,23 @@ from ..config import (
     DETECTOR_DEBUG_CAPTURE_MAX_FRAMES,
     DETECTOR_DEBUG_CAPTURE_MIN_INTERVAL_SECONDS,
     JOB_TIMEOUT_SECONDS,
-    MANUAL_TEST_DEFAULT_THRESHOLD,
+    LIVE_ANALYSIS_CAPTURE_FPS,
+    DEFAULT_THRESHOLD,
+    DEFAULT_THRESHOLD_SOURCE,
+    PALM_GATE_DEFAULT_ENABLED,
     PALM_REJECT_GATE_ID,
     PALM_REJECT_GATE_IDS,
-    PALM_REJECT_SAFETY_THRESHOLD,
     MAX_API_REPORT_BYTES,
     MAX_API_REPORT_FILES,
     MAX_JOB_TIMEOUT_SECONDS,
     MAX_ENROLL_SAMPLES,
-    MANUAL_TEST_PROFILE,
     MIN_ENROLL_SAMPLES,
     MODEL_ASSET_ROOT,
     REPORT_DIR,
-    RELEASE_PROFILE,
     ROOT,
+    WORKBENCH_MODE,
+    SUPPORTED_BACKEND,
+    SUPPORTED_PRECISION,
     FIXED_ROI_CENTER_X,
     FIXED_ROI_CENTER_Y,
     FIXED_ROI_SIDE_RATIO,
@@ -74,7 +77,7 @@ from ..config import (
 )
 from ..domain.captures import DetectorDebugCaptureStore
 from ..domain.datasets import audit_extracted, load_dataset_manifest, records
-from ..domain.admission import resolve_runtime_model
+from ..domain.runtime_catalog import resolve_runtime_model
 from ..runtime.acl import acl_runtime_status
 from ..runtime.candidate_runners import (
     candidate_asset_status,
@@ -82,13 +85,14 @@ from ..runtime.candidate_runners import (
     candidate_specs,
     cleanup_candidate_runners,
     run_candidate,
+    run_live_candidate,
+    runtime_tier,
     verify_candidate_asset,
 )
 
 
 APP_VERSION = __version__
 STATIC_DIR = ROOT / "frontend" / "dist"
-PRODUCTION_PRECISION = "mixed_fp16"
 MAX_API_IDENTITIES = 100
 MAX_BACKGROUND_JOBS = 2
 MAX_COMPARISON_CANDIDATES = 16
@@ -176,6 +180,56 @@ def _log_palm_detections(
     return True
 
 
+def _log_live_analysis_outcome(
+    *,
+    device: str,
+    frame_id: str,
+    analysis: Mapping[str, Any],
+    stream: Mapping[str, Any],
+    timing: Mapping[str, Any],
+) -> None:
+    """Log a bounded, image-free summary for diagnosing live recognition."""
+
+    hands = analysis.get("hands") if isinstance(analysis.get("hands"), list) else []
+    hand = hands[0] if hands and isinstance(hands[0], Mapping) else {}
+    outcome = str(hand.get("outcome") or "no_hand")
+    now = time.monotonic()
+    with _LIVE_OUTCOME_LOG_LOCK:
+        previous_time, previous_outcome = _LIVE_OUTCOME_LOG_LAST.get(device, (0.0, ""))
+        if outcome == previous_outcome and now - previous_time < _DETECTION_LOG_INTERVAL_SECONDS:
+            return
+        _LIVE_OUTCOME_LOG_LAST[device] = (now, outcome)
+    palm_gate = hand.get("palm_gate") if isinstance(hand.get("palm_gate"), Mapping) else {}
+    confirmation = palm_gate.get("confirmation") if isinstance(palm_gate.get("confirmation"), Mapping) else {}
+    decision = hand.get("decision") if isinstance(hand.get("decision"), Mapping) else {}
+    logger.info(
+        "live_analysis %s",
+        json.dumps(
+            {
+                "event": "live_analysis",
+                "device": device,
+                "frame_id": frame_id,
+                "outcome": outcome,
+                "accepted": hand.get("accepted"),
+                "palm_probability": palm_gate.get("palm_probability"),
+                "palm_threshold": palm_gate.get("threshold"),
+                "confirmation_probability": confirmation.get("palm_probability"),
+                "confirmation_threshold": confirmation.get("threshold"),
+                "identity_score": hand.get("score"),
+                "identity_threshold": decision.get("threshold"),
+                "matched_palm_id": hand.get("palm_id"),
+                "queued_frames": stream.get("queued_frames"),
+                "captured_frames": stream.get("captured_frames"),
+                "delivered_frames": stream.get("delivered_frames"),
+                "analysis_ms": timing.get("analysis ms"),
+                "total_ms": timing.get("frame total ms"),
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ),
+    )
+
+
 def _read_release_id() -> str:
     try:
         payload = json.loads((ROOT / "release_manifest.json").read_text(encoding="utf-8"))
@@ -196,6 +250,8 @@ logger.propagate = False
 _DETECTION_LOG_INTERVAL_SECONDS = 1.0
 _DETECTION_LOG_LOCK = threading.Lock()
 _DETECTION_LOG_LAST: dict[str, float] = {}
+_LIVE_OUTCOME_LOG_LOCK = threading.Lock()
+_LIVE_OUTCOME_LOG_LAST: dict[str, tuple[float, str]] = {}
 
 
 class RecognitionOptions(BaseModel):
@@ -204,6 +260,8 @@ class RecognitionOptions(BaseModel):
     palm_gate_id: str = PALM_REJECT_GATE_ID
     backend: str = "npu"
     precision: str = "mixed_fp16"
+    use_palm_gate: bool = PALM_GATE_DEFAULT_ENABLED
+    palm_gate_threshold: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     threshold: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     assume_roi: bool = False
     top_k: int = Field(5, ge=1, le=50)
@@ -211,6 +269,11 @@ class RecognitionOptions(BaseModel):
 
 class CameraRecognitionOptions(RecognitionOptions):
     resolution: str = f"{CAMERA_DEFAULT_WIDTH}x{CAMERA_DEFAULT_HEIGHT}"
+
+
+class ManualPalmSampleOptions(BaseModel):
+    resolution: str = f"{CAMERA_DEFAULT_WIDTH}x{CAMERA_DEFAULT_HEIGHT}"
+    label: str = Field(pattern="^(palm|back)$")
 
 
 class EnrollmentOptions(BaseModel):
@@ -291,7 +354,7 @@ class ComparisonOptions(BaseModel):
         le=MAX_JOB_TIMEOUT_SECONDS,
         description=(
             "Cooperative deadline for an offline comparison; the HTTP "
-            "candidate execution route is disabled outside manual_test."
+            "candidate execution is available whenever its task adapter and files are ready."
         ),
     )
 
@@ -355,6 +418,7 @@ class EvaluationState:
 class ComparisonState:
     comparison_id: str
     request: ComparisonOptions
+    cancel_event: threading.Event = field(default_factory=threading.Event)
     status: str = "queued"
     progress: float = 0.0
     message: str = "等待执行"
@@ -375,13 +439,11 @@ DETECTOR_DEBUG_ARCHIVE = DetectorDebugCaptureStore(
 
 
 def _runtime_specs() -> list[Any]:
-    """Resolve the active release channel's NPU model set."""
+    """Resolve task-adapted teaching models without quality admission gates."""
 
-    # Manual-test profile may select explicitly advertised candidate embedding
-    # models. Production remains restricted to admitted runtime entries.
-    return WORKBENCH.registry.all(
-        include_manual_test=RELEASE_PROFILE == MANUAL_TEST_PROFILE
-    )
+    return WORKBENCH.registry.all()
+
+
 _SESSION_LOCK = threading.RLock()
 _SESSIONS: dict[str, EnrollmentState] = {}
 _AUTO_ENROLL_LOCK = threading.RLock()
@@ -399,6 +461,36 @@ _LAST_STARTUP_CLEANUP: dict[str, Any] | None = None
 _LAST_WORKER_START_FAILURE: dict[str, Any] | None = None
 _CAPTURE_PURGE_LOCK = threading.RLock()
 _PENDING_CAPTURE_PURGES: dict[tuple[str, str, str], dict[str, Any]] = {}
+_CAMERA_SESSION_CONTRACT_LOCK = threading.RLock()
+_CAMERA_SESSION_CONTRACTS: dict[tuple[str, str], Any] = {}
+
+
+def _remember_camera_session_contract(device: str, session: str, contract: Any) -> None:
+    with _CAMERA_SESSION_CONTRACT_LOCK:
+        stale = [key for key in _CAMERA_SESSION_CONTRACTS if key[0] == str(device)]
+        for key in stale:
+            _CAMERA_SESSION_CONTRACTS.pop(key, None)
+        _CAMERA_SESSION_CONTRACTS[(str(device), str(session))] = contract
+
+
+def _camera_session_contract(device: str, session: str | None) -> Any:
+    if not session:
+        raise CameraError("实时分析摄像头会话不能为空")
+    with _CAMERA_SESSION_CONTRACT_LOCK:
+        contract = _CAMERA_SESSION_CONTRACTS.get((str(device), str(session)))
+    if contract is None:
+        raise CameraError("摄像头会话未完成设备准入，请重新打开摄像头")
+    return contract
+
+
+def _forget_camera_session_contract(device: str, session: str | None = None) -> None:
+    with _CAMERA_SESSION_CONTRACT_LOCK:
+        if session is None:
+            stale = [key for key in _CAMERA_SESSION_CONTRACTS if key[0] == str(device)]
+            for key in stale:
+                _CAMERA_SESSION_CONTRACTS.pop(key, None)
+        else:
+            _CAMERA_SESSION_CONTRACTS.pop((str(device), str(session)), None)
 
 
 def _safe_report_paths(paths: Any) -> list[Path]:
@@ -954,15 +1046,25 @@ def _form_optional_float(value: Any) -> float | None:
         raise HTTPException(status_code=422, detail="threshold 必须是数字") from exc
 
 
-def _resolved_threshold(options: RecognitionOptions) -> float:
-    """Resolve an omitted request threshold from the selected model metadata."""
+def _resolved_threshold(options: RecognitionOptions) -> dict[str, Any]:
+    """Resolve the visible identity threshold and report its provenance."""
 
     if options.threshold is not None:
-        return float(options.threshold)
+        return {
+            "value": float(options.threshold),
+            "source": "request",
+            "calibrated": False,
+            "detail": "操作者在本次请求中指定的教学测试阈值。",
+        }
     try:
-        return float(WORKBENCH.registry.model_threshold(options.model_id))
-    except (KeyError, ValueError) as exc:
-        raise HTTPException(status_code=503, detail="模型缺少校准阈值") from exc
+        return WORKBENCH.registry.model_threshold_info(options.model_id)
+    except (KeyError, TypeError, ValueError):
+        return {
+            "value": float(DEFAULT_THRESHOLD),
+            "source": DEFAULT_THRESHOLD_SOURCE,
+            "calibrated": False,
+            "detail": "代码中的教学初始值，尚未由当前板和数据校准。",
+        }
 
 
 def _runtime_calibration(
@@ -999,7 +1101,6 @@ def _runtime_calibration(
             options.model_id,
             registry=WORKBENCH.registry,
             verify_assets=True,
-            include_manual_test=RELEASE_PROFILE == MANUAL_TEST_PROFILE,
         )
         asset = WORKBENCH.registry.runtime_asset_status(spec, verify_hash=True).get(
             "assets", {}
@@ -1090,25 +1191,9 @@ def _preview_jpeg(frame: Any, *, max_width: int, quality: int) -> tuple[bytes, t
 def _detector_catalog_payload() -> list[dict[str, Any]]:
     rows = service_layer.detector_catalog()
     for row in rows:
-        catalog_status = str(row.get("catalog_status") or "")
-        self_admitted = catalog_status in {
-            "production_admitted",
-            "admitted",
-        }
-        profile_runnable = bool(
-            row.get("available")
-            and (
-                RELEASE_PROFILE == MANUAL_TEST_PROFILE
-                or self_admitted
-            )
-        )
-        row["runnable"] = profile_runnable
-        if not profile_runnable and not row.get("reason"):
-            row["reason"] = (
-                "检测器未获得 production 准入"
-                if row.get("available")
-                else "检测器OM不可用"
-            )
+        row["runnable"] = bool(row.get("available"))
+        if not row["runnable"] and not row.get("reason"):
+            row["reason"] = "检测器OM不可用"
     return rows
 
 
@@ -1116,14 +1201,6 @@ def _validate_detector_id(detector_id: str | None) -> str:
     try:
         resolved = service_layer.resolve_detector_id(detector_id)
         spec = service_layer.detector_spec(resolved)
-        if (
-            RELEASE_PROFILE != MANUAL_TEST_PROFILE
-            and spec.status not in {"production_admitted", "admitted"}
-        ):
-            raise HTTPException(
-                status_code=503,
-                detail=f"检测器未获得 production 准入：{resolved}",
-            )
         asset = service_layer.detector_asset_status(spec)
         if not asset["available"]:
             raise HTTPException(
@@ -1139,72 +1216,51 @@ def _validate_detector_id(detector_id: str | None) -> str:
         raise HTTPException(status_code=503, detail=f"手掌检测模型配置不可用：{exc}") from exc
 
 
-def _validate_options(options: RecognitionOptions) -> None:
-    if options.backend != "npu":
+def _validate_options(
+    options: RecognitionOptions,
+    *,
+    require_detector: bool = True,
+    require_palm_gate: bool | None = None,
+) -> None:
+    if options.backend != SUPPORTED_BACKEND:
         raise HTTPException(
             status_code=422,
-            detail="正式 API 仅支持 backend=npu；CPU 后端仅用于离线 benchmark",
+            detail=f"教学服务仅支持 backend={SUPPORTED_BACKEND}",
         )
-    options.detector_id = _validate_detector_id(options.detector_id)
-    # Keep the production boundary explicit: legacy static entries such as
-    # EDCC and conversion-only CompNet live in ``offline_models`` and must not
-    # be reported as merely pending candidates.
-    try:
-        WORKBENCH.registry.get_offline_model(options.model_id)
-    except KeyError:
-        pass
-    else:
-        raise HTTPException(
-            status_code=503,
-            detail="模型仅登记为离线研究资产，未进入生产 NPU registry",
-        )
+    if require_detector:
+        options.detector_id = _validate_detector_id(options.detector_id)
     try:
         spec = resolve_runtime_model(
             options.model_id,
             registry=WORKBENCH.registry,
             verify_assets=True,
-            include_manual_test=RELEASE_PROFILE == MANUAL_TEST_PROFILE,
         )
-    except PermissionError as exc:
-        raise HTTPException(status_code=503, detail=f"候选模型暂不可用：{exc}") from exc
     except KeyError as exc:
-        try:
-            WORKBENCH.registry.get_offline_model(options.model_id)
-        except KeyError:
-            raise HTTPException(status_code=422, detail=f"未知模型: {options.model_id}") from exc
-        raise HTTPException(
-            status_code=503,
-            detail="模型仅登记为离线研究资产，未进入生产 NPU registry",
-        ) from exc
+        raise HTTPException(status_code=422, detail=f"未知模型: {options.model_id}") from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=f"模型资产不可用：{exc}") from exc
-    if spec.id == "edcc" or spec.kind != "embedding":
+        raise HTTPException(status_code=503, detail=f"模型文件不可用：{exc}") from exc
+    if spec.kind != "embedding":
         raise HTTPException(
             status_code=422,
-            detail="EDCC/非 embedding 模型不属于正式 NPU API；EDCC 仅支持离线 CPU benchmark",
+            detail=f"模型任务不是单输入掌纹特征: {spec.kind}",
         )
-    if RELEASE_PROFILE == MANUAL_TEST_PROFILE:
+    if options.threshold is not None:
+        threshold = float(options.threshold)
+        if not 0.0 <= threshold <= 1.0:
+            raise HTTPException(status_code=422, detail="threshold 必须在0到1之间")
+    validate_gate = options.use_palm_gate if require_palm_gate is None else require_palm_gate
+    if validate_gate:
         if options.palm_gate_id not in PALM_REJECT_GATE_IDS:
             raise HTTPException(
                 status_code=422,
                 detail=f"未知掌心/手背分类器: {options.palm_gate_id}",
             )
-        gate_spec = candidate_spec(options.palm_gate_id)
-        if not gate_spec.get("manual_test_enabled", False):
-            raise HTTPException(
-                status_code=503,
-                detail="掌心/手背分类器未在manual_test阶段启用",
-            )
-    if options.precision != PRODUCTION_PRECISION:
-        raise HTTPException(status_code=422, detail="正式 API 仅支持 precision=mixed_fp16")
-    if spec.id == "compnet":
-        try:
-            service_layer._require_recognition_model(spec.id)
-        except RuntimeError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-    # A registered graph is not automatically a production model.  Require
-    # the same mixed-FP16 OM and admission marker used by bootstrap before
-    # opening a template, camera, or inference path.
+        candidate_spec(options.palm_gate_id)
+    if options.precision != SUPPORTED_PRECISION:
+        raise HTTPException(
+            status_code=422,
+            detail=f"教学服务仅支持 precision={SUPPORTED_PRECISION}",
+        )
     payload = _model_payload(spec)
     if not payload.get("usable_for_recognition", False):
         reason = payload.get("conversion_only") and "模型仍为 conversion-only" or "mixed FP16 OM 尚未完成 NPU 准入"
@@ -1351,7 +1407,7 @@ def _archive_candidate_test_capture(
             roi=reference,
             metadata={
                 "purpose": "candidate_test",
-                "source": "manual_test_api",
+                "source": "teaching_candidate_api",
                 "archive_secondary_role": (
                     "reference" if reference is not None else None
                 ),
@@ -1476,7 +1532,7 @@ async def _candidate_test_run_with_form(form: Any) -> dict[str, Any]:
             if reference_payload is not None
             else None
         ),
-        "release_profile": RELEASE_PROFILE,
+        "workbench_mode": WORKBENCH_MODE,
     }
     try:
         result = await run_in_threadpool(
@@ -1543,7 +1599,7 @@ async def _candidate_test_run_with_form(form: Any) -> dict[str, Any]:
     )
     return {
         "status": "completed",
-        "release_profile": RELEASE_PROFILE,
+        "workbench_mode": WORKBENCH_MODE,
         "candidate_id": candidate_id,
         "input_kind": spec["input_kind"],
         "reference_required": spec["input_kind"] == "rgb_pair",
@@ -1559,18 +1615,8 @@ async def _candidate_test_run_with_form(form: Any) -> dict[str, Any]:
 
 
 async def _candidate_test_run_payload(request: Request) -> dict[str, Any]:
-    """Gate the manual-test profile before parsing any multipart upload."""
+    """Run any task-adapted candidate without profile-based admission."""
 
-    if RELEASE_PROFILE != MANUAL_TEST_PROFILE:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "candidate_execution_requires_manual_test",
-                "message": "候选测试接口仅在 RELEASE_PROFILE=manual_test 时开放",
-                "release_profile": RELEASE_PROFILE,
-                "inventory_endpoint": "/api/model-inventory",
-            },
-        )
     if not _CANDIDATE_TEST_GATE.acquire(blocking=False):
         raise HTTPException(
             status_code=429,
@@ -1641,71 +1687,40 @@ def _palm_gate_decision(
     )
 
 
-def _manual_fused_score(
-    result: Mapping[str, Any],
-    palm_gate: Mapping[str, Any] | None,
-) -> float | None:
-    if not palm_gate or not palm_gate.get("passed"):
-        return None
-    identity_score = max(0.0, min(1.0, float(result.get("score", 0.0))))
-    palm_probability = max(
-        0.0,
-        min(1.0, float(palm_gate.get("palm_probability", 0.0))),
-    )
-    return 0.8 * identity_score + 0.2 * palm_probability
+def _palm_gate_input_contract(hand_rgb: Any) -> dict[str, Any]:
+    """Describe the raw detector crop sent to a palm/back classifier."""
+
+    shape = np.asarray(hand_rgb).shape
+    return {
+        "source": "detected_rgb_bbox",
+        "source_shape": [int(value) for value in shape],
+        "model_input_shape": [1, 3, 416, 416],
+        "preprocess": "BGR LetterBox 416x416 plus NanoDet-Plus-m mean/std",
+    }
 
 
 def _recognition_decision(
     result: Mapping[str, Any],
     *,
     threshold: float,
-    calibration: Mapping[str, Any] | None,
+    threshold_source: str,
     palm_gate: Mapping[str, Any] | None = None,
-) -> tuple[str, str, bool | None]:
+) -> tuple[str, str, bool]:
     if not result.get("matches"):
         return "no_templates", "当前模型和 ROI 管线没有可用模板", False
     score = float(result.get("score", 0.0))
-    if calibration is None and RELEASE_PROFILE == MANUAL_TEST_PROFILE:
-        fused_score = _manual_fused_score(result, palm_gate)
-        accepted = (
-            bool(result.get("accepted"))
-            and fused_score is not None
-            and fused_score >= threshold
-        )
-        if accepted:
-            return (
-                "matched",
-                (
-                    f"掌心与掌纹融合匹配 | 身份分 {score:.4f}，"
-                    f"融合分 {float(fused_score):.4f}，"
-                    f"阈值 {threshold:.4f}（仅供测试，尚未完成本机校准）"
-                ),
-                True,
-            )
-        return (
-            "below_threshold",
-            (
-                f"融合分低于人工测试阈值 | 身份分 {score:.4f}，"
-                f"融合分 {float(fused_score or 0.0):.4f}，"
-                f"阈值 {threshold:.4f}（仅供测试）"
-            ),
-            False,
-        )
-    if calibration is None:
-        return (
-            "candidates_only",
-            f"候选检索 | 最高分 {score:.4f}（尚未完成本机阈值校准）",
-            None,
-        )
-    if result.get("accepted"):
+    gate_passed = bool(palm_gate and palm_gate.get("passed")) if palm_gate else True
+    accepted = bool(result.get("accepted")) and gate_passed and score >= threshold
+    source_text = f"阈值来源：{threshold_source}"
+    if accepted:
         return (
             "matched",
-            f"匹配 | {result.get('display_name', result.get('user_name', ''))}",
+            f"匹配 | 最高分 {score:.4f}，阈值 {threshold:.4f}；{source_text}",
             True,
         )
     return (
         "below_threshold",
-        f"低于校准阈值 | 最高分 {score:.4f}，阈值 {threshold:.4f}",
+        f"未匹配 | 最高分 {score:.4f}，阈值 {threshold:.4f}；{source_text}",
         False,
     )
 
@@ -1714,6 +1729,7 @@ def _recognition_payload_hand(
     image: Any,
     options: RecognitionOptions,
     *,
+    bbox_xyxy: tuple[float, float, float, float] | None = None,
     roi_result_override: Any | None = None,
     archive: bool = True,
     validated: bool = False,
@@ -1722,27 +1738,133 @@ def _recognition_payload_hand(
     requested_resolution: str | None = None,
     camera_resolution: str | None = None,
     roi_config: dict[str, float] | None = None,
+    camera_contract_override: Any | None = None,
 ) -> dict[str, Any]:
     if not validated:
-        _validate_options(options)
-    threshold = _resolved_threshold(options)
-    camera_contract = _camera_contract(device) if source == "camera" else None
+        _validate_options(options, require_detector=not options.assume_roi)
+    threshold_info = _resolved_threshold(options)
+    threshold = float(threshold_info["value"])
+    camera_contract = (
+        camera_contract_override
+        if source == "camera" and camera_contract_override is not None
+        else _camera_contract(device) if source == "camera" else None
+    )
     calibration = _runtime_calibration(
         options, camera_resolution=camera_resolution,
         camera_physical_id=camera_contract.physical_id if camera_contract else None,
         roi_config=roi_config,
         spectrum=camera_contract.spectrum if camera_contract else None,
     )
-    if calibration is not None:
+    if calibration is not None and options.threshold is None:
         threshold = float(calibration["recommended_threshold"])
+        threshold_info = {
+            "value": threshold,
+            "source": "runtime_calibration",
+            "calibrated": True,
+            "detail": "当前模型、ROI、摄像头和光谱匹配的运行时校准值。",
+        }
     started = time.perf_counter_ns()
+    # Palm/back classification consumes the original RGB detector box. The
+    # 128x128 grayscale palmprint ROI is deliberately not created until the
+    # classifier has admitted this hand as a palm.
+    hand_rgb: Any | None = None
+    hand_geometry: dict[str, Any] = {}
+    hand_error = ""
     if roi_result_override is None:
-        roi_result, error = service_layer._extract(
-            image, options.assume_roi, detector_id=options.detector_id, roi_config=roi_config
-        )
+        if options.assume_roi:
+            hand_rgb = np.ascontiguousarray(image[:, :, :3], dtype=np.uint8)
+            hand_geometry = {
+                "roi_mode": "pre_cropped",
+                "pipeline_id": ROI_PIPELINE_ID,
+            }
+        elif bbox_xyxy is not None:
+            hand_rgb, hand_geometry, hand_error = WORKBENCH.preprocessor.extract_hand_box_rgb(
+                image,
+                bbox_xyxy,
+            )
+        else:
+            hand_error = "未提供手掌检测框"
+    palm_gate_info: dict[str, Any] | None = (
+        None
+        if options.use_palm_gate
+        else {
+            "enabled": False,
+            "executed": False,
+            "model_id": options.palm_gate_id,
+            "reason": "本次请求显式关闭掌心/手背判断。",
+        }
+    )
+    if options.use_palm_gate and not hand_error and hand_rgb is not None:
+        with WORKBENCH.execution_lock:
+            gate_spec = candidate_spec(options.palm_gate_id)
+            gate_runner = run_live_candidate if source == "camera" else run_candidate
+            gate_result = gate_runner(options.palm_gate_id, hand_rgb)
+            if options.palm_gate_threshold is None:
+                gate_threshold = float(gate_spec["threshold"])
+                gate_threshold_source = str(
+                    gate_spec.get("threshold_source") or "model_manifest"
+                )
+            else:
+                gate_threshold = float(options.palm_gate_threshold)
+                gate_threshold_source = "request"
+            palm_gate_info, gate_passed = _palm_gate_decision(
+                gate_result,
+                threshold=gate_threshold,
+                model_id=options.palm_gate_id,
+            )
+            palm_gate_info["enabled"] = True
+            palm_gate_info["executed"] = True
+            palm_gate_info["input_contract"] = _palm_gate_input_contract(hand_rgb)
+            palm_gate_info["threshold_source"] = gate_threshold_source
+            palm_gate_info["classification_threshold"] = gate_threshold
+            if not gate_passed:
+                gate_finished = time.perf_counter_ns()
+                outcome = "not_palm"
+                status = "未完成：检测到的是手背或非掌心区域"
+                return {
+                    "accepted": False,
+                    "outcome": outcome,
+                    "score": 0.0,
+                    "threshold": threshold,
+                    "threshold_source": threshold_info["source"],
+                    "calibration_status": (
+                        "calibrated" if threshold_info.get("calibrated", False) else "uncalibrated"
+                    ),
+                    "status": (
+                        f"{status}（掌心概率 {palm_gate_info['palm_probability']:.4f}/"
+                        f"{gate_threshold:.4f}）"
+                    ),
+                    "quality": {},
+                    "geometry": _jsonable(hand_geometry),
+                    "roi_pipeline_id": ROI_PIPELINE_ID,
+                    "matches": [],
+                    "timing": {
+                        "palm gate ms": (gate_finished - started) / 1e6,
+                        "total ms": (gate_finished - started) / 1e6,
+                    },
+                    "preview_url": _frame_data_url(image),
+                    "roi_url": None,
+                    "palm_gate": palm_gate_info,
+                    "decision": {
+                        "threshold": threshold,
+                        "threshold_source": threshold_info["source"],
+                        "calibrated": bool(threshold_info.get("calibrated", False)),
+                    },
+                }
+    if roi_result_override is None:
+        if hand_error:
+            roi_result = WORKBENCH.preprocessor.extract_box(
+                image,
+                bbox_xyxy or (0.0, 0.0, 0.0, 0.0),
+            )
+        elif options.assume_roi:
+            roi_result = WORKBENCH.preprocessor.extract(image, assume_roi=True)
+        else:
+            assert bbox_xyxy is not None
+            roi_result = WORKBENCH.preprocessor.extract_box(image, bbox_xyxy)
     else:
         roi_result = roi_result_override
-        error = roi_result.reason if not roi_result.ok or roi_result.roi is None else None
+    error = roi_result.reason if not roi_result.ok or roi_result.roi is None else None
     roi_finished = time.perf_counter_ns()
     if error:
         timing = {
@@ -1753,6 +1875,11 @@ def _recognition_payload_hand(
             "accepted": False,
             "outcome": "roi_rejected",
             "score": 0.0,
+            "threshold": threshold,
+            "threshold_source": threshold_info["source"],
+            "calibration_status": (
+                "calibrated" if threshold_info.get("calibrated", False) else "uncalibrated"
+            ),
             "status": f"未完成：{error}",
             "quality": _jsonable(roi_result.quality),
             "geometry": _jsonable(roi_result.geometry),
@@ -1761,6 +1888,12 @@ def _recognition_payload_hand(
             "timing": timing,
             "preview_url": _frame_data_url(roi_result.preview),
             "roi_url": _frame_data_url(roi_result.roi),
+            "palm_gate": palm_gate_info,
+            "decision": {
+                "threshold": threshold,
+                "threshold_source": threshold_info["source"],
+                "calibrated": bool(threshold_info.get("calibrated", False)),
+            },
         }
         capture_id = _safe_capture_save(
             original=image,
@@ -1787,48 +1920,8 @@ def _recognition_payload_hand(
             payload["capture_id"] = capture_id
         return payload
     assert roi_result.roi is not None
-    palm_gate_info: dict[str, Any] | None = None
     try:
         with WORKBENCH.execution_lock:
-            if RELEASE_PROFILE == MANUAL_TEST_PROFILE:
-                gate_spec = candidate_spec(options.palm_gate_id)
-                gate_result = run_candidate(
-                    options.palm_gate_id,
-                    roi_result.roi,
-                )
-                gate_threshold = max(
-                    float(gate_spec["threshold"]),
-                    PALM_REJECT_SAFETY_THRESHOLD,
-                )
-                palm_gate_info, gate_passed = _palm_gate_decision(
-                    gate_result,
-                    threshold=gate_threshold,
-                    model_id=options.palm_gate_id,
-                )
-                if not gate_passed:
-                    gate_finished = time.perf_counter_ns()
-                    return {
-                        "accepted": False,
-                        "outcome": "not_palm",
-                        "score": 0.0,
-                        "status": (
-                            "未完成：检测到的是手背或非掌心区域"
-                            f"（掌心概率 {palm_gate_info['palm_probability']:.4f}，"
-                            f"阈值 {gate_threshold:.4f}）"
-                        ),
-                        "quality": _jsonable(roi_result.quality),
-                        "geometry": _jsonable(roi_result.geometry),
-                        "roi_pipeline_id": roi_result.pipeline_id,
-                        "matches": [],
-                        "timing": {
-                            "ROI / quality ms": (roi_finished - started) / 1e6,
-                            "palm gate ms": (gate_finished - roi_finished) / 1e6,
-                            "total ms": (gate_finished - started) / 1e6,
-                        },
-                        "preview_url": _frame_data_url(roi_result.preview),
-                        "roi_url": _frame_data_url(roi_result.roi),
-                        "palm_gate": palm_gate_info,
-                    }
             adapter = WORKBENCH.adapter(options.model_id, options.backend, options.precision)
             encoded = adapter.encode(roi_result.roi)
             search_started = time.perf_counter_ns()
@@ -1876,10 +1969,9 @@ def _recognition_payload_hand(
     outcome, status, accepted = _recognition_decision(
         result,
         threshold=threshold,
-        calibration=calibration,
+        threshold_source=str(threshold_info["source"]),
         palm_gate=palm_gate_info,
     )
-    fused_score = _manual_fused_score(result, palm_gate_info)
     matches = [
         {
             "palm_id": item.get("palm_id") or item.get("user_id"),
@@ -1897,6 +1989,11 @@ def _recognition_payload_hand(
         "accepted": accepted,
         "outcome": outcome,
         "score": float(result.get("score", 0.0)),
+        "threshold": threshold,
+        "threshold_source": threshold_info["source"],
+        "calibration_status": (
+            "calibrated" if threshold_info.get("calibrated", False) else "uncalibrated"
+        ),
         "palm_id": result.get("palm_id") or result.get("user_id"),
         "person_id": result.get("person_id") or result.get("user_id"),
         "display_name": result.get("display_name") or result.get("user_name"),
@@ -1913,35 +2010,23 @@ def _recognition_payload_hand(
             ),
             roi_pipeline_id=ROI_PIPELINE_ID,
         ),
-        "calibration": (
-            {"ready": True, "recommended_threshold": calibration["recommended_threshold"]}
-            if calibration is not None
-            else {
-                "ready": False,
-                "mode": (
-                    "manual_threshold"
-                    if RELEASE_PROFILE == MANUAL_TEST_PROFILE
-                    else "fail_closed"
-                ),
-                "threshold": (
-                    threshold
-                    if RELEASE_PROFILE == MANUAL_TEST_PROFILE
-                    else None
-                ),
-            }
-        ),
+        "calibration": {
+            "ready": bool(threshold_info.get("calibrated", False)),
+            "threshold": threshold,
+            "threshold_source": threshold_info["source"],
+            "detail": threshold_info.get("detail"),
+        },
         "palm_gate": palm_gate_info,
         "decision": {
             "identity_score": float(result.get("score", 0.0)),
             "palm_probability": (
-                palm_gate_info["palm_probability"]
+                palm_gate_info.get("palm_probability")
                 if palm_gate_info is not None
                 else None
             ),
-            "fused_score": fused_score,
             "threshold": threshold,
-            "identity_weight": 0.8,
-            "palm_weight": 0.2,
+            "threshold_source": threshold_info["source"],
+            "calibrated": bool(threshold_info.get("calibrated", False)),
         },
         "matches": matches,
         "timing": {
@@ -1990,15 +2075,17 @@ def _recognition_payload(
     image: Any,
     options: RecognitionOptions,
     *,
+    archive: bool = True,
     source: str = "upload",
     device: str | None = None,
     requested_resolution: str | None = None,
     camera_resolution: str | None = None,
     roi_config: dict[str, float] | None = None,
+    camera_contract_override: Any | None = None,
 ) -> dict[str, Any]:
     """Detect every palm and return independent identity results."""
     del roi_config
-    _validate_options(options)
+    _validate_options(options, require_detector=not options.assume_roi)
     started = time.perf_counter_ns()
     if options.assume_roi:
         boxes: list[Any] = [None]
@@ -2022,19 +2109,28 @@ def _recognition_payload(
             "bbox_xyxy": list(box.xyxy) if box is not None else None,
             "detection_score": box.score if box is not None else None,
         }
-        roi_result = (
-            WORKBENCH.preprocessor.extract(image, assume_roi=True)
-            if box is None else WORKBENCH.preprocessor.extract_box(image, box.xyxy)
-        )
         hand = _recognition_payload_hand(
-            image, options, roi_result_override=roi_result, archive=False, validated=True,
-            source=source, device=device, requested_resolution=requested_resolution,
+            image,
+            options,
+            bbox_xyxy=box.xyxy if box is not None else None,
+            archive=False,
+            validated=True,
+            source=source,
+            device=device,
+            requested_resolution=requested_resolution,
             camera_resolution=camera_resolution,
+            camera_contract_override=camera_contract_override,
         )
         hand.update(hand_entry)
         hands.append(hand)
-        if roi_result.roi is not None:
-            rois[index] = roi_result.roi
+        # Only a palm that passed the classifier reaches the identity ROI path.
+        if hand.get("roi_url") and hand.get("outcome") not in {"not_palm", "palm_uncertain"}:
+            roi_result = (
+                WORKBENCH.preprocessor.extract(image, assume_roi=True)
+                if box is None else WORKBENCH.preprocessor.extract_box(image, box.xyxy)
+            )
+            if roi_result.roi is not None:
+                rois[index] = roi_result.roi
     total_ms = (time.perf_counter_ns() - started) / 1e6
     palm_count = len(hands)
     payload = {
@@ -2047,108 +2143,62 @@ def _recognition_payload(
         "detector_id": options.detector_id,
         "roi_pipeline_id": ROI_PIPELINE_ID,
     }
-    try:
-        record = WORKBENCH.captures.save_multi(
-            original=image,
-            rois=rois,
-            metadata={"purpose": "recognition", "source": source, "model_id": options.model_id,
-                      "detector_id": options.detector_id,
-                      "backend": options.backend, "precision": options.precision, "device": device,
-                      "requested_resolution": requested_resolution,
-                      "actual_resolution": _image_resolution(image),
-                      "roi_pipeline_id": ROI_PIPELINE_ID,
-                      "hands": [{key: value for key, value in hand.items() if key not in {"preview_url", "roi_url"}}
-                                for hand in hands], "timing": payload["timing"]},
-        )
-        payload["capture_id"] = record["capture_id"]
-    except Exception:
-        logger.exception("multi-palm capture archive failed; recognition result is preserved")
+    if archive:
+        try:
+            record = WORKBENCH.captures.save_multi(
+                original=image,
+                rois=rois,
+                metadata={"purpose": "recognition", "source": source, "model_id": options.model_id,
+                          "detector_id": options.detector_id,
+                          "backend": options.backend, "precision": options.precision, "device": device,
+                          "requested_resolution": requested_resolution,
+                          "actual_resolution": _image_resolution(image),
+                          "roi_pipeline_id": ROI_PIPELINE_ID,
+                          "hands": [{key: value for key, value in hand.items() if key not in {"preview_url", "roi_url"}}
+                                    for hand in hands], "timing": payload["timing"]},
+            )
+            payload["capture_id"] = record["capture_id"]
+        except Exception:
+            logger.exception("multi-palm capture archive failed; recognition result is preserved")
     return payload
 
 
 def _model_payload(spec: Any) -> dict[str, Any]:
-    marker = spec.path("conversion_only_marker")
-    conversion_only = False
-    usable = True
-    eligibility_reason: str | None = None
-    candidate_id = spec.raw.get("candidate_id")
-    production_candidate = bool(spec.raw.get("production_candidate", False))
-    manual_candidate = bool(spec.raw.get("manual_test_candidate", False))
-    # Manual-test candidates are deliberately outside the production
-    # registry, but they still use the same immutable asset and contract
-    # gate.  Do not let the absence of the production_candidate marker turn
-    # them into a false "not production" result in the manual profile.
-    if (production_candidate or manual_candidate) and isinstance(candidate_id, str):
-        admission = (
-            WORKBENCH.registry.manual_test_candidate_admission(
-                candidate_id, verify_assets=True
-            )
-            if manual_candidate and RELEASE_PROFILE == MANUAL_TEST_PROFILE
-            else WORKBENCH.registry.candidate_admission(
-                candidate_id, verify_assets=True
-            )
-        )
-        if not admission.admitted:
-            conversion_only = True
-            usable = False
-            eligibility_reason = admission.reason or "候选尚未完成生产 NPU 准入"
-        elif manual_candidate:
-            eligibility_reason = "人工测试发布：稳定性准入待人工验收"
-    elif spec.id == "compnet":
-        # The legacy static graph is a conversion fixture, not a production
-        # candidate.  Its marker must not be able to promote it by itself;
-        # official CompNet checkpoints use separate candidate IDs and the full
-        # registry admission evidence above.
-        conversion_only = True
-        usable = False
-        eligibility_reason = "静态 CompNet 未完成候选级生产 NPU 准入"
-    elif marker and marker.is_file():
-        try:
-            metadata = json.loads(marker.read_text(encoding="utf-8"))
-            conversion_only = not bool(metadata.get("accuracy_eligible", False))
-            usable = not conversion_only
-        except (OSError, json.JSONDecodeError):
-            conversion_only = True
-            usable = False
-    if bool(spec.raw.get("offline_candidate", False)) and not manual_candidate and not bool(
-        spec.raw.get("production_enabled", False)
-    ):
-        # Candidate adapters exist for controlled board evaluation, but they
-        # must never appear in the production model selector until a reviewed
-        # manifest explicitly records the full NPU admission gate.
-        conversion_only = True
-        usable = False
-        eligibility_reason = "候选尚未完成生产 NPU 准入"
-    # File existence alone is not a production gate. Bytes and SHA-256 are
-    # checked against immutable registry metadata without initializing ACL.
+    """Describe task support and runtime readiness without quality admission."""
+
     try:
         asset_status = WORKBENCH.registry.runtime_asset_status(
             spec,
             verify_hash=True,
         )
-    except (KeyError, OSError, ValueError) as exc:
+    except (KeyError, OSError, TypeError, ValueError) as exc:
         asset_status = {
             "ok": False,
             "status": "blocked",
             "reasons": [str(exc)],
             "assets": {},
         }
-    npu_ready = bool(asset_status.get("ok", False))
-    if spec.kind != "embedding":
-        conversion_only = True
-        usable = False
-        eligibility_reason = "仅 embedding 模型可进入正式识别服务"
-    usable = usable and npu_ready
-    if not npu_ready and eligibility_reason is None:
+    adapter_ready = spec.kind == "embedding"
+    runtime_ready = bool(asset_status.get("ok", False)) and adapter_ready
+    if not adapter_ready:
+        runtime_reason = f"尚无单输入掌纹特征执行适配器: {spec.kind}"
+    elif not asset_status.get("ok", False):
         reasons = asset_status.get("reasons", [])
-        eligibility_reason = str(reasons[0]) if reasons else "mixed-FP16 资产校验未通过"
-    available = ["npu"] if spec.kind == "embedding" and usable else []
-    calibration = spec.raw.get("calibration", {})
-    threshold = calibration.get("threshold") if isinstance(calibration, dict) else None
+        runtime_reason = str(reasons[0]) if reasons else "模型文件或板卡兼容检查未通过"
+    else:
+        runtime_reason = None
+    threshold_info = WORKBENCH.registry.model_threshold_info(spec.id)
+    conversion_marker = spec.path("conversion_only_marker")
+    conversion_status = {
+        "marker_present": bool(conversion_marker and conversion_marker.is_file()),
+        "marker_path": str(conversion_marker) if conversion_marker else None,
+    }
     return {
         "id": spec.id,
         "model_id": spec.id,
         "display_name": spec.display_name,
+        "task_type": "embedding",
+        "adapter": spec.raw.get("runtime_adapter", "embedding"),
         "license": spec.license,
         "research_only": spec.research_only,
         "source": spec.source,
@@ -2156,17 +2206,31 @@ def _model_payload(spec: Any) -> dict[str, Any]:
         "input_shape": list(spec.input_shape),
         "feature_dim": spec.feature_dim,
         "metric": spec.metric,
-        "available_backends": available,
-        "precision_options": [PRODUCTION_PRECISION] if spec.kind == "embedding" else [],
-        "threshold": threshold,
-        "calibration": calibration if isinstance(calibration, dict) else {},
-        "manual_test_pending": bool(spec.raw.get("manual_test_pending", False)),
-        "conversion_only": conversion_only,
-        "usable_for_recognition": usable,
-        "eligibility_reason": eligibility_reason,
+        "available_backends": ["npu"] if adapter_ready else [],
+        "precision_options": [SUPPORTED_PRECISION] if adapter_ready else [],
+        "threshold": threshold_info,
+        "runnable": runtime_ready,
+        "usable_for_recognition": runtime_ready,
+        "runtime_reason": runtime_reason,
+        "known_issues": list(spec.raw.get("known_issues") or []),
+        "conversion_status": conversion_status,
+        "validation": {
+            "formal": spec.raw.get("formal_validation") or {},
+            "npu_status": spec.raw.get("candidate_npu_status"),
+        },
         "status": {
-            "npu_origin": "not_supported",
-            "npu_mixed_fp16": "ready" if npu_ready else "missing",
+            "file_ready": bool(asset_status.get("ok", False)),
+            "runtime_ready": runtime_ready,
+            "numerical": (
+                (spec.raw.get("formal_validation") or {}).get("numeric_compare_100", {}).get("status")
+                if isinstance(spec.raw.get("formal_validation"), dict)
+                else None
+            ),
+            "dataset": (
+                (spec.raw.get("formal_validation") or {}).get("tongji_evaluation", {}).get("status")
+                if isinstance(spec.raw.get("formal_validation"), dict)
+                else None
+            ),
         },
         "asset_status": asset_status,
     }
@@ -2268,6 +2332,17 @@ def _records(frame: Any) -> list[dict[str, Any]]:
 
 
 _ROI_CALIBRATION_LOCK = threading.RLock()
+_LIVE_ANALYSIS_FRAME_LOCK = threading.Lock()
+_LIVE_ANALYSIS_FRAME_SEQUENCE = 0
+
+
+def _next_live_analysis_frame_id(timestamp_ns: int) -> str:
+    """Return a process-unique ID for one captured-and-analysed camera frame."""
+
+    global _LIVE_ANALYSIS_FRAME_SEQUENCE
+    with _LIVE_ANALYSIS_FRAME_LOCK:
+        _LIVE_ANALYSIS_FRAME_SEQUENCE += 1
+        return f"live-{int(timestamp_ns)}-{_LIVE_ANALYSIS_FRAME_SEQUENCE}"
 
 
 def _camera_contract(device: str | None):
@@ -2276,7 +2351,7 @@ def _camera_contract(device: str | None):
     for item in list_v4l2_devices():
         if item.path == str(device) or str(device) in item.aliases:
             if not item.admitted:
-                raise HTTPException(status_code=422, detail="摄像头未通过发现清单准入")
+                raise HTTPException(status_code=422, detail="摄像头未配置兼容的模态和光谱")
             return item
     raise HTTPException(status_code=422, detail="摄像头必须来自最近一次V4L2发现清单")
 
@@ -2307,10 +2382,11 @@ def _open_camera_reserved(
     width: int,
     height: int,
     session: str,
-) -> None:
+) -> Any:
     with _camera_reservation(session):
-        _camera_contract(device)
+        contract = _camera_contract(device)
         WORKBENCH.open_camera_session(device, width, height, session)
+        return contract
 
 
 def _camera_frame_payload(
@@ -2352,6 +2428,83 @@ def _camera_frame_payload(
     }
 
 
+def _save_manual_palm_sample_reserved(
+    device: str,
+    width: int,
+    height: int,
+    session: str | None,
+    *,
+    label: str,
+) -> dict[str, Any]:
+    """Capture and persist one operator-labelled classifier-test frame."""
+
+    if label not in {"palm", "back"}:
+        raise HTTPException(status_code=422, detail="样本标签必须是 palm 或 back")
+    with _camera_reservation(session):
+        _camera_contract(device)
+        frame = WORKBENCH.capture_camera_frame(
+            device,
+            width,
+            height,
+            encode_jpeg=False,
+            session=session,
+        )
+        ok, encoded = cv2.imencode(
+            ".jpg",
+            cv2.cvtColor(frame.rgb, cv2.COLOR_RGB2BGR),
+            [cv2.IMWRITE_JPEG_QUALITY, 95],
+        )
+        if not ok:
+            raise HTTPException(status_code=500, detail="无法编码测试帧")
+        created_at = time.time()
+        day = time.strftime("%Y%m%d", time.localtime(created_at))
+        directory = (REPORT_DIR / "manual-palm-samples" / day).resolve()
+        if REPORT_DIR.resolve() not in directory.parents:
+            raise HTTPException(status_code=500, detail="测试样本目录越界")
+        directory.mkdir(parents=True, exist_ok=True)
+        stem = (
+            f"{label}-{time.strftime('%H%M%S', time.localtime(created_at))}-"
+            f"{uuid4().hex[:8]}"
+        )
+        image_path = directory / f"{stem}.jpg"
+        metadata_path = directory / f"{stem}.json"
+        image_bytes = encoded.tobytes()
+        image_path.write_bytes(image_bytes)
+        image_height, image_width = frame.rgb.shape[:2]
+        sha256 = hashlib.sha256(image_bytes).hexdigest()
+        metadata = {
+            "schema_version": 1,
+            "label": label,
+            "meaning": "掌心" if label == "palm" else "手背",
+            "created_at": created_at,
+            "device": device,
+            "session": session,
+            "requested_resolution": f"{width}x{height}",
+            "actual_resolution": f"{image_width}x{image_height}",
+            "frame_format": getattr(frame, "frame_format", "unknown"),
+            "image": image_path.name,
+            "bytes": len(image_bytes),
+            "sha256": sha256,
+        }
+        metadata_path.write_text(
+            json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        return {
+            "ok": True,
+            "label": label,
+            "meaning": metadata["meaning"],
+            "created_at": created_at,
+            "path": str(image_path),
+            "metadata_path": str(metadata_path),
+            "relative_path": str(image_path.relative_to(REPORT_DIR.resolve())),
+            "width": image_width,
+            "height": image_height,
+            "bytes": len(image_bytes),
+            "sha256": sha256,
+        }
+
+
 def _recognize_camera_reserved(
     device: str,
     width: int,
@@ -2379,6 +2532,88 @@ def _recognize_camera_reserved(
             camera_resolution=_image_resolution(frame.rgb),
             roi_config=None,
         )
+
+
+def _live_analysis_camera_reserved(
+    device: str,
+    width: int,
+    height: int,
+    session: str | None,
+    options: CameraRecognitionOptions,
+) -> dict[str, Any]:
+    """Capture, detect, classify, and recognise exactly one camera frame.
+
+    This is the live-view transaction boundary: preview pixels, bounding boxes,
+    palm-gate verdicts, and identity matches all originate from ``frame.rgb``.
+    It intentionally does not archive continuous frames.
+    """
+
+    transaction_started = time.perf_counter_ns()
+    contract = _camera_session_contract(device, session)
+    with _camera_reservation(session):
+        frame, stream_state = WORKBENCH.next_live_analysis_frame(
+            device,
+            width,
+            height,
+            session=str(session or ""),
+            fps=LIVE_ANALYSIS_CAPTURE_FPS,
+            camera_contract=contract,
+        )
+    capture_finished = time.perf_counter_ns()
+    timestamp_ns = int(getattr(frame, "timestamp_ns", time.time_ns()))
+    frame_id = _next_live_analysis_frame_id(timestamp_ns)
+    analysis = _recognition_payload(
+        frame.rgb,
+        options,
+        archive=False,
+        source="camera",
+        device=device,
+        requested_resolution=options.resolution,
+        camera_resolution=_image_resolution(frame.rgb),
+        roi_config=None,
+        camera_contract_override=contract,
+    )
+    analysis_finished = time.perf_counter_ns()
+    preview_payload, (preview_width, preview_height) = _preview_jpeg(
+        frame,
+        max_width=960,
+        quality=72,
+    )
+    preview_finished = time.perf_counter_ns()
+    if not preview_payload:
+        raise HTTPException(status_code=503, detail="实时分析未生成预览帧")
+    image_height, image_width = frame.rgb.shape[:2]
+    timing = dict(analysis.get("timing") or {})
+    timing.update(
+        {
+            "frame wait ms": (capture_finished - transaction_started) / 1e6,
+            "analysis ms": (analysis_finished - capture_finished) / 1e6,
+            "preview ms": (preview_finished - analysis_finished) / 1e6,
+            "frame total ms": (time.perf_counter_ns() - transaction_started) / 1e6,
+        }
+    )
+    analysis.update(
+        {
+            "frame_id": frame_id,
+            "frame_timestamp_ns": timestamp_ns,
+            "preview_url": _jpeg_data_url(preview_payload),
+            "capture_resolution": f"{int(image_width)}x{int(image_height)}",
+            "preview_resolution": f"{int(preview_width)}x{int(preview_height)}",
+            "frame_format": getattr(frame, "frame_format", "unknown"),
+            "requested_capture_fps": LIVE_ANALYSIS_CAPTURE_FPS,
+            "capture_fps": getattr(frame, "capture_fps", None),
+            "stream": stream_state,
+            "timing": timing,
+        }
+    )
+    _log_live_analysis_outcome(
+        device=device,
+        frame_id=frame_id,
+        analysis=analysis,
+        stream=stream_state,
+        timing=timing,
+    )
+    return analysis
 
 
 def _prepare_enrollment_sample(
@@ -2521,7 +2756,7 @@ def _status_payload() -> dict[str, Any]:
                 )
                 for spec in _runtime_specs()
                 if spec.kind == "embedding"
-                for precision in (PRODUCTION_PRECISION,)
+                for precision in (SUPPORTED_PRECISION,)
             ),
         }
         # The production status surface is intentionally NPU-only.  Detailed
@@ -3035,20 +3270,7 @@ def _candidate_inventory() -> list[dict[str, Any]]:
     except (OSError, ValueError, json.JSONDecodeError, AttributeError):
         candidates = []
     runtime = {spec.id: spec for spec in _runtime_specs()}
-    production_ids = set(runtime)
     active_ids = set(WORKBENCH.registry.runtime_candidate_ids())
-    if RELEASE_PROFILE == MANUAL_TEST_PROFILE:
-        for candidate in candidates:
-            if candidate.id in runtime or not candidate.raw.get("manual_test_enabled"):
-                continue
-            try:
-                runtime[candidate.id] = (
-                    WORKBENCH.registry.manual_test_candidate_embedding_spec(
-                        candidate.id
-                    )
-                )
-            except (KeyError, OSError, RuntimeError, ValueError):
-                continue
     campaign_status: dict[str, dict[str, Any]] = {}
     campaign_index = REPORT_DIR / "candidates" / "index.json"
     try:
@@ -3086,16 +3308,6 @@ def _candidate_inventory() -> list[dict[str, Any]]:
 
     rows: list[dict[str, Any]] = []
     for candidate in candidates:
-        manual_candidate = bool(candidate.raw.get("manual_test_enabled", False))
-        admission = (
-            WORKBENCH.registry.manual_test_candidate_admission(
-                candidate.id, verify_assets=False
-            )
-            if manual_candidate and RELEASE_PROFILE == MANUAL_TEST_PROFILE
-            else WORKBENCH.registry.candidate_admission(
-                candidate.id, verify_assets=False
-            )
-        )
         raw = dict(candidate.raw)
         raw_weights = raw.get("weights", {})
         weights = dict(raw_weights) if isinstance(raw_weights, dict) else {}
@@ -3126,43 +3338,20 @@ def _candidate_inventory() -> list[dict[str, Any]]:
         npu_status = conversion.get("board_npu_status", candidate.npu_status)
         export_status = conversion.get("onnx_status", raw.get("export_status", "pending"))
         usable = False
-        eligibility_reason = raw.get("eligibility_reason")
-        production_listed = candidate.id in production_ids
-        production_enabled = bool(
-            production_listed
-            and spec is not None
-            and spec.raw.get("production_enabled", False)
-        )
-        admission_status = "pending"
-        admission_reasons = list(admission.reasons)
+        runtime_reason = raw.get("eligibility_reason")
         if spec is not None and spec.kind == "embedding":
             model_payload = _model_payload(spec)
-            npu_status = "ready" if model_payload.get("usable_for_recognition") else model_payload.get("status", {}).get("npu_mixed_fp16", npu_status)
-            export_status = "ready" if any(value == "ready" for value in model_payload.get("status", {}).values()) else export_status
-            usable = bool(model_payload.get("usable_for_recognition"))
-            eligibility_reason = model_payload.get("eligibility_reason") or eligibility_reason
-            production_enabled = bool(
-                production_listed and spec.raw.get("production_enabled", False)
-            )
-            manual_pending = bool(spec.raw.get("manual_test_pending", False))
-            admission_status = (
-                "manual_test_pending" if manual_pending and usable
-                else "admitted" if usable else "blocked"
-            )
-            admission_reasons = [] if usable else [
-                str(eligibility_reason or "生产模型资产校验未通过")
-            ]
+            npu_status = "ready" if model_payload.get("runnable") else "blocked"
+            export_status = "ready" if model_payload.get("status", {}).get("file_ready") else export_status
+            usable = bool(model_payload.get("runnable"))
+            runtime_reason = model_payload.get("runtime_reason") or runtime_reason
         elif audit_spec is not None:
-            # An OM file may exist for an offline candidate before its ACL,
-            # numerical, and dataset gates are complete. Surface that asset
-            # fact independently without advertising the model as production
-            # recognition-capable.
             om_path = audit_spec.om_path("mixed_fp16")
             if om_path and om_path.is_file():
                 conversion.setdefault("om_status", "om_file_present")
-            eligibility_reason = admission.reason or eligibility_reason
-        elif admission.known:
-            eligibility_reason = admission.reason or eligibility_reason
+            runtime_reason = "任务尚无对应的在线执行适配器，可在专用模型实验中查看"
+        else:
+            runtime_reason = runtime_reason or "没有对应任务的执行适配器或有效OM"
         campaign = campaign_status.get(candidate.id, {})
         diagnostic = diagnostic_status(candidate.id)
         rows.append({
@@ -3190,18 +3379,17 @@ def _candidate_inventory() -> list[dict[str, Any]]:
             "npu_status": npu_status,
             "metrics_status": raw.get("metrics_status", "pending"),
             "training_domains": raw.get("training_domains", [raw.get("training_domain")] if raw.get("training_domain") else []),
+            "runnable": usable,
             "usable_for_recognition": usable,
-            "production_listed": production_listed,
-            "production_enabled": production_enabled,
-            "manual_test_pending": bool(
-                raw.get("manual_test_pending", False)
-                or (spec is not None and spec.raw.get("manual_test_pending", False))
-            ),
-            "admission_status": admission_status if spec is not None else ("admitted" if admission.admitted else "pending"),
-            "admission_reasons": admission_reasons,
+            "runtime_reason": None if usable else runtime_reason,
+            "known_issues": list(raw.get("known_issues") or []),
             "reproducible": bool(candidate.reproducible),
             "reproducibility_reason": candidate.reproducibility_reason,
-            "eligibility_reason": eligibility_reason or ("未完成 NPU 准入" if not usable else None),
+            "validation_pending": bool(raw.get("validation_pending", False)),
+            "evidence": {
+                "formal": raw.get("formal_validation") or {},
+                "numerical": (raw.get("conversion") or {}).get("numeric_smoke") if isinstance(raw.get("conversion"), dict) else None,
+            },
             "metrics": raw.get("metrics", {}),
             "performance": raw.get("performance", {}),
             "na_reasons": raw.get("na_reasons", {}),
@@ -3352,14 +3540,9 @@ def _inventory_artifact_status(
 
 
 def _release_runtime_tier() -> str | None:
-    try:
-        payload = json.loads((ROOT / "release_manifest.json").read_text(encoding="utf-8"))
-        runtime = payload.get("runtime", {}) if isinstance(payload, dict) else {}
-        tier = runtime.get("compute_tier") if isinstance(runtime, dict) else None
-        normalized = str(tier or "").strip().upper()
-        return normalized if normalized in {"8T", "20T"} else None
-    except (OSError, json.JSONDecodeError, TypeError, ValueError):
-        return None
+    """Compatibility label for inventory builders; uses observed board tier."""
+
+    return runtime_tier()
 
 
 def _inventory_row(
@@ -3386,9 +3569,10 @@ def _inventory_row(
         "source": None,
         "revision": None,
         "license": "NOASSERTION",
-        "production_admitted": False,
-        "production_enabled": False,
-        "manual_test_pending": False,
+        "runtime_available": False,
+        "validation_pending": False,
+        "threshold": None,
+        "threshold_source": None,
         "execution_scope": "offline_only",
         "intended_execution_scope": "offline_only",
         "available": False,
@@ -3398,7 +3582,7 @@ def _inventory_row(
         "input_kind": "unknown",
         "manifest_membership": [],
         "_artifact_available": None,
-        "_production_runnable": None,
+        "_runtime_runnable": None,
         "_manual_runnable": None,
         "_detector_runnable": None,
         "_candidate_runtime_runnable": None,
@@ -3596,45 +3780,50 @@ def _build_model_inventory() -> dict[str, Any]:
 
     for spec in selectable_specs:
         payload = _model_payload(spec)
-        manual_candidate = bool(spec.raw.get("manual_test_candidate", False))
+        candidate_model = bool(spec.raw.get("candidate_id"))
         row = ensure(
             spec.id,
             spec.display_name,
-            "candidate" if manual_candidate else "production",
+            "candidate_runtime" if candidate_model else "runtime",
         )
         add_membership(
             row,
-            "manual_test_models" if manual_candidate else "production_models",
+            "candidate_runtime_models" if candidate_model else "runtime_models",
+        )
+        threshold_payload = (
+            payload.get("threshold")
+            if isinstance(payload.get("threshold"), Mapping)
+            else {}
         )
         row.update(
             {
                 "display_name": spec.display_name,
                 "task_type": "embedding",
                 "modality": "palmprint",
+                "threshold": threshold_payload.get("value"),
+                "threshold_source": threshold_payload.get("source"),
                 "input_contract": (
                     f"{spec.input_range}; shape {list(spec.input_shape)}"
                 ),
                 "input_shape": list(spec.input_shape),
                 "output_kind": "embedding",
                 "backend": "npu" if payload.get("available_backends") else None,
-                "precision": PRODUCTION_PRECISION,
+                "precision": SUPPORTED_PRECISION,
                 "backend_variants": list(payload.get("available_backends", [])),
                 "precision_variants": list(payload.get("precision_options", [])),
                 "source": spec.source,
                 "revision": spec.revision,
                 "license": spec.license,
-                "production_admitted": not manual_candidate,
-                "manual_test_pending": bool(
-                    manual_candidate
-                    or payload.get("manual_test_pending", False)
-                ),
+                "runtime_available": bool(payload.get("runnable")),
+                "validation_pending": bool(payload.get("validation_pending", False)),
                 "input_kind": "gray" if spec.input_shape[1:2] == (1,) else "rgb",
-                "intended_execution_scope": (
-                    "manual_test" if manual_candidate else "production"
+                "intended_execution_scope": "model",
+                "_runtime_runnable": bool(payload.get("runnable", False)),
+                "_artifact_available": bool(
+                    payload.get("asset_status", {}).get("ok", False)
                 ),
-                "_production_runnable": bool(
-                    payload.get("usable_for_recognition", False)
-                ),
+                "_tier_scoped": True,
+                "_runtime_member": True,
             }
         )
         for reason in payload.get("asset_status", {}).get("reasons", []):
@@ -3655,7 +3844,7 @@ def _build_model_inventory() -> dict[str, Any]:
                     "hash_match": asset.get("sha256_match"),
                     "kind": "onnx" if asset_kind == "reference_onnx" else "om",
                     "precision": (
-                        PRODUCTION_PRECISION
+                        SUPPORTED_PRECISION
                         if asset_kind == "mixed_fp16_om"
                         else None
                     ),
@@ -3707,7 +3896,7 @@ def _build_model_inventory() -> dict[str, Any]:
                 "output_kind": _candidate_output_kind(candidate),
                 "backend_variants": list(candidate.available_backends),
                 "precision_variants": (
-                    [PRODUCTION_PRECISION]
+                    [SUPPORTED_PRECISION]
                     if "npu" in candidate.available_backends
                     else ["origin"] if "cpu" in candidate.available_backends else []
                 ),
@@ -3717,23 +3906,19 @@ def _build_model_inventory() -> dict[str, Any]:
                     else "cpu" if "cpu" in candidate.available_backends else None
                 ),
                 "precision": (
-                    PRODUCTION_PRECISION
+                    SUPPORTED_PRECISION
                     if "npu" in candidate.available_backends
                     else "origin" if "cpu" in candidate.available_backends else None
                 ),
-                "manual_test_pending": bool(
-                    candidate_row.get("manual_test_pending", False)
+                "validation_pending": bool(
+                    candidate_row.get("validation_pending", False)
                 ),
                 "input_kind": _candidate_input_kind(candidate),
             }
         )
-        if candidate.id in runtime_candidate_ids and candidate.raw.get(
-            "manual_test_enabled"
-        ):
-            row["intended_execution_scope"] = "manual_test"
-            row["_manual_runnable"] = bool(
-                candidate_row.get("usable_for_recognition", False)
-            )
+        if candidate.id in runtime_candidate_ids:
+            row["intended_execution_scope"] = "model"
+            row["_runtime_runnable"] = bool(candidate_row.get("runnable", False))
         elif row["intended_execution_scope"] == "offline_only":
             _append_unique_text(
                 row["reasons"],
@@ -3768,14 +3953,14 @@ def _build_model_inventory() -> dict[str, Any]:
                 "input_shape": detector.get("input_shape"),
                 "output_kind": "detections",
                 "backend": "npu",
-                "precision": PRODUCTION_PRECISION,
+                "precision": SUPPORTED_PRECISION,
                 "backend_variants": ["npu"],
-                "precision_variants": [PRODUCTION_PRECISION],
+                "precision_variants": [SUPPORTED_PRECISION],
                 "input_kind": "rgb",
-                "manual_test_pending": (
-                    detector.get("catalog_status") == "manual_test_pending"
+                "validation_pending": (
+                    detector.get("catalog_status") == "untested"
                 ),
-                "intended_execution_scope": "manual_test",
+                "intended_execution_scope": "model",
                 "_detector_runnable": bool(detector.get("available", False)),
                 "_artifact_available": bool(detector.get("available", False)),
                 "_tier_scoped": True,
@@ -3808,7 +3993,7 @@ def _build_model_inventory() -> dict[str, Any]:
         artifact = candidate_asset_status(spec)
         artifact["tier"] = artifact.get("tier") or runtime_tier
         artifact["precision"] = artifact.get("precision") or str(
-            spec.get("precision") or PRODUCTION_PRECISION
+            spec.get("precision") or SUPPORTED_PRECISION
         )
         row.update(
             {
@@ -3817,6 +4002,8 @@ def _build_model_inventory() -> dict[str, Any]:
                 ),
                 "task_type": str(spec.get("task_type") or "unknown"),
                 "modality": str(spec.get("modality") or "unknown"),
+                "threshold": spec.get("threshold"),
+                "threshold_source": spec.get("threshold_source"),
                 "input_contract": (
                     f"{spec.get('input_kind')} {spec.get('input_shape')}"
                 ),
@@ -3824,11 +4011,11 @@ def _build_model_inventory() -> dict[str, Any]:
                 "output_kind": str(spec.get("output_kind") or "unknown"),
                 "backend": "npu",
                 "precision": str(
-                    spec.get("precision") or PRODUCTION_PRECISION
+                    spec.get("precision") or SUPPORTED_PRECISION
                 ),
                 "backend_variants": ["npu"],
                 "precision_variants": [
-                    str(spec.get("precision") or PRODUCTION_PRECISION)
+                    str(spec.get("precision") or SUPPORTED_PRECISION)
                 ],
                 "source": (
                     row.get("source")
@@ -3843,11 +4030,11 @@ def _build_model_inventory() -> dict[str, Any]:
                     if matching is not None
                     else row.get("license", "NOASSERTION")
                 ),
-                "manual_test_pending": bool(
-                    spec.get("manual_test_pending", True)
+                "validation_pending": bool(
+                    spec.get("validation_pending", True)
                 ),
                 "input_kind": str(spec.get("input_kind") or "unknown"),
-                "intended_execution_scope": "manual_test",
+                "intended_execution_scope": "model",
                 "_candidate_runtime_runnable": True,
                 "_artifact_available": bool(artifact.get("available", False)),
                 "_tier_scoped": True,
@@ -3856,12 +4043,6 @@ def _build_model_inventory() -> dict[str, Any]:
         )
         _merge_artifact_rows(row["artifacts"], [artifact])
         _append_unique_text(row["reasons"], artifact.get("reason"))
-        if RELEASE_PROFILE == MANUAL_TEST_PROFILE:
-            row["reasons"] = [
-                reason
-                for reason in row["reasons"]
-                if "未开放 HTTP 执行" not in str(reason)
-            ]
 
     try:
         board = WORKBENCH.registry.board_environment()
@@ -3882,7 +4063,7 @@ def _build_model_inventory() -> dict[str, Any]:
         }
 
     priority = {
-        "production": 4,
+        "runtime": 4,
         "detector": 3,
         "candidate_runtime": 2,
         "candidate": 1,
@@ -3892,14 +4073,16 @@ def _build_model_inventory() -> dict[str, Any]:
         category = max(
             row["manifest_membership"],
             key=lambda membership: {
-                "production_models": priority["production"],
+                "runtime_models": priority["runtime"],
+                "candidate_runtime_models": priority["runtime"],
                 "detector_manifest": priority["detector"],
                 "candidate_runtime_manifest": priority["candidate_runtime"],
                 "candidate_manifest": priority["candidate"],
             }.get(membership, 0),
         )
         row["category"] = {
-            "production_models": "production",
+            "runtime_models": "runtime",
+            "candidate_runtime_models": "runtime",
             "detector_manifest": "detector",
             "candidate_runtime_manifest": "candidate_runtime",
             "candidate_manifest": "candidate",
@@ -3907,8 +4090,8 @@ def _build_model_inventory() -> dict[str, Any]:
         row["manifest_membership"] = [
             membership
             for membership in (
-                "production_models",
-                "manual_test_models",
+                "runtime_models",
+                "candidate_runtime_models",
                 "detector_manifest",
                 "candidate_manifest",
                 "candidate_runtime_manifest",
@@ -3919,53 +4102,31 @@ def _build_model_inventory() -> dict[str, Any]:
         tier_reasons = _inventory_tier_reasons(row, observed_tier)
         for reason in tier_reasons:
             _append_unique_text(row["reasons"], reason)
-        if row["production_admitted"]:
-            runnable = bool(row.get("_production_runnable", False))
+        if row["category"] == "runtime":
+            runnable = bool(row.get("_runtime_runnable", False))
         elif row["category"] == "detector":
             runnable = bool(row.get("_detector_runnable", False)) and not tier_reasons
         elif row["category"] == "candidate_runtime":
             runnable = (
-                RELEASE_PROFILE == MANUAL_TEST_PROFILE
-                and bool(row.get("_candidate_runtime_runnable", False))
+                bool(row.get("_candidate_runtime_runnable", False))
                 and row["available"]
                 and not tier_reasons
             )
-            if RELEASE_PROFILE != MANUAL_TEST_PROFILE:
-                _append_unique_text(
-                    row["reasons"],
-                    "测试执行仅在 RELEASE_PROFILE=manual_test 时开放",
-                )
-        elif row.get("_manual_runnable") is not None:
-            runnable = (
-                RELEASE_PROFILE == MANUAL_TEST_PROFILE
-                and bool(row.get("_manual_runnable"))
-                and row["available"]
-            )
-            if RELEASE_PROFILE != MANUAL_TEST_PROFILE:
-                _append_unique_text(
-                    row["reasons"],
-                    "人工测试候选仅在 manual_test 发行通道可用",
-                )
         else:
             runnable = False
         row["runnable"] = runnable
-        if not row["available"] and row.get("intended_execution_scope") in {
-            "production",
-            "manual_test",
-        }:
-            _append_unique_text(row["reasons"], "未发现完整的可执行制品校验记录")
-        if row["intended_execution_scope"] == "production":
-            row["execution_scope"] = "production"
-        elif row.get("intended_execution_scope") == "manual_test":
-            row["execution_scope"] = "manual_test"
-        elif row["backend_variants"] or row["artifacts"]:
-            row["execution_scope"] = "offline_only"
-        else:
-            row["execution_scope"] = "unavailable"
+        if not row["available"] and row.get("intended_execution_scope") == "model":
+            _append_unique_text(row["reasons"], "未发现完整的可执行文件校验记录")
+        row["execution_scope"] = (
+            "model"
+            if row.get("_runtime_member")
+            else "offline_only"
+            if row["backend_variants"] or row["artifacts"]
+            else "unavailable"
+        )
         row["test_execution_enabled"] = bool(
             row.get("_runtime_member") and runnable
         )
-        row["production_enabled"] = bool(row["production_admitted"])
         row["available_backends"] = list(row["backend_variants"])
         row["precision_options"] = list(row["precision_variants"])
         row["artifact_status"] = row["artifacts"]
@@ -3975,20 +4136,20 @@ def _build_model_inventory() -> dict[str, Any]:
     result_rows.sort(key=lambda row: (row["category"], row["id"]))
 
     category_counts: dict[str, int] = {
-        "production": 0,
+        "runtime": 0,
         "detector": 0,
         "candidate": 0,
         "candidate_runtime": 0,
     }
     membership_counts: dict[str, int] = {
-        "production_models": 0,
+        "runtime_models": 0,
+        "candidate_runtime_models": 0,
         "detector_manifest": 0,
         "candidate_manifest": 0,
         "candidate_runtime_manifest": 0,
     }
     scope_counts: dict[str, int] = {
-        "production": 0,
-        "manual_test": 0,
+        "model": 0,
         "offline_only": 0,
         "unavailable": 0,
     }
@@ -4004,8 +4165,8 @@ def _build_model_inventory() -> dict[str, Any]:
     for membership, ids in memberships.items():
         membership_counts[membership] = len(ids)
     return {
-        "release_profile": RELEASE_PROFILE,
-        "test_execution_enabled": RELEASE_PROFILE == MANUAL_TEST_PROFILE,
+        "workbench_mode": WORKBENCH_MODE,
+        "test_execution_enabled": True,
         "test_endpoint": "/api/test/candidate-runs",
         "counts": {
             "total": len(result_rows),
@@ -4037,9 +4198,9 @@ def _candidate_runtime_inventory() -> list[dict[str, Any]]:
             "om_path": artifact.get("path") or spec["om_path"],
             "bytes": artifact.get("bytes") or spec["bytes"],
             "sha256": artifact.get("sha256") or spec["sha256"],
-            "production_enabled": False,
-            "manual_test_pending": bool(
-                spec.get("manual_test_pending", True)
+            "runtime_available": False,
+            "validation_pending": bool(
+                spec.get("validation_pending", True)
             ),
             "tier": artifact.get("tier") or runtime_tier,
             "runnable": False,
@@ -4052,39 +4213,23 @@ def _candidate_runtime_inventory() -> list[dict[str, Any]]:
         row["hash_match"] = artifact["hash_match"]
         row["available"] = bool(artifact["available"])
         row["reason"] = artifact.get("reason")
-        row["runnable"] = bool(
-            row["available"] and RELEASE_PROFILE == MANUAL_TEST_PROFILE
-        )
+        row["runnable"] = bool(row["available"])
+        row["runtime_available"] = row["runnable"]
         rows.append(row)
     return rows
 
 
 def _selectable_model_specs() -> list[Any]:
-    """Return usable embedding models for the active release profile."""
+    """Return task-adapted, technically runnable embedding models."""
 
     result: list[Any] = []
     for spec in _runtime_specs():
         if spec.kind != "embedding":
             continue
         payload = _model_payload(spec)
-        if not payload.get("usable_for_recognition", False):
-            continue
-        if RELEASE_PROFILE != MANUAL_TEST_PROFILE and not payload.get(
-            "production_listed", True
-        ):
-            continue
-        result.append(spec)
+        if payload.get("runnable", False):
+            result.append(spec)
     return result
-
-
-def _production_model_specs() -> list[Any]:
-    """Compatibility alias for production-status callers."""
-
-    return [
-        spec
-        for spec in _selectable_model_specs()
-        if not spec.raw.get("manual_test_candidate", False)
-    ]
 
 
 def _comparison_response(state: ComparisonState) -> dict[str, Any]:
@@ -4124,16 +4269,122 @@ def _na_row(candidate: dict[str, Any], status: str, reason: str) -> dict[str, An
 
 
 def _run_comparison(state: ComparisonState) -> None:
-    # Candidate comparison is an offline/research operation.  Keeping a
-    # background endpoint for it made it possible to instantiate an
-    # unadmitted OM runner from the production process.  The audit inventory
-    # remains available through GET /api/candidates; execution belongs to the
-    # explicit tools.offline CLI.
+    """Evaluate selected embedding models with one visible teaching protocol."""
+
     with _EVALUATION_LOCK:
-        state.status = "blocked"
-        state.error = "候选比较仅可通过 tools.offline 执行；生产 API 只允许已准入模型"
-        state.message = "生产 API 未启动候选比较"
-        state.finished_at = time.time()
+        state.status = "running"
+        state.started_at = time.time()
+        state.message = "准备模型比较"
+    deadline = time.monotonic() + state.request.timeout_seconds
+
+    def check_deadline() -> None:
+        if state.cancel_event.is_set():
+            raise _JobCancelled("模型比较已取消")
+        if time.monotonic() > deadline:
+            raise _JobTimeout(
+                f"模型比较在阶段边界超过 timeout_seconds={state.request.timeout_seconds}；"
+                "不能安全中断正在执行的NPU调用"
+            )
+
+    def progress(value: float, message: str = "") -> None:
+        check_deadline()
+        with _EVALUATION_LOCK:
+            state.progress = max(0.0, min(0.95, float(value) * 0.95))
+            if message:
+                state.message = message
+
+    try:
+        rows: list[dict[str, Any]] = []
+        total = len(state.request.candidate_ids)
+        for index, model_id in enumerate(state.request.candidate_ids):
+            if state.cancel_event.is_set():
+                raise _JobCancelled("模型比较已取消")
+            spec = WORKBENCH.registry.get_runtime(model_id)
+            payload = _model_payload(spec)
+            if not payload.get("runnable", False):
+                rows.append(
+                    {
+                        "model_id": model_id,
+                        "status": "blocked",
+                        "reason": payload.get("runtime_reason"),
+                    }
+                )
+                continue
+            with _EVALUATION_LOCK:
+                state.message = f"比较 {model_id} ({index + 1}/{total})"
+                state.progress = index / max(total, 1)
+            check_deadline()
+            metrics, _plot, report_markdown = service_layer.run_dataset_evaluation(
+                state.request.dataset_id,
+                state.request.spectrum,
+                model_id,
+                "npu",
+                state.request.precision,
+                state.request.max_identities,
+                progress=lambda value, desc="": progress(
+                    (index + max(0.0, float(value))) / max(total, 1),
+                    desc or f"比较 {model_id}",
+                ),
+                warmup=5,
+                loops=20,
+                repeats=1,
+            )
+            check_deadline()
+            values = {
+                str(row["指标"]): row["值"]
+                for row in metrics.to_dict(orient="records")
+            }
+            rows.append(
+                {
+                    "model_id": model_id,
+                    "display_name": spec.display_name,
+                    "status": "completed",
+                    "metrics": values,
+                    "report": report_markdown,
+                }
+            )
+        report_dir = REPORT_DIR / "runs"
+        report_dir.mkdir(parents=True, exist_ok=True)
+        report_path = report_dir / f"model_comparison_{state.comparison_id}.json"
+        report_path.write_text(
+            json.dumps(
+                {
+                    "dataset_id": state.request.dataset_id,
+                    "spectrum": state.request.spectrum,
+                    "precision": state.request.precision,
+                    "max_identities": state.request.max_identities,
+                    "rows": rows,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        with _EVALUATION_LOCK:
+            state.rows = rows
+            state.report_path = str(report_path)
+            state.progress = 1.0
+            state.status = "completed"
+            state.message = "模型比较完成"
+            state.finished_at = time.time()
+    except _JobCancelled:
+        with _EVALUATION_LOCK:
+            state.status = "cancelled"
+            state.message = "模型比较已取消"
+            state.finished_at = time.time()
+    except _JobTimeout as exc:
+        with _EVALUATION_LOCK:
+            state.status = "timed_out"
+            state.error = str(exc)
+            state.message = "模型比较超时，未生成报告"
+            state.finished_at = time.time()
+    except Exception as exc:
+        with _EVALUATION_LOCK:
+            state.status = "failed"
+            state.error = str(exc)
+            state.message = "模型比较失败"
+            state.finished_at = time.time()
 
 
 def _run_evaluation(state: EvaluationState) -> None:
@@ -4175,7 +4426,11 @@ def _run_evaluation(state: EvaluationState) -> None:
         # Keep the asynchronous worker subject to the same production
         # boundary as the HTTP enqueue route.  This prevents a mutated or
         # programmatically-created state from silently running CPU inference.
-        _validate_options(RecognitionOptions(**_model_dict(request)))
+        _validate_options(
+            RecognitionOptions(**_model_dict(request)),
+            require_detector=False,
+            require_palm_gate=False,
+        )
         spectrum = request.spectrum.upper()
         # The touch UI uses descriptive range labels.  The validated PolyU
         # parser currently has one concrete spectrum per run; map those labels
@@ -4403,12 +4658,12 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
         npu_runtime = _npu_runtime_health()
         runtime_importable = npu_runtime["status"] == "importable"
         model_payloads = [_model_payload(spec) for spec in _runtime_specs()]
-        admitted_model_ids = [
+        runnable_model_ids = [
             item["id"]
             for item in model_payloads
             if item.get("usable_for_recognition") is True
         ]
-        model_ready = bool(admitted_model_ids)
+        model_ready = bool(runnable_model_ids)
         template_store = WORKBENCH.store.readiness()
         runtime_snapshot = acl_runtime_status()
         inference_smoke = {
@@ -4438,14 +4693,14 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
             ),
             "app_version": APP_VERSION,
             "release_id": RELEASE_ID,
-            "release_profile": RELEASE_PROFILE,
+            "workbench_mode": WORKBENCH_MODE,
             "transport_ready": transport_ready,
             "runtime_importable": runtime_importable,
             "model_ready": model_ready,
             "template_store_ready": bool(template_store.get("ready")),
             "template_store": template_store,
             "inference_smoke": inference_smoke,
-            "admitted_model_ids": admitted_model_ids,
+            "runnable_model_ids": runnable_model_ids,
             "readiness": {
                 "transport": transport_ready,
                 "frontend_bundle": bundle_ok,
@@ -4472,24 +4727,34 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
     async def bootstrap() -> dict[str, Any]:
         models = [_model_payload(spec) for spec in _selectable_model_specs()]
         default_model = models[0] if models else None
-        default_threshold = (
-            MANUAL_TEST_DEFAULT_THRESHOLD
-            if RELEASE_PROFILE == MANUAL_TEST_PROFILE
-            else (
-                float(default_model["threshold"])
-                if default_model is not None
-                and isinstance(default_model.get("threshold"), (int, float))
-                else DEFAULT_THRESHOLD
-            )
+        default_threshold_info = (
+            default_model.get("threshold")
+            if isinstance(default_model, dict)
+            and isinstance(default_model.get("threshold"), dict)
+            else {
+                "value": DEFAULT_THRESHOLD,
+                "source": DEFAULT_THRESHOLD_SOURCE,
+                "calibrated": False,
+            }
         )
+        default_threshold = float(default_threshold_info["value"])
+        try:
+            default_gate_spec = candidate_spec(PALM_REJECT_GATE_ID)
+            default_palm_gate_threshold = float(default_gate_spec["threshold"])
+            default_palm_gate_threshold_source = str(
+                default_gate_spec.get("threshold_source") or "model_manifest"
+            )
+        except (KeyError, TypeError, ValueError):
+            default_palm_gate_threshold = 0.5
+            default_palm_gate_threshold_source = "teaching_default_uncalibrated"
         return {
             "app_version": APP_VERSION,
             "release_id": RELEASE_ID,
-            "release_profile": RELEASE_PROFILE,
+            "workbench_mode": WORKBENCH_MODE,
             "models": models,
             "detectors": _detector_catalog_payload(),
-            "manual_test_pending_model_ids": [
-                item["id"] for item in models if item.get("manual_test_pending")
+            "validation_pending_model_ids": [
+                item["id"] for item in models if item.get("validation_pending")
             ],
             "datasets": [_dataset_payload(item) for item in load_dataset_manifest()["datasets"]],
             "defaults": {
@@ -4497,8 +4762,13 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
                 "detector_id": service_layer.resolve_detector_id(None),
                 "palm_gate_id": PALM_REJECT_GATE_ID,
                 "backend": "npu",
-                "precision": PRODUCTION_PRECISION,
+                "precision": SUPPORTED_PRECISION,
                 "threshold": default_threshold,
+                "threshold_source": default_threshold_info.get("source"),
+                "threshold_calibrated": bool(default_threshold_info.get("calibrated", False)),
+                "use_palm_gate": PALM_GATE_DEFAULT_ENABLED,
+                "palm_gate_threshold": default_palm_gate_threshold,
+                "palm_gate_threshold_source": default_palm_gate_threshold_source,
                 "camera_resolution": f"{CAMERA_DEFAULT_WIDTH}x{CAMERA_DEFAULT_HEIGHT}",
             },
         }
@@ -4536,27 +4806,15 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
         return {
             "items": rows,
             "candidate_count": len(rows),
-            "test_execution_enabled": RELEASE_PROFILE == MANUAL_TEST_PROFILE,
+            "test_execution_enabled": True,
             "test_endpoint": "/api/test/candidate-runs",
-            "production_registry_modified": False,
         }
 
     @service.post("/api/candidate-runs")
-    async def candidate_run() -> dict[str, Any]:
-        """Retain the legacy offline-only route without executing a model."""
+    async def candidate_run(request: Request) -> dict[str, Any]:
+        """Compatibility alias for the single teaching candidate runner."""
 
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "candidate_execution_offline_only",
-                "message": (
-                    "兼容接口不执行候选模型；人工测试请使用 "
-                    "/api/test/candidate-runs。"
-                ),
-                "inventory_endpoint": "/api/candidate-runtimes",
-                "test_endpoint": "/api/test/candidate-runs",
-            },
-        )
+        return await _candidate_test_run_payload(request)
 
     @service.post("/api/test/candidate-runs")
     async def candidate_test_run(request: Request) -> dict[str, Any]:
@@ -4633,18 +4891,43 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
         """
         width, height = _parse_resolution(resolution)
         try:
-            await run_in_threadpool(
+            contract = await run_in_threadpool(
                 _open_camera_reserved,
                 device,
                 width,
                 height,
                 session,
             )
+            _remember_camera_session_contract(device, session, contract)
         except HTTPException:
             raise
         except (CameraError, ValueError) as exc:
             raise HTTPException(status_code=503, detail=f"摄像头错误: {exc}") from exc
         return {"ok": True, "status": "摄像头会话已打开", "session": session}
+
+    @service.post("/api/cameras/{device:path}/manual-samples")
+    async def save_manual_palm_sample(
+        device: str,
+        options: ManualPalmSampleOptions,
+        session: Optional[str] = Query(None, min_length=1, max_length=160),
+    ) -> dict[str, Any]:
+        width, height = _parse_resolution(options.resolution)
+        try:
+            return await run_in_threadpool(
+                _save_manual_palm_sample_reserved,
+                device,
+                width,
+                height,
+                session,
+                label=options.label,
+            )
+        except HTTPException:
+            raise
+        except (CameraError, FileNotFoundError, OSError, RuntimeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=503,
+                detail=f"保存测试样本失败：{exc}",
+            ) from exc
 
     @service.post("/api/recognitions")
     async def recognize_upload(request: Request) -> dict[str, Any]:
@@ -4654,14 +4937,20 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
             backend=str(form.get("backend", "npu")),
             precision=str(form.get("precision", "mixed_fp16")),
             detector_id=str(form.get("detector_id") or "") or None,
+            palm_gate_id=str(form.get("palm_gate_id") or PALM_REJECT_GATE_ID),
+            use_palm_gate=_parse_bool(
+                form.get("use_palm_gate"), PALM_GATE_DEFAULT_ENABLED
+            ),
+            palm_gate_threshold=_form_optional_float(
+                form.get("palm_gate_threshold")
+            ),
             threshold=_form_optional_float(form.get("threshold")),
             assume_roi=_parse_bool(form.get("assume_roi")),
             top_k=_form_int(form.get("top_k"), 5),
         )
-        # Reject unsupported production backends before decoding or touching
-        # any model/image resource.  CPU remains available only to the
-        # offline benchmark CLI.
-        _validate_options(options)
+        # Reject unsupported backends before decoding or touching any model or
+        # image resource. CPU remains available only to offline tools.
+        _validate_options(options, require_detector=not options.assume_roi)
         image = await _image_from_form(form)
         try:
             return await run_in_threadpool(
@@ -4764,6 +5053,35 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
         except (CameraError, FileNotFoundError, RuntimeError, ValueError) as exc:
             raise HTTPException(status_code=503, detail=f"手掌检测失败：{exc}") from exc
 
+    @service.post("/api/cameras/{device:path}/live-analysis")
+    async def analyze_live_camera(
+        device: str,
+        options: CameraRecognitionOptions,
+        session: Optional[str] = Query(None, min_length=1, max_length=160),
+    ) -> dict[str, Any]:
+        """Analyse every displayed live frame as one atomic camera transaction."""
+
+        options.assume_roi = False
+        _validate_options(options)
+        width, height = _parse_resolution(options.resolution)
+        try:
+            return await run_in_threadpool(
+                partial(
+                    _live_analysis_camera_reserved,
+                    device,
+                    width,
+                    height,
+                    session,
+                    options,
+                )
+            )
+        except HTTPException:
+            raise
+        except CameraError as exc:
+            raise HTTPException(status_code=503, detail=f"摄像头错误: {exc}") from exc
+        except (FileNotFoundError, RuntimeError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail=_npu_error_detail(exc)) from exc
+
     @service.post("/api/cameras/{device:path}/recognitions")
     async def recognize_camera(
         device: str,
@@ -4817,6 +5135,7 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
                     WORKBENCH.close_cameras(device=device, session=session)
 
         await run_in_threadpool(close_reserved)
+        _forget_camera_session_contract(device, session)
         return {"ok": True, "status": "摄像头已关闭"}
 
     @service.delete("/api/cameras/{device:path}")
@@ -4867,16 +5186,23 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
         return _session_response(session, status="注册会话已创建，请开始自动采集")
 
     def get_session(session_id: str) -> EnrollmentState:
+        expired_session: EnrollmentState | None = None
         with _SESSION_LOCK:
             session = _SESSIONS.get(session_id)
-        if session is None:
-            raise HTTPException(status_code=404, detail="注册会话不存在或已结束")
-        if time.time() - session.created_at > 30 * 60:
-            with _SESSION_LOCK:
+            if session is None:
+                raise HTTPException(status_code=404, detail="注册会话不存在或已结束")
+            if (
+                session.phase != "completed"
+                and time.time() - session.created_at > 30 * 60
+            ):
+                session.phase = "cancelled"
+                session.guide = "注册会话已过期，已删除本次采集图像"
                 _SESSIONS.pop(session_id, None)
-            _stop_auto_capture(session)
-            _wait_for_auto_capture(session)
-            _cleanup_enrollment_captures(session)
+                expired_session = session
+        if expired_session is not None:
+            _stop_auto_capture(expired_session)
+            _wait_for_auto_capture(expired_session)
+            _cleanup_enrollment_captures(expired_session)
             raise HTTPException(status_code=410, detail="注册会话已过期")
         return session
 
@@ -5061,31 +5387,50 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
                 raise
             except (CameraError, ValueError) as exc:
                 raise HTTPException(status_code=503, detail=f"摄像头错误: {exc}") from exc
-            with _SESSION_LOCK:
-                session.device = device
-                session.resolution = requested_resolution
-                session.actual_resolution = processed["actual_resolution"]
         result = processed["result"]
         capture_id = processed["capture_id"]
+        rejection_detail: str | None = None
         with _SESSION_LOCK:
-            session.samples.append(
-                EnrollmentSample(
-                    sample_id=uuid4().hex,
-                    roi=result.roi.copy(),
-                    capture_id=capture_id,
-                    preview_url=processed["preview_url"],
-                    roi_url=processed["roi_url"],
-                    quality=processed["quality"],
-                    geometry=processed["geometry"],
+            current_session = _SESSIONS.get(session_id)
+            if current_session is not session:
+                rejection_detail = "注册会话已结束"
+            elif session.phase in {"cancelled", "completed", "failed", "saving"}:
+                rejection_detail = "注册会话正在结束"
+            elif len(session.samples) >= MAX_ENROLL_SAMPLES:
+                rejection_detail = f"最多 {MAX_ENROLL_SAMPLES} 个样本"
+            else:
+                if source == "camera":
+                    session.device = device
+                    session.resolution = requested_resolution
+                    session.actual_resolution = processed["actual_resolution"]
+                session.samples.append(
+                    EnrollmentSample(
+                        sample_id=uuid4().hex,
+                        roi=result.roi.copy(),
+                        capture_id=capture_id,
+                        preview_url=processed["preview_url"],
+                        roi_url=processed["roi_url"],
+                        quality=processed["quality"],
+                        geometry=processed["geometry"],
+                    )
                 )
-            )
-            session.capture_ids.append(capture_id)
-            session.phase = "reviewing" if len(session.samples) == MAX_ENROLL_SAMPLES else "collecting"
-            session.guide = (
-                "已采集 5 张，请审阅样本后保存"
-                if session.phase == "reviewing"
-                else f"已采集 {len(session.samples)} / {MAX_ENROLL_SAMPLES}"
-            )
+                session.capture_ids.append(capture_id)
+                session.phase = (
+                    "reviewing"
+                    if len(session.samples) == MAX_ENROLL_SAMPLES
+                    else "collecting"
+                )
+                session.guide = (
+                    "已采集 5 张，请审阅样本后保存"
+                    if session.phase == "reviewing"
+                    else f"已采集 {len(session.samples)} / {MAX_ENROLL_SAMPLES}"
+                )
+        if rejection_detail is not None:
+            try:
+                WORKBENCH.captures.cleanup(capture_id)
+            except Exception:
+                logger.exception("unable to remove rejected enrollment capture %s", capture_id)
+            raise HTTPException(status_code=409, detail=rejection_detail)
         return _session_response(session)
 
     @service.delete("/api/enrollment-sessions/{session_id}/samples/{sample_id}")
@@ -5182,7 +5527,11 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
         backend: str = Query("npu"),
         precision: str = Query("mixed_fp16"),
     ) -> dict[str, Any]:
-        _validate_options(RecognitionOptions(model_id=model_id, backend=backend, precision=precision))
+        _validate_options(
+            RecognitionOptions(model_id=model_id, backend=backend, precision=precision),
+            require_detector=False,
+            require_palm_gate=False,
+        )
         namespace = service_layer._template_namespace(model_id, backend, precision)
         try:
             users = WORKBENCH.store.users(namespace, roi_pipeline_id=ROI_PIPELINE_ID)
@@ -5219,7 +5568,11 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
         backend: str = Query("npu"),
         precision: str = Query("mixed_fp16"),
     ) -> dict[str, Any]:
-        _validate_options(RecognitionOptions(model_id=model_id, backend=backend, precision=precision))
+        _validate_options(
+            RecognitionOptions(model_id=model_id, backend=backend, precision=precision),
+            require_detector=False,
+            require_palm_gate=False,
+        )
         namespace = service_layer._template_namespace(model_id, backend, precision)
         return await run_in_threadpool(
             _delete_template_and_captures,
@@ -5275,7 +5628,11 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
     async def start_evaluation(options: EvaluationOptions) -> dict[str, Any]:
         # Evaluation is a production route and therefore uses the same strict
         # admitted-model resolver as recognition and enrollment.
-        _validate_options(RecognitionOptions(**_model_dict(options)))
+        _validate_options(
+            RecognitionOptions(**_model_dict(options)),
+            require_detector=False,
+            require_palm_gate=False,
+        )
         state = EvaluationState(uuid4().hex, options)
         _reserve_background_job(state)
         _start_background_worker(
@@ -5353,11 +5710,27 @@ def create_app(*, static_dir: Path | None = None) -> FastAPI:
 
     @service.post("/api/comparisons")
     async def start_comparison(options: ComparisonOptions) -> dict[str, Any]:
-        del options
-        raise HTTPException(
-            status_code=409,
-            detail="候选比较仅可通过 tools.offline 执行；生产 API 只允许已准入模型",
+        if options.precision != SUPPORTED_PRECISION:
+            raise HTTPException(
+                status_code=422,
+                detail=f"模型比较仅支持 precision={SUPPORTED_PRECISION}",
+            )
+        for model_id in options.candidate_ids:
+            spec = WORKBENCH.registry.get_runtime(model_id)
+            payload = _model_payload(spec)
+            if not payload.get("runnable", False):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{model_id} 尚不可运行：{payload.get('runtime_reason')}",
+                )
+        state = ComparisonState(uuid4().hex, options)
+        _reserve_background_job(state)
+        _start_background_worker(
+            _run_comparison,
+            state,
+            f"palmprint-compare-{state.comparison_id[:8]}",
         )
+        return _comparison_response(state)
 
     @service.get("/api/comparisons/{comparison_id}")
     async def comparison(comparison_id: str) -> dict[str, Any]:

@@ -1,0 +1,1291 @@
+{
+  "schema_version": 1,
+  "kind": "offline_ace1_nanodet_dual_board_om_inventory",
+  "artifact_count": 32,
+  "filename_contract": "<model-id>_<8t|20t>_cann8.0_mixed_fp16.om",
+  "filename_precision_note": "The filename suffix mixed_fp16 follows the operator-required local naming convention. Actual ATC precision mode is allow_mix_precision and is recorded per artifact.",
+  "source_policy": "offline-bundle; operator explicitly authorized board-to-controller OM synchronization after dual-board conversion.",
+  "admission_boundary": "All artifacts completed ATC and ACL smoke but failed the current ONNX numerical tolerance. They are local offline assets only and must not be added to the runtime detector manifest or production asset manifest.",
+  "artifacts": [
+    {
+      "model_id": "nanodet-letterbox-legacy-efficientlite0-320",
+      "filename": "nanodet-letterbox-legacy-efficientlite0-320_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 12574912,
+      "sha256": "17e9466720f6e7eed303bd25d9d09a9e710a033533d5eeb20cecfebf4d0e7720",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2100,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-legacy-efficientlite0-320__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": true,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 1.892444372177124,
+      "acl_mean_abs_error": 0.1273123025894165,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 6
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-efficientlite1-416",
+      "filename": "nanodet-letterbox-legacy-efficientlite1-416_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 16393605,
+      "sha256": "75d6492e63e2802c609df53ead46ffbc9ee3d1b081987d60f4a80c25a523702c",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3549,
+          45
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-legacy-efficientlite1-416__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": true,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 3.5518529415130615,
+      "acl_mean_abs_error": 0.10615453869104385,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 6
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-efficientlite2-512",
+      "filename": "nanodet-letterbox-legacy-efficientlite2-512_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 18640261,
+      "sha256": "19d84ca3420f5d82955ab1e7bb51a085d352d98cb7246091d362d0efd981440d",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          512,
+          512
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          5376,
+          45
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-legacy-efficientlite2-512__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": true,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 1.6430943012237549,
+      "acl_mean_abs_error": 0.08787478506565094,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 12
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-g-416",
+      "filename": "nanodet-letterbox-legacy-g-416_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 8125100,
+      "sha256": "1f5cc03973c6fc997736c67b593713ba71d4629d6187b037c63cfe916b117e4d",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3549,
+          45
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-legacy-g-416__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": true,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 3.228372812271118,
+      "acl_mean_abs_error": 0.1633814126253128,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_fail_no_detection",
+      "decode_candidate_count": 0
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-m-320",
+      "filename": "nanodet-letterbox-legacy-m-320_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 4036401,
+      "sha256": "10cdc1100b9966b7a0282131846ca07e0490af7e1ccdfd57e805968b5dd96a55",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2100,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-legacy-m-320__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": true,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.3530101776123047,
+      "acl_mean_abs_error": 0.1192711889743805,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 6
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-m-416",
+      "filename": "nanodet-letterbox-legacy-m-416_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 4038098,
+      "sha256": "8f495f97376b66d7ec2ff02c4fff81e35e5cdf5715f67ed8a22158fc67c98693",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3549,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-legacy-m-416__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": true,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.046307325363159,
+      "acl_mean_abs_error": 0.12217115610837936,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 4
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-m05-320",
+      "filename": "nanodet-letterbox-legacy-m05-320_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 2060001,
+      "sha256": "a0db3a3228dff287621e40745f9cb3dc8f2cb53dd6069f33bcdfd9e68416eb73",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2100,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-legacy-m05-320__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": true,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.4394867420196533,
+      "acl_mean_abs_error": 0.1392970085144043,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 7
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-m15-320",
+      "filename": "nanodet-letterbox-legacy-m15-320_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 6426549,
+      "sha256": "bae5f055dbd43e2afd30c740f3e51f00166939a58b30b52c691a7d90ca6f82f2",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2100,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-legacy-m15-320__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": true,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.242957592010498,
+      "acl_mean_abs_error": 0.15682999789714813,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 5
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-m15-416",
+      "filename": "nanodet-letterbox-legacy-m15-416_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 6425901,
+      "sha256": "e6f14156899e9676ddf33c948dfdaf55ea8b3c624ab32d7ac6207b2a23262507",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3549,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-legacy-m15-416__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": true,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.2991344928741455,
+      "acl_mean_abs_error": 0.1515655219554901,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 4
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-repvgg-a0-416",
+      "filename": "nanodet-letterbox-legacy-repvgg-a0-416_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 15589408,
+      "sha256": "fdcae5a70b3e593080602ae7cb839a2e167e6668662789e94f6213e614f73eeb",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3549,
+          45
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-legacy-repvgg-a0-416__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": true,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 1.979853868484497,
+      "acl_mean_abs_error": 0.13228005170822144,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 10
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-transformer-320",
+      "filename": "nanodet-letterbox-legacy-transformer-320_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 5100363,
+      "sha256": "b5491eb156163d765eb5757eedcbd2ea1ef1520b3948f5cee6ba6f38aa17f5fc",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2100,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-legacy-transformer-320__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": true,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.6775753498077393,
+      "acl_mean_abs_error": 0.14193524420261383,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 7
+    },
+    {
+      "model_id": "nanodet-letterbox-plus-convnext-nano-640",
+      "filename": "nanodet-letterbox-plus-convnext-nano-640_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 41174363,
+      "sha256": "a6c3ad35b680f08f51d8484306c71c2bffbcfb6161d8894fb4fef827d7312db3",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          640,
+          640
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          8500,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-plus-convnext-nano-640__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 7.2287983894348145,
+      "acl_mean_abs_error": 0.1750720590353012,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 12
+    },
+    {
+      "model_id": "nanodet-letterbox-plus-m-320",
+      "filename": "nanodet-letterbox-plus-m-320_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 6327242,
+      "sha256": "b01838c3bd82424d86c8ccb1a27ac9d73cf859a19d9f297041d6238405eaf225",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2125,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-plus-m-320__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 5.077327251434326,
+      "acl_mean_abs_error": 0.1284945011138916,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 12
+    },
+    {
+      "model_id": "nanodet-letterbox-plus-m-416",
+      "filename": "nanodet-letterbox-plus-m-416_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 6334329,
+      "sha256": "cc9187b099c0b358706dc4bc4915d97157dbf6b759322f120677004c91329b57",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3598,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-plus-m-416__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.6113409996032715,
+      "acl_mean_abs_error": 0.10316120833158493,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 12
+    },
+    {
+      "model_id": "nanodet-letterbox-plus-m15-320",
+      "filename": "nanodet-letterbox-plus-m15-320_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 9502545,
+      "sha256": "d225daf001d3106a9147219a85a3e51f476270ab663f2a80f7d4625112e600b5",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2125,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-plus-m15-320__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 4.954436779022217,
+      "acl_mean_abs_error": 0.08467496186494827,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 12
+    },
+    {
+      "model_id": "nanodet-letterbox-plus-m15-416",
+      "filename": "nanodet-letterbox-plus-m15-416_8t_cann8.0_mixed_fp16.om",
+      "tier": "8t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 9504978,
+      "sha256": "00cc8c0a509c068462e77f0a4d9e04dc6d93e40179d9c8e7fb3beb70a2158e69",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3598,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/8t-resume-final/om/nanodet-letterbox-plus-m15-416__8t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.9646334648132324,
+      "acl_mean_abs_error": 0.07445289939641953,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 13
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-efficientlite0-320",
+      "filename": "nanodet-letterbox-legacy-efficientlite0-320_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 12574856,
+      "sha256": "aac53e3ef32360da5640a4127e97b37accfe22ea4d230649269a258d37892e4d",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2100,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-legacy-efficientlite0-320__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 1.892444372177124,
+      "acl_mean_abs_error": 0.1273123025894165,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 6
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-efficientlite1-416",
+      "filename": "nanodet-letterbox-legacy-efficientlite1-416_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 16393609,
+      "sha256": "d32ed34c8b7ff0b7fc00ab9027b7f75b0c74b841977e3f21aec3d11391fefa36",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3549,
+          45
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-legacy-efficientlite1-416__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 3.5518529415130615,
+      "acl_mean_abs_error": 0.10615453869104385,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 6
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-efficientlite2-512",
+      "filename": "nanodet-letterbox-legacy-efficientlite2-512_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 18640265,
+      "sha256": "11660a1128e2b51a335e27d59aed39fe5124e78f880c42ce8c7b0316d4bf3e53",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          512,
+          512
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          5376,
+          45
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-legacy-efficientlite2-512__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 1.6430943012237549,
+      "acl_mean_abs_error": 0.08787478506565094,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 12
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-g-416",
+      "filename": "nanodet-letterbox-legacy-g-416_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 8125104,
+      "sha256": "8e932761732ff2ae7e93d83a64ec94f85893bab9260bec49cc8feb3a98eb1b13",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3549,
+          45
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-legacy-g-416__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 3.228372812271118,
+      "acl_mean_abs_error": 0.1633814126253128,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_fail_no_detection",
+      "decode_candidate_count": 0
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-m-320",
+      "filename": "nanodet-letterbox-legacy-m-320_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 4036405,
+      "sha256": "2e1257f5ca72d28774ae60e41ef8c7ac212cb8532f93a621e93a0494bda73af0",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2100,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-legacy-m-320__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.3530101776123047,
+      "acl_mean_abs_error": 0.1192711889743805,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 6
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-m-416",
+      "filename": "nanodet-letterbox-legacy-m-416_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 4038102,
+      "sha256": "690ebb8da4458dbef389783fece9a9a23928e18c964d9e758d6f482006b770ff",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3549,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-legacy-m-416__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.046307325363159,
+      "acl_mean_abs_error": 0.12217115610837936,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 4
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-m05-320",
+      "filename": "nanodet-letterbox-legacy-m05-320_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 2060005,
+      "sha256": "e013248ae2a2d1b269adbff40e87a62025952a328d56c1b8256d8a466d8f17c3",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2100,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-legacy-m05-320__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.4394867420196533,
+      "acl_mean_abs_error": 0.1392970085144043,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 7
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-m15-320",
+      "filename": "nanodet-letterbox-legacy-m15-320_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 6426454,
+      "sha256": "9fc490d39992521f337becd6b2813e9fb0d656816b529b0122aaa6fe38c502ea",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2100,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-legacy-m15-320__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.242957592010498,
+      "acl_mean_abs_error": 0.15682999789714813,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 5
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-m15-416",
+      "filename": "nanodet-letterbox-legacy-m15-416_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 6425905,
+      "sha256": "0e6b8d3330953d084bd954c9b370ede7db93c96e9e40ceceb897b0179e8c7643",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3549,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-legacy-m15-416__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.2991344928741455,
+      "acl_mean_abs_error": 0.1515655219554901,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 4
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-repvgg-a0-416",
+      "filename": "nanodet-letterbox-legacy-repvgg-a0-416_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 15589412,
+      "sha256": "b756f94227b7260fc4ebb0cdf83b6c39c4aeff0992c5fe150499fbf10be726d6",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3549,
+          45
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-legacy-repvgg-a0-416__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 1.979853868484497,
+      "acl_mean_abs_error": 0.13228005170822144,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 10
+    },
+    {
+      "model_id": "nanodet-letterbox-legacy-transformer-320",
+      "filename": "nanodet-letterbox-legacy-transformer-320_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 5100874,
+      "sha256": "f44cb0adc2c5b03056b2a4eff40de2f516296b7d8d6d24a82f7745d8e9f9012a",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2100,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-legacy-transformer-320__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.6775753498077393,
+      "acl_mean_abs_error": 0.14193524420261383,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 7
+    },
+    {
+      "model_id": "nanodet-letterbox-plus-convnext-nano-640",
+      "filename": "nanodet-letterbox-plus-convnext-nano-640_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 41174233,
+      "sha256": "ccb82a6044ff7f85396af357b6866c375da795182d0cedb639d82fb51eb0966c",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          640,
+          640
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          8500,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-plus-convnext-nano-640__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 7.2287983894348145,
+      "acl_mean_abs_error": 0.1750720590353012,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 12
+    },
+    {
+      "model_id": "nanodet-letterbox-plus-m-320",
+      "filename": "nanodet-letterbox-plus-m-320_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 6327211,
+      "sha256": "0db4b1a637a8db62fdb31767fa4a40d4f68f7124da2ddc042aad83a180de3159",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2125,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-plus-m-320__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 5.077327251434326,
+      "acl_mean_abs_error": 0.1284945011138916,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 12
+    },
+    {
+      "model_id": "nanodet-letterbox-plus-m-416",
+      "filename": "nanodet-letterbox-plus-m-416_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 6334320,
+      "sha256": "0f22bfb033266e440df99020ce321e176c9fa6b0b685ec47578f08d65d60a927",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3598,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-plus-m-416__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.6113409996032715,
+      "acl_mean_abs_error": 0.10316120833158493,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 12
+    },
+    {
+      "model_id": "nanodet-letterbox-plus-m15-320",
+      "filename": "nanodet-letterbox-plus-m15-320_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 9502382,
+      "sha256": "df3f16e839a2a36e4b5b8b309a102a749872251d8b2acc73cc3e37b4da5857cf",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          2125,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-plus-m15-320__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 4.954436779022217,
+      "acl_mean_abs_error": 0.08467496186494827,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 12
+    },
+    {
+      "model_id": "nanodet-letterbox-plus-m15-416",
+      "filename": "nanodet-letterbox-plus-m15-416_20t_cann8.0_mixed_fp16.om",
+      "tier": "20t",
+      "cann": "8.0.0",
+      "filename_precision_label": "mixed_fp16",
+      "atc_precision_mode": "allow_mix_precision",
+      "bytes": 9504969,
+      "sha256": "9923550335055742b692b0558a1ac6ffb2cfc0e4b4e89fde5ca440105bb42b45",
+      "input": {
+        "name": "data",
+        "shape": [
+          1,
+          3,
+          416,
+          416
+        ],
+        "dtype": "float32",
+        "layout": "NCHW"
+      },
+      "output": {
+        "name": "output",
+        "shape": [
+          1,
+          3598,
+          33
+        ],
+        "dtype": "float32"
+      },
+      "source_policy": "offline-bundle",
+      "source_board_path": "reports/20t/om/nanodet-letterbox-plus-m15-416__20t__allow_mix_precision.om",
+      "atc_status": "observed_pass_atc",
+      "atc_reused_existing_om": false,
+      "acl_status": "observed_fail_numerical",
+      "acl_max_abs_error": 2.9646334648132324,
+      "acl_mean_abs_error": 0.07445289939641953,
+      "acl_cleanup_ok": true,
+      "decode_status": "observed_pass_decode",
+      "decode_candidate_count": 13
+    }
+  ]
+}

@@ -1,0 +1,1426 @@
+{
+  "schema_version": 1,
+  "kind": "case4_huggingface_model_inventory",
+  "repository": "zhouxzh/ascend310-palmprint",
+  "release_id": "case4-teaching-test-20261205-all-models",
+  "created_at": "2026-12-05T20:55:55+08:00",
+  "source_policy": "operator-authorized upload of all Case4 model artifacts",
+  "file_count": 202,
+  "total_bytes": 4861838131,
+  "files": [
+    {
+      "path": "models/checkpoints/compnet_conversion_only.json",
+      "hub_path": "models/checkpoints/compnet_conversion_only.json",
+      "bytes": 652,
+      "sha256": "12a115130dfa796dd9f0b5194114959b8ab34d3910f2472fd391a882f7361f84",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/compnet_iitd_460_export.json",
+      "hub_path": "models/checkpoints/compnet_iitd_460_export.json",
+      "bytes": 1039,
+      "sha256": "6740bc15173593fe8a34c01d54193060ee2a60b57a5d49144b5c01d47e7faa5a",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/compnet_rest_358_export.json",
+      "hub_path": "models/checkpoints/compnet_rest_358_export.json",
+      "bytes": 1039,
+      "sha256": "d2a9234fc63c29412474f7ddcd21f8ebcf62c8b2358ff40345d80429da0589c8",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/compnet_tongji_600_export.json",
+      "hub_path": "models/checkpoints/compnet_tongji_600_export.json",
+      "bytes": 1043,
+      "sha256": "4aae86a78d687337e41e7690a2fb1d664db8855616b6ae7571cad4301b585df9",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/compnet_xjtu_flash_200_export.json",
+      "hub_path": "models/checkpoints/compnet_xjtu_flash_200_export.json",
+      "bytes": 1051,
+      "sha256": "83d517d27844eb022bb0ad97ae9d636cfc790b92a9dce5a599b188d5abdc7bfa",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/compnet_xjtu_natural_200_export.json",
+      "hub_path": "models/checkpoints/compnet_xjtu_natural_200_export.json",
+      "bytes": 1055,
+      "sha256": "986e7afb61e32d266b9dd473a94ea048911cef3c63acb5c4bbf2813eb92240a2",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/fusionnet_PCANet_palm_iter_1_fing_1.mat",
+      "hub_path": "models/checkpoints/fusionnet_PCANet_palm_iter_1_fing_1.mat",
+      "bytes": 54217,
+      "sha256": "3421120365d44e6db0816b49d6a667de89f4de9f997620067d6d1420008961a5",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/fusionnet_PCANet_palm_iter_1_fing_2.mat",
+      "hub_path": "models/checkpoints/fusionnet_PCANet_palm_iter_1_fing_2.mat",
+      "bytes": 54791,
+      "sha256": "946ed1a107fca6d04ecdc68e589d521a8213314a8fe3d0f1d19c93a7232a9756",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/fusionnet_PCANet_palm_iter_1_fing_3.mat",
+      "hub_path": "models/checkpoints/fusionnet_PCANet_palm_iter_1_fing_3.mat",
+      "bytes": 54885,
+      "sha256": "9caca9c60787292633222a637b7c83c35930115d378bc96d403db0c1f3ceacf8",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/fusionnet_PCANet_palm_iter_1_fing_4.mat",
+      "hub_path": "models/checkpoints/fusionnet_PCANet_palm_iter_1_fing_4.mat",
+      "bytes": 54562,
+      "sha256": "4b4c1adcadbce30ded7be2ccbd52616fd511507f5b134229ffa96afd5b26a762",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/fusionnet_PCANet_palm_iter_1_possible.mat",
+      "hub_path": "models/checkpoints/fusionnet_PCANet_palm_iter_1_possible.mat",
+      "bytes": 187634,
+      "sha256": "cf9bc3600142c1c3bd7487ee334104e935e3ae359d9e3784a3d36cbe45d101aa",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/kenan_veins_model_identification_500users_60train40test.h5",
+      "hub_path": "models/checkpoints/kenan_veins_model_identification_500users_60train40test.h5",
+      "bytes": 756599808,
+      "sha256": "2c1ff42e703f459112aa8d1ba831107035dc4288d32b76bfd40d38830f71e6c5",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-legacy-efficientlite0-320.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-legacy-efficientlite0-320.ckpt",
+      "bytes": 25040903,
+      "sha256": "8bb54644423f01d189210451ac015289ec4423774fdaee93836109346b2dd7a3",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-legacy-efficientlite1-416.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-legacy-efficientlite1-416.ckpt",
+      "bytes": 32297165,
+      "sha256": "96cab04419130c9efe897c91c187e03bedaeb0bbd2be47ea5fd58887b8029f7d",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-legacy-efficientlite2-512.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-legacy-efficientlite2-512.ckpt",
+      "bytes": 37898465,
+      "sha256": "809bedca64916ed6fbb2bae242861f4f48d07bbcb60c297e27bb95918a87ef18",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-legacy-g-416.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-legacy-g-416.ckpt",
+      "bytes": 30271367,
+      "sha256": "5f4f94e9e4771da5e64ff15f023c9aaf7fe44a06cd80d974a7daab26a717178a",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-legacy-m-320.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-legacy-m-320.ckpt",
+      "bytes": 7758793,
+      "sha256": "017cec8152dc95b8cd70cc7772d48f40f1d70cd0dc66c037c9b8f5502e4bc696",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-legacy-m-416.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-legacy-m-416.ckpt",
+      "bytes": 7758793,
+      "sha256": "78f4be50b5f25032d37c23893ae188eba12518fecf070c0cc3eadd50c2859943",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-legacy-m05-320.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-legacy-m05-320.ckpt",
+      "bytes": 2300681,
+      "sha256": "4e0b7331ee29cde411897fb4b8332fea1cebefa4c21eb2742334b3779aa373d8",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-legacy-m15-320.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-legacy-m15-320.ckpt",
+      "bytes": 16672329,
+      "sha256": "e87c21b537e612e5220d58a4b31847c9b29cd5b0b22772fb1bb7be753d7704a0",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-legacy-m15-416.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-legacy-m15-416.ckpt",
+      "bytes": 16672329,
+      "sha256": "ea04cc2fcc934fa8dcc78759f2297a3b1e36d1b0ef8ba697024cc794aab878bc",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-legacy-repvgg-a0-416.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-legacy-repvgg-a0-416.ckpt",
+      "bytes": 59246093,
+      "sha256": "5727ab432b228c6681233487c53dac1ab2045ef9e16da3dd5da71d01b3931903",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-legacy-transformer-320.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-legacy-transformer-320.ckpt",
+      "bytes": 10853099,
+      "sha256": "284b553a7cc626783a74503ee359280bbb3abc6d857199ec365c345ed8f56ef7",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-plus-convnext-nano-640.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-plus-convnext-nano-640.ckpt",
+      "bytes": 335663928,
+      "sha256": "03d3b17adc6f940f3b3a95ffe5f997fb3c0dc534d594f8dc568df8d3bb70d076",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-plus-m-320.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-plus-m-320.ckpt",
+      "bytes": 67977467,
+      "sha256": "ed6e6213cd638f3bcd8f7ce220cf63a93572a59fce25880a75a696549b600a39",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-plus-m-416.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-plus-m-416.ckpt",
+      "bytes": 67977467,
+      "sha256": "1d4e72d970c788abf2e139216f8d71bdb7aa64e7de72320219bd2ee0e985b2ba",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-plus-m15-320.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-plus-m15-320.ckpt",
+      "bytes": 125300859,
+      "sha256": "c3ce5bd2a043d74722e34468053277797834a63e464246a8aae7e84f1da49114",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-letterbox-plus-m15-416.ckpt",
+      "hub_path": "models/checkpoints/nanodet-letterbox-plus-m15-416.ckpt",
+      "bytes": 125300859,
+      "sha256": "51c0c9914a4b67cca6d01a24543bb60e86fa81a390b00862f4bdf6889d2ffe2f",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-plus-m-320-portable-handed__data-v001__seed-42__20261113-1524/config.yml",
+      "hub_path": "models/checkpoints/nanodet-plus-m-320-portable-handed__data-v001__seed-42__20261113-1524/config.yml",
+      "bytes": 3114,
+      "sha256": "65a21cfc90cf42cee134ecbf1416d25b30fae296096af51651415ebba1c550b0",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-plus-m-320-portable-handed__data-v001__seed-42__20261113-1524/eval_results.txt",
+      "hub_path": "models/checkpoints/nanodet-plus-m-320-portable-handed__data-v001__seed-42__20261113-1524/eval_results.txt",
+      "bytes": 1796,
+      "sha256": "7369cdf336a27372a1c8f9fc5b90c36b5a44eb9b7b0f916e32d6c49bf071ea89",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-plus-m-320-portable-handed__data-v001__seed-42__20261113-1524/model_best.ckpt",
+      "hub_path": "models/checkpoints/nanodet-plus-m-320-portable-handed__data-v001__seed-42__20261113-1524/model_best.ckpt",
+      "bytes": 68011259,
+      "sha256": "0923a6b0d1054768f2a7e61c6403fcc31f784bde963c90fa9a67c8979f475eb1",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/nanodet-plus-m-320-portable-handed__data-v001__seed-42__20261113-1524/run.json",
+      "hub_path": "models/checkpoints/nanodet-plus-m-320-portable-handed__data-v001__seed-42__20261113-1524/run.json",
+      "bytes": 3788,
+      "sha256": "bddcf8319ea1a64eecd4c8273dc390f342d86ca63e11cc837033623a50e97a9d",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/picodet-letterbox-legacy-esnet-s-320.pdparams",
+      "hub_path": "models/checkpoints/picodet-letterbox-legacy-esnet-s-320.pdparams",
+      "bytes": 3973902,
+      "sha256": "b78a86390a39449fd8f8d5f554bcfb282716d218a77dd3840cdd5b559b1bf473",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/picodet-letterbox-picodet-l-320.pdparams",
+      "hub_path": "models/checkpoints/picodet-letterbox-picodet-l-320.pdparams",
+      "bytes": 23333399,
+      "sha256": "06bfc12fd79ef1b877e837c713c2e9e6879620e05cdc12a8041e13496bcf84b7",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/picodet-letterbox-picodet-l-416.pdparams",
+      "hub_path": "models/checkpoints/picodet-letterbox-picodet-l-416.pdparams",
+      "bytes": 23333399,
+      "sha256": "c8ab84e63d6f62179abf6ad78962ac99a7d3d0c18d22a2a90bda99f5dc059dc5",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/picodet-letterbox-picodet-l-640.pdparams",
+      "hub_path": "models/checkpoints/picodet-letterbox-picodet-l-640.pdparams",
+      "bytes": 23333399,
+      "sha256": "cd7a4a119217dfc283c6209794c861717de343788e372ef46ee8762843c96294",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/picodet-letterbox-picodet-m-320.pdparams",
+      "hub_path": "models/checkpoints/picodet-letterbox-picodet-m-320.pdparams",
+      "bytes": 13959038,
+      "sha256": "d951c65757c6e75ef34c1f56a3d78f297cf754614badd67e32941ea94a2684cd",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/picodet-letterbox-picodet-m-416.pdparams",
+      "hub_path": "models/checkpoints/picodet-letterbox-picodet-m-416.pdparams",
+      "bytes": 13959038,
+      "sha256": "4d7f9a30c4fee46928f6d0e7dd4562a80c714a6c6ad890ec55c65ef81e3b9040",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/picodet-letterbox-picodet-s-320.pdparams",
+      "hub_path": "models/checkpoints/picodet-letterbox-picodet-s-320.pdparams",
+      "bytes": 4794957,
+      "sha256": "82b8d46c1fccd41aee938909516795314549d2f38b2589a6efdefcb0ed28ca42",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/picodet-letterbox-picodet-s-416.pdparams",
+      "hub_path": "models/checkpoints/picodet-letterbox-picodet-s-416.pdparams",
+      "bytes": 4794957,
+      "sha256": "2c5afb12694139f0b06e0063a690a1a30c8b3f67b83cad05f4e8276d55ed9bb3",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/picodet-letterbox-picodet-xs-320.pdparams",
+      "hub_path": "models/checkpoints/picodet-letterbox-picodet-xs-320.pdparams",
+      "bytes": 2848386,
+      "sha256": "e4df62d9c32e524e5567fe3c7c9bedf6aff22256d2169690b63584c702111645",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/picodet-letterbox-picodet-xs-416.pdparams",
+      "hub_path": "models/checkpoints/picodet-letterbox-picodet-xs-416.pdparams",
+      "bytes": 2848386,
+      "sha256": "c3e5d61239031ce772d5222142dcf2f50c9be7da4678a45494f32eaa429284c3",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/ppnet_ppnet_params_tongji_600.pth",
+      "hub_path": "models/checkpoints/ppnet_ppnet_params_tongji_600.pth",
+      "bytes": 91736778,
+      "sha256": "c542c9daf893ac7cacee01402b39a12367bb137313f9d7c8825287263f0d21bb",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/pretrained compnet models/net_params_if_200.pth",
+      "hub_path": "models/checkpoints/pretrained compnet models/net_params_if_200.pth",
+      "bytes": 20391203,
+      "sha256": "af4f50d21843e57bf4039f9508d2c5bc2aa3d7352947d6a3e447292588b4e924",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/pretrained compnet models/net_params_iitd_460.pth",
+      "hub_path": "models/checkpoints/pretrained compnet models/net_params_iitd_460.pth",
+      "bytes": 20923684,
+      "sha256": "2e0744f4d73070d274822aa7c566a020daedd428761e90d78d1aecee6acccd77",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/pretrained compnet models/net_params_in_200.pth",
+      "hub_path": "models/checkpoints/pretrained compnet models/net_params_in_200.pth",
+      "bytes": 20391203,
+      "sha256": "65d99dd95237c645f1ce2a9e6f06e307beb5a5035c264ff10d8e8342e6a267bb",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/pretrained compnet models/net_params_rest_358.pth",
+      "hub_path": "models/checkpoints/pretrained compnet models/net_params_rest_358.pth",
+      "bytes": 20714788,
+      "sha256": "9d188319ffb3adbcde6543baac5e2487df2b025e49cffe174ef6279990a60e58",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/checkpoints/pretrained compnet models/net_params_tongji_600.pth",
+      "hub_path": "models/checkpoints/pretrained compnet models/net_params_tongji_600.pth",
+      "bytes": 21210404,
+      "sha256": "e27c86179dad2a69e9d9c7d4365eae5a31c3ccb4770a891a4ea3c1844d9f8a9a",
+      "category": "checkpoints"
+    },
+    {
+      "path": "models/letterbox-sync-20261127.json",
+      "hub_path": "models/letterbox-sync-20261127.json",
+      "bytes": 34293,
+      "sha256": "2402778eed19675dbe7e41e4e25b84e9a0f9dae4d4978a2c2e80a313090d2d67",
+      "category": "letterbox-sync-20261127.json"
+    },
+    {
+      "path": "models/om/ace1_nanodet_dual_board_manifest.json",
+      "hub_path": "models/om/ace1_nanodet_dual_board_manifest.json",
+      "bytes": 41463,
+      "sha256": "06a5608331e5879a2324c27176730f3f2f0567b83e42cd2bfcdc444fed2aca1f",
+      "category": "om"
+    },
+    {
+      "path": "models/om/case4_compnet_dualboard_teaching_catalog.json",
+      "hub_path": "models/om/case4_compnet_dualboard_teaching_catalog.json",
+      "bytes": 5521,
+      "sha256": "0738b7e1b40c947f38d8bac55ee9e84f69ec44f3312544e11c560755eb67dbd4",
+      "category": "om"
+    },
+    {
+      "path": "models/om/case4_detector_dualboard_teaching_catalog.json",
+      "hub_path": "models/om/case4_detector_dualboard_teaching_catalog.json",
+      "bytes": 4890,
+      "sha256": "9656980c04aabda5bc366a9a89b413aaf15a4428bd91ed6c95b0dc56b4e67e53",
+      "category": "om"
+    },
+    {
+      "path": "models/om/case4_dualboard_minimal_cann8_inventory.json",
+      "hub_path": "models/om/case4_dualboard_minimal_cann8_inventory.json",
+      "bytes": 9182,
+      "sha256": "a2f715f775df7f2589fe1dbed11f3b1696d6b1693b58f5e420de7e1054e6fc52",
+      "category": "om"
+    },
+    {
+      "path": "models/om/ccnet_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/ccnet_20t_cann8.0_mixed_fp16.om",
+      "bytes": 131877400,
+      "sha256": "181278e56496c6340e8f6a2649949d96c74938801ee2d5432d71f7c44cef2a98",
+      "category": "om"
+    },
+    {
+      "path": "models/om/ccnet_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/ccnet_8t_cann8.0_mixed_fp16.om",
+      "bytes": 131877397,
+      "sha256": "7e62ead3b7ebfd285135911e182d1e6fd0548d6023d264f35bbaa7f791a22dec",
+      "category": "om"
+    },
+    {
+      "path": "models/om/compnet_iitd_460__20t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/compnet_iitd_460__20t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11085489,
+      "sha256": "a21c87001518e6657da516e583958cf2ce9c7b8e8a938bb25a619562a4cf05d1",
+      "category": "om"
+    },
+    {
+      "path": "models/om/compnet_iitd_460__8t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/compnet_iitd_460__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11130535,
+      "sha256": "64737e66b226c4b77a561d82c7af840c09488a63cff289c6af0ccf7d92d4e2da",
+      "category": "om"
+    },
+    {
+      "path": "models/om/compnet_rest_358__20t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/compnet_rest_358__20t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11085489,
+      "sha256": "32f844245366679c7a06bb86f274a26c142bb6554a6fd8b177188f6413515fb1",
+      "category": "om"
+    },
+    {
+      "path": "models/om/compnet_rest_358__8t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/compnet_rest_358__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11130535,
+      "sha256": "e197b884cd0c22942ace51727743d287d544fb98b82b895a81edcef146c41844",
+      "category": "om"
+    },
+    {
+      "path": "models/om/compnet_static_gabor__8t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/compnet_static_gabor__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11145120,
+      "sha256": "603eb9831d3e22da6de86c2addc9a203bd8693d08654e83d3909401df9889f7f",
+      "category": "om"
+    },
+    {
+      "path": "models/om/compnet_tongji_600__20t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/compnet_tongji_600__20t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11085513,
+      "sha256": "79f1ff3cf45bc402cd9590b33deef193b49ddbf30b0f7c548e7d1685256e2dff",
+      "category": "om"
+    },
+    {
+      "path": "models/om/compnet_tongji_600__8t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/compnet_tongji_600__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11130543,
+      "sha256": "b412804c403d4dc30e251a7382e1d27efe666a7595954187c762c8c3b9400d8d",
+      "category": "om"
+    },
+    {
+      "path": "models/om/compnet_xjtu_flash_200__20t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/compnet_xjtu_flash_200__20t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11085529,
+      "sha256": "ae5770eb63985df79400a20012282fc85ddb7c820daaf023d2766134097bb892",
+      "category": "om"
+    },
+    {
+      "path": "models/om/compnet_xjtu_flash_200__8t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/compnet_xjtu_flash_200__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11130559,
+      "sha256": "764d9d81c7844bf41ba2054f577a1e465d6b9139134fee4ded352ff64959052c",
+      "category": "om"
+    },
+    {
+      "path": "models/om/compnet_xjtu_natural_200__20t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/compnet_xjtu_natural_200__20t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11085594,
+      "sha256": "a8d73642680eaac7756a2bebf57e6af8d8ad3a7f2e82721b05a43a23caf5bd7b",
+      "category": "om"
+    },
+    {
+      "path": "models/om/compnet_xjtu_natural_200__8t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/compnet_xjtu_natural_200__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11130567,
+      "sha256": "54b4a5f102b6914591d8901ee2c2b6deed44b05e33145b8e5052fd5c41ab797a",
+      "category": "om"
+    },
+    {
+      "path": "models/om/detector-atc-20t-summary.json",
+      "hub_path": "models/om/detector-atc-20t-summary.json",
+      "bytes": 1422,
+      "sha256": "6c414735bcb11bae3c82f20c75634cf01ec68e669aad6b90731e1f0c1ff5762f",
+      "category": "om"
+    },
+    {
+      "path": "models/om/detector-atc-8t-summary.json",
+      "hub_path": "models/om/detector-atc-8t-summary.json",
+      "bytes": 8774,
+      "sha256": "7f11e6b9b533e16a6a632fb594446f9308af27cc9f791ae3834045a95c076f7d",
+      "category": "om"
+    },
+    {
+      "path": "models/om/kenan_veins_kenan_cnn_palmar_veins__8t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/kenan_veins_kenan_cnn_palmar_veins__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 126270535,
+      "sha256": "84b9ec803e3334a2068b80655297b541d8f55f347369f08bfc47fe2f0f74a159",
+      "category": "om"
+    },
+    {
+      "path": "models/om/lin_dxin_lin_dxin_resnet18_pair__8t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/lin_dxin_lin_dxin_resnet18_pair__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 22916740,
+      "sha256": "897853d18d79033540225b030500c062bfdbc81d3093b28557517bb4a68abd99",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-efficientlite0-320_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-efficientlite0-320_20t_cann8.0_mixed_fp16.om",
+      "bytes": 12574856,
+      "sha256": "aac53e3ef32360da5640a4127e97b37accfe22ea4d230649269a258d37892e4d",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-efficientlite0-320_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-efficientlite0-320_8t_cann8.0_mixed_fp16.om",
+      "bytes": 12574912,
+      "sha256": "17e9466720f6e7eed303bd25d9d09a9e710a033533d5eeb20cecfebf4d0e7720",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-efficientlite1-416_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-efficientlite1-416_20t_cann8.0_mixed_fp16.om",
+      "bytes": 16393609,
+      "sha256": "d32ed34c8b7ff0b7fc00ab9027b7f75b0c74b841977e3f21aec3d11391fefa36",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-efficientlite1-416_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-efficientlite1-416_8t_cann8.0_mixed_fp16.om",
+      "bytes": 16393605,
+      "sha256": "75d6492e63e2802c609df53ead46ffbc9ee3d1b081987d60f4a80c25a523702c",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-efficientlite2-512_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-efficientlite2-512_20t_cann8.0_mixed_fp16.om",
+      "bytes": 18640265,
+      "sha256": "11660a1128e2b51a335e27d59aed39fe5124e78f880c42ce8c7b0316d4bf3e53",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-efficientlite2-512_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-efficientlite2-512_8t_cann8.0_mixed_fp16.om",
+      "bytes": 18640261,
+      "sha256": "19d84ca3420f5d82955ab1e7bb51a085d352d98cb7246091d362d0efd981440d",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-g-416_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-g-416_20t_cann8.0_mixed_fp16.om",
+      "bytes": 8125104,
+      "sha256": "8e932761732ff2ae7e93d83a64ec94f85893bab9260bec49cc8feb3a98eb1b13",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-g-416_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-g-416_8t_cann8.0_mixed_fp16.om",
+      "bytes": 8125100,
+      "sha256": "1f5cc03973c6fc997736c67b593713ba71d4629d6187b037c63cfe916b117e4d",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-m-320_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-m-320_20t_cann8.0_mixed_fp16.om",
+      "bytes": 4036405,
+      "sha256": "2e1257f5ca72d28774ae60e41ef8c7ac212cb8532f93a621e93a0494bda73af0",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-m-320_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-m-320_8t_cann8.0_mixed_fp16.om",
+      "bytes": 4036401,
+      "sha256": "10cdc1100b9966b7a0282131846ca07e0490af7e1ccdfd57e805968b5dd96a55",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-m-416_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-m-416_20t_cann8.0_mixed_fp16.om",
+      "bytes": 4038102,
+      "sha256": "690ebb8da4458dbef389783fece9a9a23928e18c964d9e758d6f482006b770ff",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-m-416_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-m-416_8t_cann8.0_mixed_fp16.om",
+      "bytes": 4038098,
+      "sha256": "8f495f97376b66d7ec2ff02c4fff81e35e5cdf5715f67ed8a22158fc67c98693",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-m05-320_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-m05-320_20t_cann8.0_mixed_fp16.om",
+      "bytes": 2060005,
+      "sha256": "e013248ae2a2d1b269adbff40e87a62025952a328d56c1b8256d8a466d8f17c3",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-m05-320_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-m05-320_8t_cann8.0_mixed_fp16.om",
+      "bytes": 2060001,
+      "sha256": "a0db3a3228dff287621e40745f9cb3dc8f2cb53dd6069f33bcdfd9e68416eb73",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-m15-320_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-m15-320_20t_cann8.0_mixed_fp16.om",
+      "bytes": 6426454,
+      "sha256": "9fc490d39992521f337becd6b2813e9fb0d656816b529b0122aaa6fe38c502ea",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-m15-320_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-m15-320_8t_cann8.0_mixed_fp16.om",
+      "bytes": 6426549,
+      "sha256": "bae5f055dbd43e2afd30c740f3e51f00166939a58b30b52c691a7d90ca6f82f2",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-m15-416_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-m15-416_20t_cann8.0_mixed_fp16.om",
+      "bytes": 6425905,
+      "sha256": "0e6b8d3330953d084bd954c9b370ede7db93c96e9e40ceceb897b0179e8c7643",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-m15-416_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-m15-416_8t_cann8.0_mixed_fp16.om",
+      "bytes": 6425901,
+      "sha256": "e6f14156899e9676ddf33c948dfdaf55ea8b3c624ab32d7ac6207b2a23262507",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-repvgg-a0-416_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-repvgg-a0-416_20t_cann8.0_mixed_fp16.om",
+      "bytes": 15589412,
+      "sha256": "b756f94227b7260fc4ebb0cdf83b6c39c4aeff0992c5fe150499fbf10be726d6",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-repvgg-a0-416_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-repvgg-a0-416_8t_cann8.0_mixed_fp16.om",
+      "bytes": 15589408,
+      "sha256": "fdcae5a70b3e593080602ae7cb839a2e167e6668662789e94f6213e614f73eeb",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-transformer-320_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-transformer-320_20t_cann8.0_mixed_fp16.om",
+      "bytes": 5100874,
+      "sha256": "f44cb0adc2c5b03056b2a4eff40de2f516296b7d8d6d24a82f7745d8e9f9012a",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-legacy-transformer-320_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-legacy-transformer-320_8t_cann8.0_mixed_fp16.om",
+      "bytes": 5100363,
+      "sha256": "b5491eb156163d765eb5757eedcbd2ea1ef1520b3948f5cee6ba6f38aa17f5fc",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-plus-convnext-nano-640_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-plus-convnext-nano-640_20t_cann8.0_mixed_fp16.om",
+      "bytes": 41174233,
+      "sha256": "ccb82a6044ff7f85396af357b6866c375da795182d0cedb639d82fb51eb0966c",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-plus-convnext-nano-640_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-plus-convnext-nano-640_8t_cann8.0_mixed_fp16.om",
+      "bytes": 41174363,
+      "sha256": "a6c3ad35b680f08f51d8484306c71c2bffbcfb6161d8894fb4fef827d7312db3",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-plus-m-320_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-plus-m-320_20t_cann8.0_mixed_fp16.om",
+      "bytes": 6327211,
+      "sha256": "0db4b1a637a8db62fdb31767fa4a40d4f68f7124da2ddc042aad83a180de3159",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-plus-m-320_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-plus-m-320_8t_cann8.0_mixed_fp16.om",
+      "bytes": 6327242,
+      "sha256": "b01838c3bd82424d86c8ccb1a27ac9d73cf859a19d9f297041d6238405eaf225",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-plus-m-416_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-plus-m-416_20t_cann8.0_mixed_fp16.om",
+      "bytes": 6334320,
+      "sha256": "0f22bfb033266e440df99020ce321e176c9fa6b0b685ec47578f08d65d60a927",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-plus-m-416_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-plus-m-416_8t_cann8.0_mixed_fp16.om",
+      "bytes": 6334329,
+      "sha256": "cc9187b099c0b358706dc4bc4915d97157dbf6b759322f120677004c91329b57",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-plus-m15-320_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-plus-m15-320_20t_cann8.0_mixed_fp16.om",
+      "bytes": 9502382,
+      "sha256": "df3f16e839a2a36e4b5b8b309a102a749872251d8b2acc73cc3e37b4da5857cf",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-plus-m15-320_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-plus-m15-320_8t_cann8.0_mixed_fp16.om",
+      "bytes": 9502545,
+      "sha256": "d225daf001d3106a9147219a85a3e51f476270ab663f2a80f7d4625112e600b5",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-plus-m15-416_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-plus-m15-416_20t_cann8.0_mixed_fp16.om",
+      "bytes": 9504969,
+      "sha256": "9923550335055742b692b0558a1ac6ffb2cfc0e4b4e89fde5ca440105bb42b45",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-letterbox-plus-m15-416_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/nanodet-letterbox-plus-m15-416_8t_cann8.0_mixed_fp16.om",
+      "bytes": 9504978,
+      "sha256": "00cc8c0a509c068462e77f0a4d9e04dc6d93e40179d9c8e7fb3beb70a2158e69",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-plus-m-320-palm__20t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/nanodet-plus-m-320-palm__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 6327374,
+      "sha256": "3d3acc5a0d408648493cac03e1aeadb96052e7df2d968738010f675e620e5fa1",
+      "category": "om"
+    },
+    {
+      "path": "models/om/nanodet-plus-m-320-palm__8t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/nanodet-plus-m-320-palm__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 6495271,
+      "sha256": "c4f40431f21fe4b553000f5721a106023cb6a7114d9c4a5d63b40735d33b1bb7",
+      "category": "om"
+    },
+    {
+      "path": "models/om/palm-reject-efficientnet-b0_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/palm-reject-efficientnet-b0_20t_cann8.0_mixed_fp16.om",
+      "bytes": 14658487,
+      "sha256": "9b6f2c275b7803f3a09f99dc7d4a0710959097fb6154b472b410f6d679b67c89",
+      "category": "om"
+    },
+    {
+      "path": "models/om/palm-reject-efficientnet-b0_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/palm-reject-efficientnet-b0_8t_cann8.0_mixed_fp16.om",
+      "bytes": 14658484,
+      "sha256": "c83c86e24dfa0b6a3c5818376c02bdd337662e830cc1b554ec684f43deb0ec64",
+      "category": "om"
+    },
+    {
+      "path": "models/om/palm-reject-efficientnet-b0__20t__cann8.0.0.om",
+      "hub_path": "models/om/palm-reject-efficientnet-b0__20t__cann8.0.0.om",
+      "bytes": 15186271,
+      "sha256": "1d164ead7c8a49ae4d9542dbb30bd7b79e8036547df377b4065f2ea10bb6ee0d",
+      "category": "om"
+    },
+    {
+      "path": "models/om/palm-reject-lcnet-100__20t__cann8.0.0.om",
+      "hub_path": "models/om/palm-reject-lcnet-100__20t__cann8.0.0.om",
+      "bytes": 5699627,
+      "sha256": "2d1c3e92117edac218598fb9388be5e294878032383df158f844f2bdf78b0158",
+      "category": "om"
+    },
+    {
+      "path": "models/om/palm-reject-nanodet-shufflenetv2-x1__20t__cann8.0.0.om",
+      "hub_path": "models/om/palm-reject-nanodet-shufflenetv2-x1__20t__cann8.0.0.om",
+      "bytes": 3364451,
+      "sha256": "2a84c1101cabf154bbefac6fc5beebb4f38faa284c58b3488a4559f6b5775cb4",
+      "category": "om"
+    },
+    {
+      "path": "models/om/palm_ccnet__8t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/palm_ccnet__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 131904474,
+      "sha256": "8465fbf483524a1b373618e5e67b2903c522a32f0fc3b3ee6a4b40881295b7f1",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-l-320__20t__cann8.0.0.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-l-320__20t__cann8.0.0.om",
+      "bytes": 21074807,
+      "sha256": "54c761d97b87ef95cde285d566afc6d670d7f03c477d4a546d4ca7891f2024c7",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-l-320__20t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-l-320__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 21074807,
+      "sha256": "54c761d97b87ef95cde285d566afc6d670d7f03c477d4a546d4ca7891f2024c7",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-l-320__8t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-l-320__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 21075055,
+      "sha256": "3d3eeaaeecfd95e85ec9e7bf12cd48e3e1585407f12bfe63af9a1b7cb6c9c3d5",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-m-320__20t__cann8.0.0.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-m-320__20t__cann8.0.0.om",
+      "bytes": 14634082,
+      "sha256": "88e8f65b95e32fb0a84841e4e089da6314850e501862a6156e8bced93135f1a3",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-m-320__20t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-m-320__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 14634082,
+      "sha256": "88e8f65b95e32fb0a84841e4e089da6314850e501862a6156e8bced93135f1a3",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-m-320__8t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-m-320__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 14634330,
+      "sha256": "b2d2a23b6daaf815261777e272a44d9fff0930bb30ff2d7fa646190464c179b9",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-m-416_20t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-m-416_20t_cann8.0_mixed_fp16.om",
+      "bytes": 14663825,
+      "sha256": "db82efe7c78f126257173669c4239986edbc607281065a625f60d6eb791e5dd0",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-m-416_8t_cann8.0_mixed_fp16.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-m-416_8t_cann8.0_mixed_fp16.om",
+      "bytes": 14663822,
+      "sha256": "e0ecb2920a9d36e270edb290d85c0eef1d33b3887ba7b54bd277aeb9d043f799",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-m-416__20t__cann8.0.0.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-m-416__20t__cann8.0.0.om",
+      "bytes": 14663696,
+      "sha256": "3b0df8b3dc73dbfbdd46ed0c0c22147123d7557dd8fcce8d118e28728d2dd2b9",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-m-416__20t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-m-416__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 14663825,
+      "sha256": "db82efe7c78f126257173669c4239986edbc607281065a625f60d6eb791e5dd0",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-m-416__8t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-m-416__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 14663822,
+      "sha256": "e0ecb2920a9d36e270edb290d85c0eef1d33b3887ba7b54bd277aeb9d043f799",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-s-320__20t__cann8.0.0.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-s-320__20t__cann8.0.0.om",
+      "bytes": 7172526,
+      "sha256": "298e7bc0502622ce0f913ee1bdc83522603d067e3dbdbb9d0e340f4c03f668da",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-s-320__20t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-s-320__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 7172526,
+      "sha256": "298e7bc0502622ce0f913ee1bdc83522603d067e3dbdbb9d0e340f4c03f668da",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-s-320__8t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-s-320__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 7172727,
+      "sha256": "ee291dacb7586d0ad612bd6db8ab6a086f5c1ab7ddcecd4d85b71f4dc0559a37",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-s-416__20t__cann8.0.0.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-s-416__20t__cann8.0.0.om",
+      "bytes": 7200706,
+      "sha256": "768a5f795a468e3bec2b981ca5d1a6d5c4801e5d6c6159fd5aa00968f7ea5da1",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-s-416__20t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-s-416__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 7200706,
+      "sha256": "768a5f795a468e3bec2b981ca5d1a6d5c4801e5d6c6159fd5aa00968f7ea5da1",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-s-416__8t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-s-416__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 7201465,
+      "sha256": "0e15787fb01ca42a9533f20be0fbdb2da2d2190ee2609e02c550572b32fc447e",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-xs-320__20t__cann8.0.0.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-xs-320__20t__cann8.0.0.om",
+      "bytes": 5636791,
+      "sha256": "078b9ff8abd8e539a5eeace4f7f3d344319877f34df91397ffe5a0eb32ff224f",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-xs-320__20t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-xs-320__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 5636791,
+      "sha256": "078b9ff8abd8e539a5eeace4f7f3d344319877f34df91397ffe5a0eb32ff224f",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-xs-320__8t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-xs-320__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 5636959,
+      "sha256": "2f747203c8e2bad704df9597ae0a3170eb6d501071ef977fc036a2459214044a",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-xs-416__20t__cann8.0.0.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-xs-416__20t__cann8.0.0.om",
+      "bytes": 5667008,
+      "sha256": "8f7cb3871a13b5f886614c706a50b334b800afdbc5e6605c3932cc1a479640f5",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-xs-416__20t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-xs-416__20t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 5667008,
+      "sha256": "8f7cb3871a13b5f886614c706a50b334b800afdbc5e6605c3932cc1a479640f5",
+      "category": "om"
+    },
+    {
+      "path": "models/om/picodet-letterbox-picodet-xs-416__8t__cann8.0.0__allow_mix_precision.om",
+      "hub_path": "models/om/picodet-letterbox-picodet-xs-416__8t__cann8.0.0__allow_mix_precision.om",
+      "bytes": 5667132,
+      "sha256": "86b84d4ce206bf18fec1fc13578db3280c3b7533e47662fc9f9ef7b180434027",
+      "category": "om"
+    },
+    {
+      "path": "models/om/ppnet_ppnet_tongji_600__8t__cann8.0.0__mixed_fp16.om",
+      "hub_path": "models/om/ppnet_ppnet_tongji_600__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 45455516,
+      "sha256": "355ea31a34df8edacb458bb7fd1fc737742af8aa1650fbb5e6ef49f9d0b45b44",
+      "category": "om"
+    },
+    {
+      "path": "models/om/README.md",
+      "hub_path": "models/om/README.md",
+      "bytes": 1983,
+      "sha256": "b24073f27c35a2f6517542f56bd66e42e973767be931c310a83f65d27b08dab9",
+      "category": "om"
+    },
+    {
+      "path": "models/onnx/compnet_iitd_460.onnx",
+      "hub_path": "models/onnx/compnet_iitd_460.onnx",
+      "bytes": 20036416,
+      "sha256": "63ff86527840b916b5b3939227b29a0dc1d0cbf7be7604ac4dc8fcf1f3d497b4",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/compnet_rest_358.onnx",
+      "hub_path": "models/onnx/compnet_rest_358.onnx",
+      "bytes": 20036416,
+      "sha256": "4d3921226fa5caa3cba659da63da9eeed83cd387d2385e96d2967ecaefe492d7",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/compnet_static_gabor.onnx",
+      "hub_path": "models/onnx/compnet_static_gabor.onnx",
+      "bytes": 20036865,
+      "sha256": "8d19a0ee5e2f7ecd2bb839216b632b9e9532b8510b9a2f9d4b7f3c0dc92d9963",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/compnet_tongji_600.onnx",
+      "hub_path": "models/onnx/compnet_tongji_600.onnx",
+      "bytes": 20036416,
+      "sha256": "3792739e85fef4ebe889612442eb9a1a85c3a2c13dd2022e3b7ccb3289a9e181",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/compnet_xjtu_flash_200.onnx",
+      "hub_path": "models/onnx/compnet_xjtu_flash_200.onnx",
+      "bytes": 20036416,
+      "sha256": "d7368e16417c16b6dfd5ea70491047b4d7b7f346b5f3c25863c8ebe5010c30f8",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/compnet_xjtu_natural_200.onnx",
+      "hub_path": "models/onnx/compnet_xjtu_natural_200.onnx",
+      "bytes": 20036416,
+      "sha256": "72f0226f167d89f64d0b68919a8161d5bbb34ccbf8687e9481af279cbfc06d36",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/kenan_veins_model_identification_500users_60train40test.onnx",
+      "hub_path": "models/onnx/kenan_veins_model_identification_500users_60train40test.onnx",
+      "bytes": 252190017,
+      "sha256": "35b04a42fb74760133ff581f4c0c85f84fdcfcf993f486f553e1d6ab0daac78b",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/kenan_veins_model_identification_500users_60train40test_sanitized.onnx",
+      "hub_path": "models/onnx/kenan_veins_model_identification_500users_60train40test_sanitized.onnx",
+      "bytes": 252190001,
+      "sha256": "449b9529c847e0a8647c3f2dc1dd2a8adea3bcd34830fc725827f201645e2417",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/lin_dxin_model1.onnx",
+      "hub_path": "models/onnx/lin_dxin_model1.onnx",
+      "bytes": 44715445,
+      "sha256": "aa9cf0763c9071d3a73cb76536616fce5009000af764ba7b13ff81059d3b64d6",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-legacy-efficientlite0-320.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-legacy-efficientlite0-320.onnx",
+      "bytes": 12274022,
+      "sha256": "a367d682ca94d67c7b168e9be61a07e59e2dd6eedcc836d3fa368a29ff224c69",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-legacy-efficientlite1-416.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-legacy-efficientlite1-416.onnx",
+      "bytes": 15809832,
+      "sha256": "a43694ba3f471d597b63e845cb13fcfadbbf2764e373d25f3daddbed9a1c606b",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-legacy-efficientlite2-512.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-legacy-efficientlite2-512.onnx",
+      "bytes": 18580918,
+      "sha256": "0d376858db81c9cb1c485f2372a3bcff221ddeb7d5ebc06022cb3dab3000e374",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-legacy-g-416.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-legacy-g-416.onnx",
+      "bytes": 15056371,
+      "sha256": "d9dd0fe19fd956fbfe574cc6f194aeb5c9faad9d6190f74839075ccda51593de",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-legacy-m-320.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-legacy-m-320.onnx",
+      "bytes": 3752536,
+      "sha256": "e1d21144d391cccb7a6128a51ccd93140df8da590abe7e4eb76ea37ff4f88f3a",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-legacy-m-416.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-legacy-m-416.onnx",
+      "bytes": 3752537,
+      "sha256": "13757ff923ae62a3f60b0a1e7e0f72318dadb58eb3d248548e62aa695f959b67",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-legacy-m05-320.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-legacy-m05-320.onnx",
+      "bytes": 1052915,
+      "sha256": "981d11e65d9e38a954810942e24f2dd54bd99046bf501e10ca972be7e9a1c30d",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-legacy-m15-320.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-legacy-m15-320.onnx",
+      "bytes": 8167828,
+      "sha256": "1c2785f7d9a6419b3177c064d331b61e0c951ae9667ea64f7d4b94c68d949a1f",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-legacy-m15-416.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-legacy-m15-416.onnx",
+      "bytes": 8167829,
+      "sha256": "462376a215ca8fdfa156ecd414665814518247ba35bb4f87940d8e873c903706",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-legacy-repvgg-a0-416.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-legacy-repvgg-a0-416.onnx",
+      "bytes": 29476106,
+      "sha256": "f198842134187f8296c1d5df0cabcf970acc6dc0e4e8b11c74a5a5cb3954962d",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-legacy-transformer-320.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-legacy-transformer-320.onnx",
+      "bytes": 5262092,
+      "sha256": "3d000ab21d2e7aa22248b00a8eaa93dbb1deb2e0d7ca403e9fac1bb51fe3368f",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-plus-convnext-nano-640.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-plus-convnext-nano-640.onnx",
+      "bytes": 62603263,
+      "sha256": "2411d91caaa4316ad5ad8d0814b2dab58ae46a8069903e3751c21a55d6228b2a",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-plus-m-320.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-plus-m-320.onnx",
+      "bytes": 4730210,
+      "sha256": "9f8ff5b814e209939df56d6c9fbd0113064a1161125f9831f5cb040328c32c06",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-plus-m-416.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-plus-m-416.onnx",
+      "bytes": 4730211,
+      "sha256": "503c0e3bf04e03cca06fdc2415f6fd85dabe494671642aae425a4c18a7aba1ab",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-plus-m15-320.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-plus-m15-320.onnx",
+      "bytes": 9789047,
+      "sha256": "f536488ebdf999fc1f61ef1716376cd3a82be9647f6d0549bad49484eccdcf97",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/nanodet-letterbox-plus-m15-416.onnx",
+      "hub_path": "models/onnx/nanodet-letterbox-plus-m15-416.onnx",
+      "bytes": 9789048,
+      "sha256": "19d1da66b8354d20e091dd204e48ab04efc3388e927e53047a448b19359e5bca",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/palm-reject-efficientnet-b0.contract.json",
+      "hub_path": "models/onnx/palm-reject-efficientnet-b0.contract.json",
+      "bytes": 15114,
+      "sha256": "5abad32255af8e2ed8e21026fe5b355123d92e2f9024eb8b01e12940346de2c1",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/palm-reject-efficientnet-b0.onnx",
+      "hub_path": "models/onnx/palm-reject-efficientnet-b0.onnx",
+      "bytes": 16015107,
+      "sha256": "83a7d7115a068e572bdf294c15fbcb5531ed03d549c6c84e755031b112512bd1",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/palm-reject-lcnet-100.contract.json",
+      "hub_path": "models/onnx/palm-reject-lcnet-100.contract.json",
+      "bytes": 15050,
+      "sha256": "962eaaeaf543b6d78e66972e272a5ba8f4484891871a79ea4f3f2acd9ba0ee1f",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/palm-reject-lcnet-100.onnx",
+      "hub_path": "models/onnx/palm-reject-lcnet-100.onnx",
+      "bytes": 6703405,
+      "sha256": "540c68e2b1af41d014c1509fd7be2e355312253d660f8c4a26a60246c38ae46f",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/palm-reject-models.json",
+      "hub_path": "models/onnx/palm-reject-models.json",
+      "bytes": 10077,
+      "sha256": "e343c9aa1137759f48a8f87184049f1977f0f80ce867c140181dd626b3b06e28",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/palm-reject-nanodet-shufflenetv2-x1.contract.json",
+      "hub_path": "models/onnx/palm-reject-nanodet-shufflenetv2-x1.contract.json",
+      "bytes": 15088,
+      "sha256": "0f5e6c89bd8742dc20711233918ff935512237b4c3499d243931aa6af43a7c50",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/palm-reject-nanodet-shufflenetv2-x1.onnx",
+      "hub_path": "models/onnx/palm-reject-nanodet-shufflenetv2-x1.onnx",
+      "bytes": 3155145,
+      "sha256": "a5122bec9440b28da15dfdc769b253e519f016a7b6cb849335a9c48c7f2ef328",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/palm_ccnet.onnx",
+      "hub_path": "models/onnx/palm_ccnet.onnx",
+      "bytes": 257311904,
+      "sha256": "bfc5c6349239083a376a7f03d9f068ab2fddd3c6a09dad1fe5140779a1127012",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/picodet-letterbox-legacy-esnet-s-320.onnx",
+      "hub_path": "models/onnx/picodet-letterbox-legacy-esnet-s-320.onnx",
+      "bytes": 4086980,
+      "sha256": "b218077ec2bc3f75b95cefb8d93b4f6931dc19655738120b6fb3934b98eb707a",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/picodet-letterbox-picodet-l-320.onnx",
+      "hub_path": "models/onnx/picodet-letterbox-picodet-l-320.onnx",
+      "bytes": 23325550,
+      "sha256": "d54a550b20cd42fd5ec35bc4f7bcd79a0024c25e735f64782ea079b29b2b54a8",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/picodet-letterbox-picodet-l-416.onnx",
+      "hub_path": "models/onnx/picodet-letterbox-picodet-l-416.onnx",
+      "bytes": 23325556,
+      "sha256": "ff8a90afbe9fe7b5ddabe174093d5ad29677e22451a69bf419b39c282aac2e61",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/picodet-letterbox-picodet-l-640.onnx",
+      "hub_path": "models/onnx/picodet-letterbox-picodet-l-640.onnx",
+      "bytes": 23325588,
+      "sha256": "7ab26b5cc01ca19007397cb75ce3b8df2c7177294e1e913fba7dc88697cf3d30",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/picodet-letterbox-picodet-m-320.onnx",
+      "hub_path": "models/onnx/picodet-letterbox-picodet-m-320.onnx",
+      "bytes": 13968117,
+      "sha256": "64439a99c394d36034851d48630cd99d8469ce00d0b5aadcacba10ab39e451ae",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/picodet-letterbox-picodet-m-416.onnx",
+      "hub_path": "models/onnx/picodet-letterbox-picodet-m-416.onnx",
+      "bytes": 13968123,
+      "sha256": "e8d77228bf72a46034cf29a884bfe32720d0a716e2e6b06d9198bb791f5c5908",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/picodet-letterbox-picodet-s-320.onnx",
+      "hub_path": "models/onnx/picodet-letterbox-picodet-s-320.onnx",
+      "bytes": 4810836,
+      "sha256": "6a2acb62640f138268ed23d1b9b66f3092aa912b353314d08fb55255c69fd373",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/picodet-letterbox-picodet-s-416.onnx",
+      "hub_path": "models/onnx/picodet-letterbox-picodet-s-416.onnx",
+      "bytes": 4810842,
+      "sha256": "1157677608ff178e6b42b2caacab77603e88e36b479152ea088754f451ba70b7",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/picodet-letterbox-picodet-xs-320.onnx",
+      "hub_path": "models/onnx/picodet-letterbox-picodet-xs-320.onnx",
+      "bytes": 2864171,
+      "sha256": "64a77c20e4ccf1d792e500be2d692292ab5387ecb003f011cae8e350d7c92994",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/picodet-letterbox-picodet-xs-416.onnx",
+      "hub_path": "models/onnx/picodet-letterbox-picodet-xs-416.onnx",
+      "bytes": 2864177,
+      "sha256": "4dbf369fba028a977100159be1c21fcb448e0383c7a2c0cf638b7c5c7e47b830",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/ppnet_ppnet_tongji_600.onnx",
+      "hub_path": "models/onnx/ppnet_ppnet_tongji_600.onnx",
+      "bytes": 90493522,
+      "sha256": "04687fb75de155f3fbdb5b8b4a65db4c1bbd79063dc0b7f7bc66a786766f470d",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/README.md",
+      "hub_path": "models/onnx/README.md",
+      "bytes": 1257,
+      "sha256": "9320db676b6a08a1212b6b7d251764c7ffc82dbb15077daa2e4ad66a839aed40",
+      "category": "onnx"
+    },
+    {
+      "path": "models/onnx/restored-models-20261127.json",
+      "hub_path": "models/onnx/restored-models-20261127.json",
+      "bytes": 25165,
+      "sha256": "3e48fe0a8b8f35d20945058c900082a9f9a26e85badd011268a7d269ef3403d8",
+      "category": "onnx"
+    },
+    {
+      "path": "models/README.md",
+      "hub_path": "models/README.md",
+      "bytes": 2361,
+      "sha256": "610eae337639acc00d429f9e6dfeeb95a60ad26f9b88a9245a26fd6d02ebb797",
+      "category": "README.md"
+    },
+    {
+      "path": "models/registry.json",
+      "hub_path": "models/registry.json",
+      "bytes": 3598,
+      "sha256": "8791d9479632afc22e7fe6bd79ef1d520c72bded517e1b2964c52df61229a373",
+      "category": "registry.json"
+    },
+    {
+      "path": "models/upstream/CompNet/data/datasets/genText_iitd.py",
+      "hub_path": "models/upstream/CompNet/data/datasets/genText_iitd.py",
+      "bytes": 928,
+      "sha256": "2516dcb819a5398b1e0e21cce2408e6b82dde22dd8d96e46fe74e04620b7de25",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/data/datasets/genText_ktu.py",
+      "hub_path": "models/upstream/CompNet/data/datasets/genText_ktu.py",
+      "bytes": 944,
+      "sha256": "ef6689d2e6a2686495d282aa6f2137136d57056e1720c6dac37ebbeace17b044",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/data/datasets/genText_rest.py",
+      "hub_path": "models/upstream/CompNet/data/datasets/genText_rest.py",
+      "bytes": 918,
+      "sha256": "b01944a4834af581ff14499f84e616ef999760622bc5575be8dccb64eb362d4c",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/data/datasets/genText_tongji.py",
+      "hub_path": "models/upstream/CompNet/data/datasets/genText_tongji.py",
+      "bytes": 877,
+      "sha256": "1d6e53002c1c39a2ff6c7759b22b7a38f7961a2c4a0d0668995a39229444428a",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/data/datasets/genText_xjtuup_huawei.py",
+      "hub_path": "models/upstream/CompNet/data/datasets/genText_xjtuup_huawei.py",
+      "bytes": 1003,
+      "sha256": "42d230277a76efb1863f81ecac6758385f159537eb139d22c98786ebf9cd89bf",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/data/datasets/genText_xjtuup_iphone.py",
+      "hub_path": "models/upstream/CompNet/data/datasets/genText_xjtuup_iphone.py",
+      "bytes": 1002,
+      "sha256": "3707bbab202fc6fde94bb13923918920ca141aca699be7800fc17a5eb5d02fdd",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/data/genText.py",
+      "hub_path": "models/upstream/CompNet/data/genText.py",
+      "bytes": 877,
+      "sha256": "1d6e53002c1c39a2ff6c7759b22b7a38f7961a2c4a0d0668995a39229444428a",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/data/test.txt",
+      "hub_path": "models/upstream/CompNet/data/test.txt",
+      "bytes": 388900,
+      "sha256": "a33490059cdeedc456c4f8eccaddc57b4470f25dc90016df3ae2d4331b841be4",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/data/train.txt",
+      "hub_path": "models/upstream/CompNet/data/train.txt",
+      "bytes": 388900,
+      "sha256": "43bc718aaf42809d26423cb62e184e402d906e17c56dc36cdb74474c46acebaa",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/getEER.py",
+      "hub_path": "models/upstream/CompNet/getEER.py",
+      "bytes": 4547,
+      "sha256": "e7de651f3aa543c186ab103d9f8dc906cb741f1fe112af5ab53d7bb0f86d189c",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/getGI.py",
+      "hub_path": "models/upstream/CompNet/getGI.py",
+      "bytes": 3944,
+      "sha256": "1eb3009d329aaf6f00c05a2d6337af64a3ceed3c27b49101209ec11a3bb18327",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/inference.py",
+      "hub_path": "models/upstream/CompNet/inference.py",
+      "bytes": 1876,
+      "sha256": "9c4983968f0910d89b44d4d6e9a6c0033d6f85ea4c2ba77b60bc34d023a23f14",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/models/__init__.py",
+      "hub_path": "models/upstream/CompNet/models/__init__.py",
+      "bytes": 112,
+      "sha256": "b77a87b632181b75a5495e3f443de3e783e8897cd58f88452bdfadf43fb5789a",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/models/compnet.py",
+      "hub_path": "models/upstream/CompNet/models/compnet.py",
+      "bytes": 8393,
+      "sha256": "a73155c0239e214a6971301894592ffa2812db75487b731cd4faa411b32f769e",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/models/dataset.py",
+      "hub_path": "models/upstream/CompNet/models/dataset.py",
+      "bytes": 3895,
+      "sha256": "b24be5e4b2f289d0ac3159b21e965ec1789ef6575fde0dc9e26b4369dca8e7e2",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/test.py",
+      "hub_path": "models/upstream/CompNet/test.py",
+      "bytes": 6611,
+      "sha256": "651f519aa4ce50a9425f5093759a79cf859b7c5cc32b7c8572f628b846b3f1a7",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/train.py",
+      "hub_path": "models/upstream/CompNet/train.py",
+      "bytes": 4936,
+      "sha256": "16a4775f250b43553c6b91321343bee678841ef678e1e987af4dfdf64948c736",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/utils/__init__.py",
+      "hub_path": "models/upstream/CompNet/utils/__init__.py",
+      "bytes": 24,
+      "sha256": "715aecdb559b8b900e43e3bab14f3a12313838e3e6f77cde0946b9d6a8c7091b",
+      "category": "upstream"
+    },
+    {
+      "path": "models/upstream/CompNet/utils/util.py",
+      "hub_path": "models/upstream/CompNet/utils/util.py",
+      "bytes": 12599,
+      "sha256": "4a1b70fa1c1e01463865f2449cef661260465d22bae66b1d7706058221c53cc8",
+      "category": "upstream"
+    }
+  ]
+}

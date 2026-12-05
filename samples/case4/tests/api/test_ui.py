@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from tools.board.verify_frontend_assets import validate_dist
+from palmprint_tools.board.verify_frontend_assets import validate_dist
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -77,9 +77,8 @@ class DeploymentContractTests(unittest.TestCase):
         self.assertFalse((ROOT / "setup.sh").exists())
         shell_sources = list(ROOT.glob("*.sh"))
         shell_sources += list((ROOT / "palmprint_workbench").rglob("*.sh"))
-        shell_sources += list((ROOT / "tools").rglob("*.sh"))
+        shell_sources += list((ROOT / "palmprint_tools").rglob("*.sh"))
         self.assertEqual(shell_sources, [])
-        self.assertFalse((ROOT / ".gitignore").read_text(encoding="utf-8").find("legacy_shell") < 0)
 
     def test_requirements_are_api_runtime_only(self):
         board = (ROOT / "requirements" / "board.lock").read_text(encoding="utf-8")
@@ -101,7 +100,7 @@ class DeploymentContractTests(unittest.TestCase):
         self.assertIn("verify_runtime_assets", source)
 
     def test_http_smoke_uses_the_public_image_upload_field(self):
-        source = (ROOT / "tools" / "board" / "ui_http_smoke_test.py").read_text(encoding="utf-8")
+        source = (ROOT / "palmprint_tools" / "board" / "ui_http_smoke_test.py").read_text(encoding="utf-8")
         self.assertIn('_multipart_file("image",', source)
         self.assertNotIn('_multipart_file("file",', source)
 

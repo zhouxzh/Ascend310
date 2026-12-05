@@ -12,7 +12,7 @@ if HAS_CV2:
     import cv2
     import numpy as np
 
-    from tools.offline.benchmark import _score_split, evaluate_dataset
+    from palmprint_tools.offline.benchmark import _score_split, evaluate_dataset
     from palmprint_workbench.domain.registry import ModelRegistry
     from palmprint_workbench.runtime.adapters import (
         PalmAdapter,
@@ -111,6 +111,23 @@ class CoreTests(unittest.TestCase):
         self.assertIsNone(crop)
         self.assertGreater(geometry["edge_padding_px"], 8.0)
 
+    def test_hand_box_rgb_preserves_color_before_embedding_roi_resize(self):
+        image = np.zeros((100, 160, 3), dtype=np.uint8)
+        image[20:80, 40:120] = np.array([20, 100, 220], dtype=np.uint8)
+
+        hand_rgb, geometry, error = PalmPreprocessor().extract_hand_box_rgb(
+            image,
+            (40.0, 20.0, 120.0, 80.0),
+        )
+
+        self.assertEqual(error, "")
+        self.assertEqual(hand_rgb.shape, (60, 80, 3))
+        self.assertEqual(hand_rgb.dtype, np.uint8)
+        self.assertTrue(np.array_equal(hand_rgb[0, 0], [20, 100, 220]))
+        self.assertEqual(geometry["bbox_xyxy"], [40, 20, 120, 80])
+        embedding_roi = PalmPreprocessor().extract_box(image, (40.0, 20.0, 120.0, 80.0))
+        self.assertEqual(embedding_roi.roi.shape, (128, 128))
+
     def test_embedding_preprocess_and_normalize(self):
         roi = np.arange(128 * 128, dtype=np.uint8).reshape(128, 128)
         value = preprocess_embedding_roi(roi, "zero_one")
@@ -166,10 +183,10 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(result["rank1_tie_break_policy"], "lexicographic_identity")
         self.assertEqual(result["rank1"], 0.5)
 
-    @patch("tools.offline.benchmark.audit_extracted", return_value={"ready": True})
-    @patch("tools.offline.benchmark.audit_archive", return_value={"integrity_ok": True})
-    @patch("tools.offline.benchmark._accuracy_allowed", return_value=(True, "eligible"))
-    @patch("tools.offline.benchmark.records")
+    @patch("palmprint_tools.offline.benchmark.audit_extracted", return_value={"ready": True})
+    @patch("palmprint_tools.offline.benchmark.audit_archive", return_value={"integrity_ok": True})
+    @patch("palmprint_tools.offline.benchmark._accuracy_allowed", return_value=(True, "eligible"))
+    @patch("palmprint_tools.offline.benchmark.records")
     def test_evaluation_requires_two_calibration_identities(
         self, mocked_records, _mocked_allowed, _mocked_archive, _mocked_extracted
     ):

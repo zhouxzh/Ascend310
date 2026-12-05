@@ -1,37 +1,25 @@
-# 脱敏证据边界
+# 证据目录与公开边界
 
-本目录只保存可随源码发布的摘要、哈希和人工测试表，不保存真实掌纹图像、模板、密钥、完整板端日志或原始运行报告。
+## 目录职责
 
-允许记录：
+此目录保存经审核可公开的摘要、哈希和协议，以及用户明确授权保留但被Git忽略的本地验证资产。目录位置不改变数据敏感性，原始生物数据不能因放在文档目录中就进入源码包或站点。
 
-- 版本、源码和前端 bundle SHA-256；
-- OM 文件的字节数和 SHA-256；
-- HTTP 状态和脱敏响应摘要；
-- 人工测试的模型 ID、时间、耗时和通过/失败状态；
-- 通用故障类型及处理步骤。
+按功能查找实测记录见[功能证据索引](../11-evidence-index.md)，解释指标见[验证与结果分析](../08-validation-and-results.md)。本文件只维护证据归属，不重复维护模型库存、分数、通过状态或操作步骤。
 
-原始 dmesg、设备诊断、完整 benchmark、模板目录和报告只保留在板端私有目录。公开文档不展开某次设备事件的时间线，也不把设备异常归因于某个模型。
+## 公开、忽略与板端私有数据
 
-当前版本的合成 ROI API 冒烟摘要见
-[`manual-test-smoke-20260818.md`](manual-test-smoke-20260818.md)；该摘要明确区分了已执行的接口闭环和仍待操作者完成的触摸屏、摄像头检查。
+| 类型 | 可保存内容 | 禁止混入内容 |
+| --- | --- | --- |
+| 可随Git发布的摘要 | 模型ID、协议、软件版本、制品哈希、测量日期、脱敏指标与报告出处 | 真实图像、embedding、模板、秘密配置、完整原始日志 |
+| [本地人工基线](manual-palm-samples/README.md) | 经用户授权的私有测试原件及元数据，受Git忽略 | Git暂存、源码归档、前端bundle、公开站点资源 |
+| 板端私有报告 | 运行输出、设备日志、逐样本结果和受控采集 | 未经授权的自动回传和公开发布 |
 
-全候选编排和开发板只读预检摘要见
-[`candidate-campaign-20260910.md`](candidate-campaign-20260910.md)。该摘要包含 28 项的可复现终态，以及 2026-09-11 在正确 CANN 环境完成的六个 OM 候选 10 次 ACL smoke；它仍明确区分未执行的质量、性能和设备诊断门禁。
+本地基线README说明文件布局和授权边界；验证协议与结果分别由功能文档维护。手工样本的保存路径与保留策略见[数据安全与保留](../10-data-security-and-retention.md)。
 
-机器可读的 28 项最终状态见
-[`candidate-final-status-20260911.json`](candidate-final-status-20260911.json)。其中六项为 `acl_failed`（模型 smoke 通过，但设备诊断阻断），其余为可复现的 `blocked_source`、`blocked_license` 或 `not_applicable`。
+全部Case4模型资产的公开发布范围、文件总量、HF commit和逐文件校验结果见[Hugging Face模型发布记录](hf-model-publication-20261205.md)。
 
-用户请求的通用骨干、ROI、分类器、掌静脉、生成模型和 Palm-ID 扩展测试见
-[`extended-model-campaign-20260911.md`](extended-model-campaign-20260911.md)。该报告明确区分随机权重架构 smoke、任务适配阻断和真实掌纹模型证据，不把通用 ImageNet 骨干当作可部署识别模型。
+## 报告元数据
 
-板外导出、Ascend 310B4 ATC 和纯 ACL/NumPy smoke 的研究 OM 迁移记录见
-[`om-migration-20260911.md`](om-migration-20260911.md)。其中的分类器和 ROI OM 不属于生产 embedding registry。
+独立证据应包含源码commit或离线包哈希、模型revision和制品哈希、SoC/档位、软件组合、输入协议、运行命令、退出状态、指标定义、报告路径及报告哈希。测量日期用于溯源，不设定文档有效期。
 
-所有当前板端 OM 的独立生命周期验证见
-[`om-deployment-validation-20260911.md`](om-deployment-validation-20260911.md)。该报告覆盖 6 个现有工作台 OM、6 个研究 OM 和 1 个旧别名 OM，各执行 10 次独立 ACL 进程循环，并单独记录当前 API 兼容性与尚未完成的质量准入门禁。
-
-验证通过的 13 个 OM 已同步到本地的清单见
-[`om-sync-20260911.md`](om-sync-20260911.md)。研究 OM 放在各候选目录下，未加入生产模型目录或 registry。
-
-候选模型独立运行时实验入口和 API 契约见
-[`candidate-runtime-workbench-20260911.md`](candidate-runtime-workbench-20260911.md)。
+历史文件中的旧接口和命令是当时合同，不作为运行指导；执行接口以[API合同](../03-api-contracts.md)为准。对外打包另查文件清单，不能只检查`.gitignore`。

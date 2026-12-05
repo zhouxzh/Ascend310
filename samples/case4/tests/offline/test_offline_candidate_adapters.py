@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -32,20 +33,23 @@ class OfflineCandidateRegistryTests(unittest.TestCase):
                 self.assertEqual(spec.feature_dim, 512)
                 self.assertEqual(spec.metric, "cosine")
                 self.assertTrue(spec.research_only)
-                self.assertTrue(spec.raw["offline_candidate"])
-                self.assertFalse(spec.raw["production_enabled"])
+                self.assertEqual(spec.raw["candidate_id"], candidate_id)
                 self.assertEqual(spec.path("reference_onnx").name, f"{candidate_id}.onnx")
-                self.assertEqual(spec.om_path("origin").name, f"{candidate_id}_origin.om")
+                self.assertEqual(spec.om_path("origin").name, f"{candidate_id}__8t__cann8.0.0__origin.om")
                 self.assertEqual(
                     spec.om_path("mixed_fp16").name,
-                    f"{candidate_id}_mixed_fp16.om",
+                    f"{candidate_id}__8t__cann8.0.0__mixed_fp16.om",
                 )
 
-    def test_candidate_adapter_does_not_change_production_models(self):
+    def test_task_adapted_catalog_and_offline_adapter_share_compnet_contract(self):
         registry = ModelRegistry()
-        production = {spec.id for spec in registry.all()}
-        self.assertEqual(production, {"ccnet"})
-        self.assertTrue(COMPNET_CANDIDATES.isdisjoint(production))
+        runtime_ids = {spec.id for spec in registry.all()}
+        self.assertEqual(runtime_ids, {"ccnet", *COMPNET_CANDIDATES})
+        self.assertTrue(COMPNET_CANDIDATES.issubset(runtime_ids))
+        self.assertEqual(
+            {spec.id for spec in registry.offline_models()},
+            {"compnet", "edcc"},
+        )
 
     def test_non_embedding_or_wrong_contract_candidates_are_rejected(self):
         registry = ModelRegistry()
@@ -59,7 +63,7 @@ HAS_CV2 = importlib.util.find_spec("cv2") is not None
 HAS_PANDAS = importlib.util.find_spec("pandas") is not None
 
 if HAS_CV2:
-    from tools.offline.benchmark import (
+    from palmprint_tools.offline.benchmark import (
         _benchmark_model_choices,
         _build_adapter,
         _domain_relation,
@@ -83,7 +87,7 @@ class OfflineBenchmarkAdapterTests(unittest.TestCase):
         self.assertTrue(COMPNET_CANDIDATES.issubset(choices))
         self.assertTrue({"ccnet", "compnet", "edcc"}.issubset(choices))
 
-    @patch("tools.offline.benchmark.create_adapter")
+    @patch("palmprint_tools.offline.benchmark.create_adapter")
     def test_build_adapter_uses_offline_candidate_spec(self, create_adapter):
         expected = MagicMock()
         create_adapter.return_value = expected
@@ -137,42 +141,42 @@ class OfflineBenchmarkAdapterTests(unittest.TestCase):
 
 @unittest.skipUnless(
     HAS_CV2 and HAS_PANDAS,
-    "Workbench adapter test requires the service's optional OpenCV/Pandas dependencies",
+    "Workbench task adapter tests require the service's optional OpenCV/Pandas dependencies",
 )
-class WorkbenchProductionBoundaryTests(unittest.TestCase):
+class WorkbenchTaskAdapterTests(unittest.TestCase):
     @patch("palmprint_workbench.services.workbench.create_adapter")
-    def test_candidate_is_not_resolvable_by_production_workbench(self, create_adapter):
-        adapter = MagicMock()
-        create_adapter.return_value = adapter
-        workbench = Workbench()
-        try:
-            with patch.object(workbench_service, "RELEASE_PROFILE", "production"):
-                with self.assertRaises(PermissionError):
-                    workbench.adapter("compnet_tongji_600", "npu", "mixed_fp16")
-            create_adapter.assert_not_called()
-        finally:
-            workbench.close()
-
-    @patch("palmprint_workbench.services.workbench.create_adapter")
-    def test_candidate_is_resolvable_only_in_manual_test_profile(
+    def test_embedding_candidate_uses_shared_task_adapter_resolver(
         self, create_adapter
     ):
         adapter = MagicMock()
         create_adapter.return_value = adapter
+        spec = SimpleNamespace(id="compnet_tongji_600")
         workbench = Workbench()
         try:
             with patch.object(
                 workbench_service,
-                "RELEASE_PROFILE",
-                workbench_service.MANUAL_TEST_PROFILE,
-            ):
+                "resolve_runtime_model",
+                return_value=spec,
+            ) as resolve:
                 self.assertIs(
                     workbench.adapter(
-                        "compnet_tongji_600", "npu", "mixed_fp16"
+                        "compnet_tongji_600",
+                        "npu",
+                        "mixed_fp16",
                     ),
                     adapter,
                 )
-            create_adapter.assert_called_once()
+            resolve.assert_called_once_with(
+                "compnet_tongji_600",
+                registry=workbench.registry,
+                verify_assets=True,
+            )
+            create_adapter.assert_called_once_with(
+                spec,
+                "npu",
+                "mixed_fp16",
+                threads=4,
+            )
         finally:
             workbench.close()
 

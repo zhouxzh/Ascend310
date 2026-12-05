@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.board.hf_om_publish import (
+from palmprint_tools.board.hf_om_publish import (
     AssetError,
     DEFAULT_FILES,
     make_manifest,
@@ -59,7 +59,7 @@ def test_manifest_rejects_nested_or_non_om_remote_names(tmp_path: Path) -> None:
         # Reuse the public local validator after triggering manifest parsing in
         # the same way the upload path does; a malformed remote path must never
         # be accepted as an upload target.
-        from tools.board.hf_om_publish import _load_manifest
+        from palmprint_tools.board.hf_om_publish import _load_manifest
 
         manifest_path = tmp_path / "manifest.json"
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from pathlib import Path
 import threading
 import time
@@ -20,6 +19,7 @@ import cv2
 import numpy as np
 
 from ..config import MODEL_ASSET_ROOT, ROOT
+from ..domain.registry import detect_board_environment
 from .adapters import _AclEnvironment, _acl_check, _acl_result_code
 
 
@@ -71,43 +71,55 @@ def candidate_spec(candidate_id: str) -> dict[str, Any]:
         raise KeyError(f"Unknown candidate runtime model: {candidate_id}") from exc
 
 
+def runtime_tier() -> str | None:
+    """Return the tier observed from the board, never a mode or manifest guess."""
+
+    observed = detect_board_environment()
+    return observed.compute_tier if observed.observed else None
+
+
+def runtime_cann_version() -> str | None:
+    """Return the CANN version observed with the current board identity."""
+
+    observed = detect_board_environment()
+    return observed.cann_version if observed.observed else None
+
+
 def _runtime_tier() -> str | None:
-    configured = os.environ.get("PALMPRINT_RUNTIME_TIER")
-    if configured:
-        tier = configured.strip().upper()
-        return tier if tier in {"8T", "20T"} else None
-    try:
-        payload = json.loads(
-            (ROOT / "release_manifest.json").read_text(encoding="utf-8")
-        )
-        runtime = payload.get("runtime", {})
-        tier = str(runtime.get("compute_tier") or "").strip().upper()
-        return tier if tier in {"8T", "20T"} else None
-    except (OSError, json.JSONDecodeError, TypeError, ValueError):
-        return None
+    return runtime_tier()
+
+
+def _runtime_cann_version() -> str | None:
+    return runtime_cann_version()
 
 
 def _candidate_artifact_options(
     spec: Mapping[str, Any],
+    *,
+    runtime_tier: str | None = None,
 ) -> list[Mapping[str, Any]]:
     options = [spec]
     variants = spec.get("artifact_variants", [])
     if isinstance(variants, list):
         options.extend(item for item in variants if isinstance(item, Mapping))
-    tier = _runtime_tier()
-    if tier:
-        compatible = [
-            item
-            for item in options
-            if not item.get("tier") or str(item.get("tier")).upper() == tier
-        ]
-        return compatible or options
-    return options
+    tier = _runtime_tier() if runtime_tier is None else runtime_tier
+    if not tier:
+        # A candidate OM is tied to a SoC tier.  Without an observed tier there
+        # is no safe default: selecting the first manifest entry can load a
+        # 20T artifact on an 8T board (or the reverse).
+        return []
+    return [
+        item
+        for item in options
+        if str(item.get("tier") or "").upper() == tier
+    ]
 
 
 def _candidate_asset_status_for(
     spec: Mapping[str, Any],
     artifact: Mapping[str, Any],
+    *,
+    runtime_cann: str | None,
 ) -> dict[str, Any]:
     value = artifact.get("om_path")
     expected_bytes = artifact.get("bytes")
@@ -130,6 +142,25 @@ def _candidate_asset_status_for(
         "runnable": False,
         "reason": None,
     }
+    source_revision = str(spec.get("source_revision") or "").strip()
+    if not (
+        len(source_revision) in {40, 64}
+        and all(character in "0123456789abcdef" for character in source_revision)
+    ):
+        row["status"] = "source_revision_unpinned"
+        row["reason"] = (
+            "candidate runtime source revision must be an immutable commit SHA: "
+            f"{source_revision or 'missing'}"
+        )
+        return row
+    artifact_cann = str(artifact.get("generated_cann") or spec.get("generated_cann") or "").strip()
+    if not runtime_cann or not artifact_cann or runtime_cann != artifact_cann:
+        row["status"] = "cann_mismatch"
+        row["reason"] = (
+            "candidate runtime CANN version is unknown or incompatible: "
+            f"observed={runtime_cann or 'unknown'}, expected={artifact_cann or 'unknown'}"
+        )
+        return row
     if not isinstance(value, str) or not value:
         row["reason"] = "candidate runtime entry has no OM path"
         return row
@@ -201,10 +232,35 @@ def _candidate_asset_status_for(
 def candidate_asset_status(spec: Mapping[str, Any]) -> dict[str, Any]:
     """Return cached integrity for the first matching tier artifact variant."""
 
+    runtime_tier = _runtime_tier()
+    runtime_cann = _runtime_cann_version()
+    artifacts = _candidate_artifact_options(spec, runtime_tier=runtime_tier)
+    if not artifacts:
+        return {
+            "path": None,
+            "bytes": None,
+            "sha256": None,
+            "actual_bytes": None,
+            "actual_sha256": None,
+            "exists": False,
+            "file_present": False,
+            "size_match": False,
+            "hash_match": False,
+            "kind": "om",
+            "tier": runtime_tier,
+            "precision": "mixed_fp16",
+            "status": "tier_mismatch",
+            "available": False,
+            "runnable": False,
+            "reason": (
+                "candidate runtime has no OM artifact for the observed "
+                f"{runtime_tier or 'unknown'} tier"
+            ),
+        }
     best: dict[str, Any] | None = None
     best_score = -1
-    for artifact in _candidate_artifact_options(spec):
-        row = _candidate_asset_status_for(spec, artifact)
+    for artifact in artifacts:
+        row = _candidate_asset_status_for(spec, artifact, runtime_cann=runtime_cann)
         if row["available"]:
             return row
         score = (
@@ -224,6 +280,8 @@ def verify_candidate_asset(spec: Mapping[str, Any]) -> Path:
     status = candidate_asset_status(spec)
     value = status.get("path")
     if not status["available"]:
+        if status["status"] == "tier_mismatch":
+            raise ValueError(str(status["reason"]))
         if not status["file_present"]:
             raise FileNotFoundError(str(status["reason"]))
         raise ValueError(str(status["reason"]))
@@ -267,6 +325,23 @@ def _preprocess(image: np.ndarray, kind: str, shape: tuple[int, ...]) -> np.ndar
         resized = cv2.resize(gray, (width, height), interpolation=cv2.INTER_AREA)
         tensor = resized.astype(np.float32) / 255.0
         return np.ascontiguousarray(tensor[None, None, :, :], dtype=np.float32)
+    if kind == "rgb_roi":
+        # The palm/reject OM contract is BGR LetterBox, not a resized palmprint
+        # ROI. Preserve the full detector crop and pad it before normalization.
+        source_height, source_width = rgb.shape[:2]
+        scale = min(width / source_width, height / source_height)
+        resized_width = max(1, min(width, int(round(source_width * scale))))
+        resized_height = max(1, min(height, int(round(source_height * scale))))
+        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        resized = cv2.resize(bgr, (resized_width, resized_height), interpolation=cv2.INTER_AREA)
+        letterboxed = np.zeros((height, width, 3), dtype=np.float32)
+        top = (height - resized_height) // 2
+        left = (width - resized_width) // 2
+        letterboxed[top:top + resized_height, left:left + resized_width] = resized.astype(np.float32)
+        tensor = (letterboxed - np.asarray([103.53, 116.28, 123.675], dtype=np.float32)) / np.asarray(
+            [57.375, 57.12, 58.395], dtype=np.float32
+        )
+        return np.ascontiguousarray(np.transpose(tensor, (2, 0, 1))[None, :, :, :], dtype=np.float32)
     resized = cv2.resize(rgb, (width, height), interpolation=cv2.INTER_AREA)
     tensor = resized.astype(np.float32) / 255.0
     tensor = (tensor - np.asarray([0.485, 0.456, 0.406], dtype=np.float32)) / np.asarray(
@@ -627,6 +702,11 @@ class _CandidateRunner:
 
 _RETAINED_RUNNERS: dict[int, _CandidateRunner] = {}
 _RETAINED_RUNNERS_LOCK = threading.RLock()
+# Live palm-gate classifiers are loaded once and reused for each analysed
+# camera frame.  They are distinct from failed-cleanup retention above: cached
+# runners are healthy, serialised by the caller, and released at service stop.
+_LIVE_CANDIDATE_RUNNERS: dict[str, _CandidateRunner] = {}
+_LIVE_CANDIDATE_RUNNERS_LOCK = threading.RLock()
 
 
 def _retain_candidate_runner(runner: _CandidateRunner) -> None:
@@ -676,13 +756,17 @@ def _close_candidate_runner(
 
 
 def cleanup_candidate_runners(*, attempts: int = 3) -> dict[str, Any]:
-    """Retry every failed candidate runner before process ACL shutdown."""
+    """Release cached live and failed candidate runners before ACL shutdown."""
 
+    with _LIVE_CANDIDATE_RUNNERS_LOCK:
+        live = list(_LIVE_CANDIDATE_RUNNERS.values())
+        _LIVE_CANDIDATE_RUNNERS.clear()
     with _RETAINED_RUNNERS_LOCK:
         retained = list(_RETAINED_RUNNERS.values())
-    failures: list[dict[str, Any]] = []
+    runners = list({id(runner): runner for runner in [*live, *retained]}.values())
+    failures: list[int] = []
     diagnostics: list[dict[str, Any]] = []
-    for runner in retained:
+    for runner in runners:
         result = _close_candidate_runner(runner, attempts=attempts)
         diagnostics.append(
             {
@@ -699,7 +783,8 @@ def cleanup_candidate_runners(*, attempts: int = 3) -> dict[str, Any]:
     return {
         "ok": not failures and remaining == 0,
         "status": "released" if not failures and remaining == 0 else "retained",
-        "attempted": len(retained),
+        "attempted": len(runners),
+        "live_cached": len(live),
         "failed_runner_ids": failures,
         "remaining": remaining,
         "diagnostics": diagnostics,
@@ -744,6 +829,73 @@ def _output_summary(spec: Mapping[str, Any], outputs: list[np.ndarray]) -> dict[
         if len(vectors) == 2 and np.linalg.norm(vectors[0]) > 0 and np.linalg.norm(vectors[1]) > 0:
             summary["cosine_similarity"] = float(np.dot(vectors[0], vectors[1]) / (np.linalg.norm(vectors[0]) * np.linalg.norm(vectors[1])))
     return summary
+
+
+def run_live_candidate(candidate_id: str, image: np.ndarray) -> dict[str, Any]:
+    """Run a cached single-image candidate for a serialised live camera frame.
+
+    The live API holds its workbench execution lock while calling this function,
+    so one runner never receives concurrent datasets.  Keeping its model and
+    device buffers alive removes per-frame ACL load/unload overhead without
+    changing the declared preprocessing or output contract.
+    """
+
+    with _RETAINED_RUNNERS_LOCK:
+        retained_count = len(_RETAINED_RUNNERS)
+    if retained_count:
+        raise RuntimeError(
+            f"{retained_count} candidate runner(s) retained after cleanup failure; "
+            "new candidate execution is disabled until process restart"
+        )
+    spec = candidate_spec(candidate_id)
+    if spec.get("input_kind") == "rgb_pair":
+        raise ValueError("live candidate runner supports exactly one image input")
+    artifact_status = candidate_asset_status(spec)
+    path = verify_candidate_asset(spec)
+    input_shape = tuple(int(item) for item in spec.get("input_shape") or ())
+    if not input_shape:
+        raise ValueError("candidate input shape is unavailable")
+    values = [_preprocess(image, str(spec["input_kind"]), input_shape)]
+    with _LIVE_CANDIDATE_RUNNERS_LOCK:
+        runner = _LIVE_CANDIDATE_RUNNERS.get(candidate_id)
+        if runner is None or runner.closed:
+            runner = _CandidateRunner(path)
+            actual_input_shapes = [tuple(shape) for shape in runner.input_shapes]
+            if actual_input_shapes != [input_shape]:
+                cleanup = _close_candidate_runner(runner, attempts=3)
+                raise ValueError(
+                    f"candidate input contract mismatch: manifest {[input_shape]}, "
+                    f"OM {actual_input_shapes}; cleanup={cleanup['ok']}"
+                )
+            _LIVE_CANDIDATE_RUNNERS[candidate_id] = runner
+        try:
+            started = time.perf_counter_ns()
+            outputs = runner.run(values)
+            result = {
+                "candidate_id": candidate_id,
+                "display_name": spec["display_name"],
+                "task_type": spec["task_type"],
+                "modality": spec["modality"],
+                "backend": "npu",
+                "precision": artifact_status.get("precision") or "mixed_fp16",
+                "tier": artifact_status.get("tier"),
+                "om_path": artifact_status["path"],
+                "om_bytes": artifact_status["bytes"],
+                "om_sha256": artifact_status["sha256"],
+                "input_shapes": [list(item.shape) for item in values],
+                "inference_ms": float(runner.last_inference_ms),
+                "total_ms": (time.perf_counter_ns() - started) / 1e6,
+                "cached": True,
+                **_output_summary(spec, outputs),
+            }
+            if not result["output_finite"]:
+                raise ValueError("candidate output contains NaN or infinity")
+            return result
+        except BaseException:
+            if _LIVE_CANDIDATE_RUNNERS.get(candidate_id) is runner:
+                _LIVE_CANDIDATE_RUNNERS.pop(candidate_id, None)
+            _close_candidate_runner(runner, attempts=3)
+            raise
 
 
 def run_candidate(candidate_id: str, image: np.ndarray, reference: np.ndarray | None = None) -> dict[str, Any]:
@@ -813,5 +965,6 @@ __all__ = [
     "candidate_specs",
     "cleanup_candidate_runners",
     "run_candidate",
+    "run_live_candidate",
     "verify_candidate_asset",
 ]

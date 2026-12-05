@@ -1,0 +1,303 @@
+{
+  "schema_version": 1,
+  "kind": "case4_dualboard_minimal_cann8_om_inventory",
+  "artifact_count": 6,
+  "filename_contract": "<model-id>_<8t|20t>_cann8.0_mixed_fp16.om",
+  "filename_precision_note": "mixed_fp16 is the local filename category; actual ATC precision mode is allow_mix_precision.",
+  "source_policy": "operator-authorized local offline debug deployment; files were generated on the named target boards from hash-verified local ONNX inputs.",
+  "admission_boundary": "ATC and deterministic ACL smoke passed. ONNX numerical equivalence, camera task quality, palm gate quality, template matching quality, and long-run performance remain untested.",
+  "artifacts": [
+    {
+      "model_id": "ccnet",
+      "tier": "8t",
+      "soc": "Ascend 310B4",
+      "cann": "8.0.0",
+      "filename": "ccnet_8t_cann8.0_mixed_fp16.om",
+      "bytes": 131877397,
+      "sha256": "7e62ead3b7ebfd285135911e182d1e6fd0548d6023d264f35bbaa7f791a22dec",
+      "atc_status": "observed_pass_atc",
+      "atc_precision_mode": "allow_mix_precision",
+      "input_shape": "input:1,1,128,128",
+      "acl_status": "observed_pass_acl_smoke",
+      "acl_execute_ms": 42.568206999931135,
+      "acl_outputs": [
+        {
+          "shape": [
+            1,
+            2048
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "4ec6366b0d9f496d66d3490f133bf6ffd1a0e6f54a6467dbc0ada72447fc222e"
+        }
+      ]
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-m-416",
+      "tier": "8t",
+      "soc": "Ascend 310B4",
+      "cann": "8.0.0",
+      "filename": "picodet-letterbox-picodet-m-416_8t_cann8.0_mixed_fp16.om",
+      "bytes": 14663822,
+      "sha256": "e0ecb2920a9d36e270edb290d85c0eef1d33b3887ba7b54bd277aeb9d043f799",
+      "atc_status": "observed_pass_atc",
+      "atc_precision_mode": "allow_mix_precision",
+      "input_shape": "image:1,3,416,416",
+      "acl_status": "observed_pass_acl_smoke",
+      "acl_execute_ms": 26.283723000233294,
+      "acl_outputs": [
+        {
+          "shape": [
+            1,
+            2704,
+            1
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "e5f36ee957cab203dcfd7c7034746c708abe3a436a287ca177a6dc58727e584a"
+        },
+        {
+          "shape": [
+            1,
+            676,
+            1
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "a438f1250b9f79d42dc331f7cd9cb0ab359c7bc4ff8dc07b4233adf8b6366d49"
+        },
+        {
+          "shape": [
+            1,
+            169,
+            1
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "274260ed4a10698552ef79fea550907d2438db2d6818eb5d107b1646ee1c0283"
+        },
+        {
+          "shape": [
+            1,
+            49,
+            1
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "5e5250e19d3a5d58dda4ef5a880a1a8eb5d7160a3de5df5bf04a844468b0045b"
+        },
+        {
+          "shape": [
+            1,
+            2704,
+            32
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "cea804e4dcc693958264f456b583c747f18982feb52de238f77998d28d3c9a73"
+        },
+        {
+          "shape": [
+            1,
+            676,
+            32
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "2e21a4dec5efe17827d4469ce6b70a5e803a780cd85823090ab360d0d8d0dc22"
+        },
+        {
+          "shape": [
+            1,
+            169,
+            32
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "48a3f90c4d6d15683775236d78ead12e4facaee4a19c4efa3a4f014a0e7cb26c"
+        },
+        {
+          "shape": [
+            1,
+            49,
+            32
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "574860ab988bb7146f6439e6102926e87e7d129dcec81490b48f9db2bd8b695b"
+        }
+      ]
+    },
+    {
+      "model_id": "palm-reject-efficientnet-b0",
+      "tier": "8t",
+      "soc": "Ascend 310B4",
+      "cann": "8.0.0",
+      "filename": "palm-reject-efficientnet-b0_8t_cann8.0_mixed_fp16.om",
+      "bytes": 14658484,
+      "sha256": "c83c86e24dfa0b6a3c5818376c02bdd337662e830cc1b554ec684f43deb0ec64",
+      "atc_status": "observed_pass_atc",
+      "atc_precision_mode": "allow_mix_precision",
+      "input_shape": "images:1,3,416,416",
+      "acl_status": "observed_pass_acl_smoke",
+      "acl_execute_ms": 33.698291999826324,
+      "acl_outputs": [
+        {
+          "shape": [
+            1,
+            2
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "12d311a9aed77cfa9a146cff88b48b2b771c4dddbe911b1de9dbbbec9a5e956f"
+        }
+      ]
+    },
+    {
+      "model_id": "ccnet",
+      "tier": "20t",
+      "soc": "Ascend 310B1",
+      "cann": "8.0.0",
+      "filename": "ccnet_20t_cann8.0_mixed_fp16.om",
+      "bytes": 131877400,
+      "sha256": "181278e56496c6340e8f6a2649949d96c74938801ee2d5432d71f7c44cef2a98",
+      "atc_status": "observed_pass_atc",
+      "atc_precision_mode": "allow_mix_precision",
+      "input_shape": "input:1,1,128,128",
+      "acl_status": "observed_pass_acl_smoke",
+      "acl_execute_ms": 31.647958999201364,
+      "acl_outputs": [
+        {
+          "shape": [
+            1,
+            2048
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "611238c7d0a75986bc5eb1c412590b57061173df7092b46557733eaa0d572aa8"
+        }
+      ]
+    },
+    {
+      "model_id": "picodet-letterbox-picodet-m-416",
+      "tier": "20t",
+      "soc": "Ascend 310B1",
+      "cann": "8.0.0",
+      "filename": "picodet-letterbox-picodet-m-416_20t_cann8.0_mixed_fp16.om",
+      "bytes": 14663825,
+      "sha256": "db82efe7c78f126257173669c4239986edbc607281065a625f60d6eb791e5dd0",
+      "atc_status": "observed_pass_atc",
+      "atc_precision_mode": "allow_mix_precision",
+      "input_shape": "image:1,3,416,416",
+      "acl_status": "observed_pass_acl_smoke",
+      "acl_execute_ms": 25.506473999485024,
+      "acl_outputs": [
+        {
+          "shape": [
+            1,
+            2704,
+            1
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "e5f36ee957cab203dcfd7c7034746c708abe3a436a287ca177a6dc58727e584a"
+        },
+        {
+          "shape": [
+            1,
+            676,
+            1
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "a438f1250b9f79d42dc331f7cd9cb0ab359c7bc4ff8dc07b4233adf8b6366d49"
+        },
+        {
+          "shape": [
+            1,
+            169,
+            1
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "274260ed4a10698552ef79fea550907d2438db2d6818eb5d107b1646ee1c0283"
+        },
+        {
+          "shape": [
+            1,
+            49,
+            1
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "5e5250e19d3a5d58dda4ef5a880a1a8eb5d7160a3de5df5bf04a844468b0045b"
+        },
+        {
+          "shape": [
+            1,
+            2704,
+            32
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "cea804e4dcc693958264f456b583c747f18982feb52de238f77998d28d3c9a73"
+        },
+        {
+          "shape": [
+            1,
+            676,
+            32
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "2e21a4dec5efe17827d4469ce6b70a5e803a780cd85823090ab360d0d8d0dc22"
+        },
+        {
+          "shape": [
+            1,
+            169,
+            32
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "48a3f90c4d6d15683775236d78ead12e4facaee4a19c4efa3a4f014a0e7cb26c"
+        },
+        {
+          "shape": [
+            1,
+            49,
+            32
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "574860ab988bb7146f6439e6102926e87e7d129dcec81490b48f9db2bd8b695b"
+        }
+      ]
+    },
+    {
+      "model_id": "palm-reject-efficientnet-b0",
+      "tier": "20t",
+      "soc": "Ascend 310B1",
+      "cann": "8.0.0",
+      "filename": "palm-reject-efficientnet-b0_20t_cann8.0_mixed_fp16.om",
+      "bytes": 14658487,
+      "sha256": "9b6f2c275b7803f3a09f99dc7d4a0710959097fb6154b472b410f6d679b67c89",
+      "atc_status": "observed_pass_atc",
+      "atc_precision_mode": "allow_mix_precision",
+      "input_shape": "images:1,3,416,416",
+      "acl_status": "observed_pass_acl_smoke",
+      "acl_execute_ms": 25.153767000119842,
+      "acl_outputs": [
+        {
+          "shape": [
+            1,
+            2
+          ],
+          "dtype": "float32",
+          "finite": true,
+          "sha256": "12d311a9aed77cfa9a146cff88b48b2b771c4dddbe911b1de9dbbbec9a5e956f"
+        }
+      ]
+    }
+  ]
+}

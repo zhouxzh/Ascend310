@@ -1,0 +1,272 @@
+{
+  "model_id": "compnet_iitd_460",
+  "precision": "mixed_fp16",
+  "image": "/home/HwHiAiUser/Documents/Ascend310/workspaces/case4/ccnet-onnx-8t-20261113/inputs/synthetic_roi.pgm",
+  "contains_biometric_data": false,
+  "cycles_requested": 10,
+  "runtime_policy": "shared_runtime_until_probe_end",
+  "started_at": "2026-11-30T17:23:52.579+08:00",
+  "cycles": [
+    {
+      "cycle": 1,
+      "started_at": "2026-11-30T17:23:52.579+08:00",
+      "before_create": {
+        "initialized": false,
+        "owns_runtime": false,
+        "device_set": false,
+        "device_reset": false,
+        "active_runners": 0,
+        "last_shutdown": null,
+        "recent_events": []
+      },
+      "inference_error": "RuntimeError: acl.rt.set_device failed: 507033",
+      "before_close": {
+        "initialized": false,
+        "owns_runtime": false,
+        "device_set": false,
+        "device_reset": false,
+        "active_runners": 0,
+        "last_shutdown": null,
+        "recent_events": [
+          {
+            "timestamp": "2026-11-30T17:23:53+0800",
+            "phase": "acl_init",
+            "ok": true,
+            "return_code": 0,
+            "ownership": "process"
+          },
+          {
+            "timestamp": "2026-11-30T17:23:53+0800",
+            "phase": "acl_set_device",
+            "ok": false,
+            "error": "RuntimeError: acl.rt.set_device failed: 507033"
+          },
+          {
+            "timestamp": "2026-11-30T17:23:53+0800",
+            "phase": "acl_finalize_after_set_device_failure",
+            "ok": true,
+            "return_code": 0
+          }
+        ]
+      },
+      "adapter_close": {
+        "ok": true,
+        "runner": []
+      },
+      "after_runner_close": {
+        "initialized": false,
+        "owns_runtime": false,
+        "device_set": false,
+        "device_reset": false,
+        "active_runners": 0,
+        "last_shutdown": null,
+        "recent_events": [
+          {
+            "timestamp": "2026-11-30T17:23:53+0800",
+            "phase": "acl_init",
+            "ok": true,
+            "return_code": 0,
+            "ownership": "process"
+          },
+          {
+            "timestamp": "2026-11-30T17:23:53+0800",
+            "phase": "acl_set_device",
+            "ok": false,
+            "error": "RuntimeError: acl.rt.set_device failed: 507033"
+          },
+          {
+            "timestamp": "2026-11-30T17:23:53+0800",
+            "phase": "acl_finalize_after_set_device_failure",
+            "ok": true,
+            "return_code": 0
+          }
+        ]
+      },
+      "before_runtime_shutdown": {
+        "initialized": false,
+        "owns_runtime": false,
+        "device_set": false,
+        "device_reset": false,
+        "active_runners": 0,
+        "last_shutdown": null,
+        "recent_events": [
+          {
+            "timestamp": "2026-11-30T17:23:53+0800",
+            "phase": "acl_init",
+            "ok": true,
+            "return_code": 0,
+            "ownership": "process"
+          },
+          {
+            "timestamp": "2026-11-30T17:23:53+0800",
+            "phase": "acl_set_device",
+            "ok": false,
+            "error": "RuntimeError: acl.rt.set_device failed: 507033"
+          },
+          {
+            "timestamp": "2026-11-30T17:23:53+0800",
+            "phase": "acl_finalize_after_set_device_failure",
+            "ok": true,
+            "return_code": 0
+          }
+        ]
+      },
+      "after_runtime_shutdown": {
+        "ok": true,
+        "status": "deferred_until_probe_end",
+        "runtime": {
+          "initialized": false,
+          "owns_runtime": false,
+          "device_set": false,
+          "device_reset": false,
+          "active_runners": 0,
+          "last_shutdown": null,
+          "recent_events": [
+            {
+              "timestamp": "2026-11-30T17:23:53+0800",
+              "phase": "acl_init",
+              "ok": true,
+              "return_code": 0,
+              "ownership": "process"
+            },
+            {
+              "timestamp": "2026-11-30T17:23:53+0800",
+              "phase": "acl_set_device",
+              "ok": false,
+              "error": "RuntimeError: acl.rt.set_device failed: 507033"
+            },
+            {
+              "timestamp": "2026-11-30T17:23:53+0800",
+              "phase": "acl_finalize_after_set_device_failure",
+              "ok": true,
+              "return_code": 0
+            }
+          ]
+        }
+      },
+      "finished_at": "2026-11-30T17:23:53.807+08:00"
+    }
+  ],
+  "before_runtime_shutdown_final": {
+    "initialized": false,
+    "owns_runtime": false,
+    "device_set": false,
+    "device_reset": false,
+    "active_runners": 0,
+    "last_shutdown": null,
+    "recent_events": [
+      {
+        "timestamp": "2026-11-30T17:23:53+0800",
+        "phase": "acl_init",
+        "ok": true,
+        "return_code": 0,
+        "ownership": "process"
+      },
+      {
+        "timestamp": "2026-11-30T17:23:53+0800",
+        "phase": "acl_set_device",
+        "ok": false,
+        "error": "RuntimeError: acl.rt.set_device failed: 507033"
+      },
+      {
+        "timestamp": "2026-11-30T17:23:53+0800",
+        "phase": "acl_finalize_after_set_device_failure",
+        "ok": true,
+        "return_code": 0
+      }
+    ]
+  },
+  "before_runtime_shutdown": {
+    "initialized": false,
+    "owns_runtime": false,
+    "device_set": false,
+    "device_reset": false,
+    "active_runners": 0,
+    "last_shutdown": null,
+    "recent_events": [
+      {
+        "timestamp": "2026-11-30T17:23:53+0800",
+        "phase": "acl_init",
+        "ok": true,
+        "return_code": 0,
+        "ownership": "process"
+      },
+      {
+        "timestamp": "2026-11-30T17:23:53+0800",
+        "phase": "acl_set_device",
+        "ok": false,
+        "error": "RuntimeError: acl.rt.set_device failed: 507033"
+      },
+      {
+        "timestamp": "2026-11-30T17:23:53+0800",
+        "phase": "acl_finalize_after_set_device_failure",
+        "ok": true,
+        "return_code": 0
+      }
+    ]
+  },
+  "after_runtime_shutdown_final": {
+    "timestamp": "2026-11-30T17:23:53+0800",
+    "initialized": false,
+    "owns_runtime": false,
+    "active_runners": 0,
+    "steps": [],
+    "ok": true,
+    "status": "not_initialized"
+  },
+  "after_runtime_shutdown": {
+    "timestamp": "2026-11-30T17:23:53+0800",
+    "initialized": false,
+    "owns_runtime": false,
+    "active_runners": 0,
+    "steps": [],
+    "ok": true,
+    "status": "not_initialized"
+  },
+  "finished_at": "2026-11-30T17:23:53.807+08:00",
+  "status": "failed",
+  "failures": 1,
+  "final_runtime": {
+    "initialized": false,
+    "owns_runtime": false,
+    "device_set": false,
+    "device_reset": false,
+    "active_runners": 0,
+    "last_shutdown": {
+      "timestamp": "2026-11-30T17:23:53+0800",
+      "initialized": false,
+      "owns_runtime": false,
+      "active_runners": 0,
+      "steps": [],
+      "ok": true,
+      "status": "not_initialized"
+    },
+    "recent_events": [
+      {
+        "timestamp": "2026-11-30T17:23:53+0800",
+        "phase": "acl_init",
+        "ok": true,
+        "return_code": 0,
+        "ownership": "process"
+      },
+      {
+        "timestamp": "2026-11-30T17:23:53+0800",
+        "phase": "acl_set_device",
+        "ok": false,
+        "error": "RuntimeError: acl.rt.set_device failed: 507033"
+      },
+      {
+        "timestamp": "2026-11-30T17:23:53+0800",
+        "phase": "acl_finalize_after_set_device_failure",
+        "ok": true,
+        "return_code": 0
+      },
+      {
+        "timestamp": "2026-11-30T17:23:53+0800",
+        "phase": "runtime_shutdown",
+        "ok": true,
+        "status": "not_initialized"
+      }
+    ]
+  }
+}

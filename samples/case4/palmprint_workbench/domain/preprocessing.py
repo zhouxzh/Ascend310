@@ -107,10 +107,16 @@ class PalmPreprocessor:
             return RoiResult(False, roi=roi, preview=preview, reason="图像过曝或欠曝比例过高", quality=quality, geometry=geometry, pipeline_id="fixed_guide_v1")
         return RoiResult(True, roi=roi, preview=preview, quality=quality, geometry=geometry, pipeline_id="fixed_guide_v1")
 
-    def extract_box(self, image_rgb: np.ndarray, xyxy: tuple[float, float, float, float]) -> RoiResult:
+    def extract_hand_box_rgb(
+        self,
+        image_rgb: np.ndarray,
+        xyxy: tuple[float, float, float, float],
+    ) -> tuple[np.ndarray | None, dict[str, Any], str]:
+        """Return the untouched RGB detector crop for palm/back classification."""
+
         error = self._validate_image(image_rgb)
         if error:
-            return RoiResult(False, reason=error)
+            return None, {}, error
         height, width = image_rgb.shape[:2]
         x1, y1, x2, y2 = xyxy
         left, top = max(0, int(np.floor(x1))), max(0, int(np.floor(y1)))
@@ -125,17 +131,29 @@ class PalmPreprocessor:
             "pipeline_id": ROI_PIPELINE_ID,
         }
         if right - left < 16 or bottom - top < 16:
-            return RoiResult(False, reason="手掌检测框过小", geometry=geometry)
-        gray = cv2.cvtColor(np.ascontiguousarray(image_rgb[top:bottom, left:right, :3], dtype=np.uint8), cv2.COLOR_RGB2GRAY)
+            return None, geometry, "手掌检测框过小"
+        crop = np.ascontiguousarray(
+            image_rgb[top:bottom, left:right, :3],
+            dtype=np.uint8,
+        )
+        return crop, geometry, ""
+
+    def extract_box(self, image_rgb: np.ndarray, xyxy: tuple[float, float, float, float]) -> RoiResult:
+        hand_rgb, geometry, error = self.extract_hand_box_rgb(image_rgb, xyxy)
+        if error or hand_rgb is None:
+            return RoiResult(False, reason=error or "手掌检测框无效", geometry=geometry)
+        gray = cv2.cvtColor(hand_rgb, cv2.COLOR_RGB2GRAY)
         roi = cv2.resize(gray, (self.roi_size, self.roi_size), interpolation=cv2.INTER_AREA)
         sharpness = self._sharpness(roi)
         brightness = float(np.mean(roi))
         clipped_low = float(np.mean(roi <= 4))
         clipped_high = float(np.mean(roi >= 251))
+        bbox = geometry["bbox_xyxy"]
+        frame_height, frame_width = image_rgb.shape[:2]
         quality = {"sharpness": sharpness, "brightness": brightness,
                    "contrast": float(np.std(roi)), "clipped_low_ratio": clipped_low,
                    "clipped_high_ratio": clipped_high,
-                   "roi_area_ratio": float((right - left) * (bottom - top) / (width * height))}
+                   "roi_area_ratio": float((bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) / (frame_width * frame_height))}
         reason = ""
         if sharpness < MIN_SHARPNESS:
             reason = f"图像清晰度不足：{sharpness:.1f}"

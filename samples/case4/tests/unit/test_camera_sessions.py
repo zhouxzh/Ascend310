@@ -21,6 +21,7 @@ class _FakeCamera:
         self.device = str(device)
         self.width = width
         self.height = height
+        self.fps = fps
         self.closed = False
         self.is_open = True
         self.fail_next = bool(type(self).fail_once)
@@ -50,6 +51,8 @@ class CameraSessionTests(unittest.TestCase):
         workbench.camera_lock = threading.RLock()
         workbench.cameras = {}
         workbench.camera_sessions = {}
+        workbench.live_stream_lock = threading.RLock()
+        workbench.live_streams = {}
         workbench._state_lock = threading.RLock()
         workbench._closing = False
         return workbench
@@ -78,6 +81,22 @@ class CameraSessionTests(unittest.TestCase):
             self.assertFalse(camera.closed)
             workbench.close_cameras(device="/dev/video0", session="new")
             self.assertTrue(camera.closed)
+
+    def test_capture_rate_selects_a_separate_camera_contract(self):
+        workbench = self.make_workbench()
+        with patch("palmprint_workbench.services.workbench.CameraCapture", _FakeCamera):
+            workbench.open_camera_session("/dev/video0", 1280, 720, "session")
+            workbench.capture_camera_frame(
+                "/dev/video0", 1280, 720, session="session", fps=4.0
+            )
+            workbench.capture_camera_frame(
+                "/dev/video0", 1280, 720, session="session", fps=30.0
+            )
+        self.assertEqual(len(_FakeCamera.created), 2)
+        self.assertEqual(
+            sorted(camera.fps for camera in _FakeCamera.created),
+            [4.0, 30.0],
+        )
 
     def test_failed_read_reopens_one_fresh_handle(self):
         workbench = self.make_workbench()

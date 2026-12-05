@@ -113,6 +113,7 @@ class CameraFrame:
     physical_id: str = ""
     modality: str = "palmprint"
     spectrum: str = "visible"
+    capture_fps: float | None = None
 
 
 def _is_video_capture_node(path: Path) -> bool:
@@ -401,9 +402,15 @@ class CameraCapture:
                 self.close()
                 raise CameraError(f"Resolution negotiation failed: requested {self.width}x{self.height}, actual {actual}")
             frame_format = "unknown"
+            capture_fps: float | None = None
             if hasattr(self._capture, "get"):
                 value = int(self._capture.get(cv2.CAP_PROP_FOURCC))
                 frame_format = "".join(chr((value >> (8 * index)) & 255) for index in range(4)).strip("\x00") or "unknown"
+                try:
+                    negotiated_fps = float(self._capture.get(cv2.CAP_PROP_FPS))
+                    capture_fps = negotiated_fps if negotiated_fps > 0 else None
+                except Exception:
+                    capture_fps = None
             jpeg = b""
             if encode_jpeg:
                 encoded, encoded_jpeg = cv2.imencode(
@@ -418,6 +425,7 @@ class CameraCapture:
                 timestamp_ns=time.time_ns(),
                 device=self.device_label,
                 frame_format=frame_format,
+                capture_fps=capture_fps,
             )
 
     def capture_rgb(self) -> np.ndarray:

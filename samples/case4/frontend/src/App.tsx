@@ -9,6 +9,7 @@ import {
   ChevronRight,
   CircleHelp,
   Database,
+  FileDown,
   FileImage,
   ScanSearch,
   Fingerprint,
@@ -22,6 +23,7 @@ import {
   Monitor,
   Play,
   RefreshCw,
+  Save,
   ScanLine,
   Settings2,
   ShieldCheck,
@@ -37,9 +39,14 @@ import type {
   CandidateInventoryData,
   CandidateRunResult,
   CameraDevice,
+  ComparisonRow,
+  ComparisonTask,
+  DatasetOption,
   DetectorOption,
   EnrollmentSession,
   HealthStatus,
+  LiveCameraAnalysisResult,
+  ManualPalmSampleResult,
   ModelInventoryData,
   ModelInventoryItem,
   ModelOption,
@@ -47,12 +54,15 @@ import type {
   RecognitionConfig,
   RecognitionHand,
   RecognitionResult,
-  ReleaseProfile,
   SystemItem,
   SystemStatus,
   TemplateItem,
 } from "./lib/types";
-import { isAcceptedIdentity } from "./lib/types";
+import {
+  hasIdentityThresholdMetadata,
+  isAcceptedIdentity,
+  isFailClosedIdentity,
+} from "./lib/types";
 import { Drawer } from "./components/Drawer";
 import { ImageStage } from "./components/ImageStage";
 import { LatencyChart } from "./components/LatencyChart";
@@ -65,6 +75,7 @@ import {
   SelectField,
   StatusPill,
   TextField,
+  Toggle,
   toneForStatus,
 } from "./components/ui";
 
@@ -77,8 +88,7 @@ const EMPTY_BOOTSTRAP: BootstrapData = {
   detectors: [],
   candidates: [],
   datasets: [],
-  manualTestPendingModelIds: [],
-  defaults: { modelId: "", detectorId: "", palmGateId: "", backend: "npu", precision: "mixed_fp16", threshold: 0.75, cameraResolution: "1280x720" },
+  defaults: { modelId: "", detectorId: "", palmGateId: "", backend: "npu", precision: "mixed_fp16", threshold: 0.75, thresholdSource: "teaching_default_uncalibrated", thresholdCalibrated: false, usePalmGate: true, palmGateThreshold: 0.5, palmGateThresholdSource: "teaching_default_uncalibrated", cameraResolution: "1280x720" },
 };
 
 const EMPTY_CANDIDATE_INVENTORY: CandidateInventoryData = {
@@ -86,45 +96,49 @@ const EMPTY_CANDIDATE_INVENTORY: CandidateInventoryData = {
   activeCandidateIds: [],
   archivedCandidateIds: [],
   archivedCount: 0,
-  manualTestModelIds: [],
 };
 
 const EMPTY_MODEL_INVENTORY: ModelInventoryData = {
   items: [],
-  manualTestModelIds: [],
   archivedCandidateIds: [],
   archivedCount: 0,
 };
 
-const currentProfile = (profile?: ReleaseProfile): ReleaseProfile =>
-  profile === "manual_test" ? "manual_test" : "production";
-
-const modelDisabledReason = (model: ModelOption, profile?: ReleaseProfile): string | undefined => {
-  if (model.usableForRecognition !== true) return model.eligibilityReason || model.admissionReasons[0] || "模型不可运行";
-  if (!model.availableBackends.includes("npu")) return "未声明可用的 NPU 运行时";
-  if (model.conversionOnly) return model.eligibilityReason || "仅用于转换验证";
-  if (currentProfile(profile) === "production") {
-    if (model.productionEnabled === false || model.manualTestPending) return model.eligibilityReason || "未获得生产准入";
-    if (model.admissionStatus && !["admitted", "production", "ready"].includes(model.admissionStatus.toLowerCase())) {
-      return model.admissionReasons[0] || `准入状态：${model.admissionStatus}`;
-    }
+const modelDisabledReason = (model: ModelOption, inventory: ModelInventoryData): string | undefined => {
+  if (model.usableForRecognition !== true) {
+    return model.runtimeReason || model.eligibilityReason || "任务适配未声明可运行";
   }
+  if (model.taskType && model.taskType !== "embedding") return "任务适配不匹配";
+  if (model.modality && !["palmprint", "palm"].includes(model.modality.toLowerCase())) {
+    return "输入模态不匹配";
+  }
+  if (!model.availableBackends.includes("npu")) return "未声明可用的 NPU 运行时";
+  if (!model.precisionOptions.includes("mixed_fp16")) return "未声明 mixed_fp16 资产";
+  if (model.conversionOnly) return model.eligibilityReason || "资产仅用于转换验证";
+  const inventoryItem = inventory.items.find((item) => item.id === model.id);
+  if (!inventoryItem) return "后端未返回模型可运行状态";
+  if (inventoryItem.taskType !== "embedding") return "模型任务与掌纹识别不匹配";
+  if (inventoryItem.modality && !["palmprint", "palm"].includes(inventoryItem.modality.toLowerCase())) {
+    return "模型模态与掌纹输入不匹配";
+  }
+  if (!inventoryItem.runnable) return inventoryItem.reasons[0] || "模型产物未通过可运行校验";
+  if (!inventoryItem.fileReady) return "未找到通过校验的可执行文件";
   return undefined;
 };
 
-const isModelSelectable = (model: ModelOption | undefined, profile?: ReleaseProfile): model is ModelOption =>
-  Boolean(model && !modelDisabledReason(model, profile));
+const isModelSelectable = (model: ModelOption | undefined, inventory: ModelInventoryData): model is ModelOption =>
+  Boolean(model && !modelDisabledReason(model, inventory));
 
 const detectorDisabledReason = (detector: DetectorOption): string | undefined =>
-  detector.available && detector.runnable !== false
+  detector.available && detector.runnable === true && detector.fileReady
     ? undefined
     : detector.reason || detector.notice || `检测器状态：${detector.catalogStatus || detector.status || "不可用"}`;
 
 const isDetectorSelectable = (detector: DetectorOption | undefined): detector is DetectorOption =>
   Boolean(detector && !detectorDisabledReason(detector));
 
-const modelOptions = (models: ModelOption[], profile?: ReleaseProfile) => models.map((model) => {
-  const reason = modelDisabledReason(model, profile);
+const modelOptions = (models: ModelOption[], inventory: ModelInventoryData) => models.map((model) => {
+  const reason = modelDisabledReason(model, inventory);
   return { value: model.id, label: reason ? `${model.displayName} · ${reason}` : model.displayName, disabled: Boolean(reason) };
 });
 
@@ -136,11 +150,13 @@ const detectorOptions = (detectors: DetectorOption[]) => detectors.map((detector
 const NAV_ITEMS: Array<{ key: PageKey; label: string; icon: typeof Activity; hint: string }> = [
   { key: "live", label: "实时识别", icon: ScanLine, hint: "上传或拍摄并匹配模板" },
   { key: "enrollment", label: "掌纹注册", icon: UserPlus, hint: "采集多张样本建立模板" },
-  { key: "evaluation", label: "模型测试", icon: BarChart3, hint: "查看全部模型、资产状态并执行manual_test候选" },
+  { key: "evaluation", label: "模型测试", icon: BarChart3, hint: "查看全部模型、资产状态并运行可执行候选" },
   { key: "system", label: "系统状态", icon: Activity, hint: "查看设备和资产健康度" },
 ];
 
 const formatMs = (value?: number) => (value === undefined ? "--" : `${value.toFixed(1)} ms`);
+const formatQuality = (value: unknown, digits = 1) =>
+  typeof value === "number" ? value.toFixed(digits) : "--";
 const formatDate = (value?: string) => {
   if (!value) return "--";
   const date = new Date(value);
@@ -157,7 +173,9 @@ const AUTO_PALM_RELEASE_DELTA = 6;
 const AUTO_STABLE_DELTA = 3.2;
 const AUTO_STABLE_FRAMES = 3;
 const AUTO_RELEASE_FRAMES = 3;
-const AUTO_RECOGNITION_INTERVAL_MS = 1500;
+// Each displayed live frame is the completed result of one atomic board analysis.
+// Start the next transaction immediately after the prior one settles; no requests overlap.
+const LIVE_ANALYSIS_DELAY_MS = 0;
 
 const pageFromHash = (): PageKey => {
   const value = window.location.hash.replace(/^#\/?/, "") as PageKey;
@@ -202,20 +220,6 @@ const cameraSessionKey = (session?: CameraSessionSnapshot): string =>
 
 const isAbortError = (error: unknown): boolean =>
   error instanceof DOMException && error.name === "AbortError";
-
-const boxIntersectionOverUnion = (
-  first?: [number, number, number, number],
-  second?: [number, number, number, number],
-): number => {
-  if (!first || !second) return 0;
-  const intersectionWidth = Math.max(0, Math.min(first[2], second[2]) - Math.max(first[0], second[0]));
-  const intersectionHeight = Math.max(0, Math.min(first[3], second[3]) - Math.max(first[1], second[1]));
-  const intersection = intersectionWidth * intersectionHeight;
-  if (!intersection) return 0;
-  const firstArea = Math.max(0, first[2] - first[0]) * Math.max(0, first[3] - first[1]);
-  const secondArea = Math.max(0, second[2] - second[0]) * Math.max(0, second[3] - second[1]);
-  return intersection / Math.max(1, firstArea + secondArea - intersection);
-};
 
 /**
  * Own one camera token for one exact device/resolution. Open and close calls
@@ -575,6 +579,8 @@ function App() {
     // Full camera frames always use palm detection. The pre-cropped
     // switch remains an opt-in only for uploaded 128 x 128 ROI.
     assumeRoi: false,
+    usePalmGate: true,
+    palmGateThreshold: EMPTY_BOOTSTRAP.defaults.palmGateThreshold || 0.5,
   });
   const { toast, announce } = useToast();
 
@@ -589,13 +595,14 @@ function App() {
     ]);
     setModelListReady(bootstrapResult.status === "fulfilled");
     setCameraListReady(camerasResult.status === "fulfilled");
-    const healthProfile = healthResult.status === "fulfilled" ? healthResult.value.releaseProfile : undefined;
+    const nextModelInventory = modelInventoryResult.status === "fulfilled"
+      ? modelInventoryResult.value
+      : EMPTY_MODEL_INVENTORY;
     if (bootstrapResult.status === "fulfilled") {
       const value = bootstrapResult.value;
-      const profile = value.releaseProfile || healthProfile;
       setBootstrap(value);
       setConfig((current) => {
-        const models = value.models.filter((model) => isModelSelectable(model, profile));
+        const models = value.models.filter((model) => isModelSelectable(model, nextModelInventory));
         const detectors = value.detectors.filter((detector) => isDetectorSelectable(detector));
         return {
           ...current,
@@ -608,7 +615,9 @@ function App() {
           palmGateId: value.defaults.palmGateId || current.palmGateId,
           backend: "npu",
           precision: value.defaults.precision || current.precision,
-          threshold: value.defaults.threshold || current.threshold,
+          threshold: value.defaults.threshold ?? current.threshold,
+          usePalmGate: value.defaults.usePalmGate ?? current.usePalmGate,
+          palmGateThreshold: value.defaults.palmGateThreshold ?? current.palmGateThreshold,
         };
       });
     } else {
@@ -621,8 +630,7 @@ function App() {
     else setCameras([]);
     if (candidateInventoryResult.status === "fulfilled") setCandidateInventory(candidateInventoryResult.value);
     else setCandidateInventory(EMPTY_CANDIDATE_INVENTORY);
-    if (modelInventoryResult.status === "fulfilled") setModelInventory(modelInventoryResult.value);
-    else setModelInventory(EMPTY_MODEL_INVENTORY);
+    setModelInventory(nextModelInventory);
     const failed = [bootstrapResult, healthResult, camerasResult, candidateInventoryResult, modelInventoryResult].some((result) => result.status === "rejected");
     if (failed) announce("工作台服务不可用或模型清单未完整返回，未显示本地伪造模型。", "warning");
     setLoading(false);
@@ -636,7 +644,7 @@ function App() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  const selectableModels = bootstrap.models.filter((model) => isModelSelectable(model, bootstrap.releaseProfile));
+  const selectableModels = bootstrap.models.filter((model) => isModelSelectable(model, modelInventory));
   const activeModel = selectableModels.find((model) => model.id === config.modelId);
   const selectableDetectors = bootstrap.detectors.filter((detector) => isDetectorSelectable(detector));
   const activeDetector = selectableDetectors.find((detector) => detector.id === config.detectorId);
@@ -684,8 +692,8 @@ function App() {
             {NAV_ITEMS.map(({ key, label, icon: Icon }) => <button type="button" className={cx(page === key && "is-active")} key={key} onClick={() => openPage(key)}><Icon aria-hidden="true" /><span>{label}</span></button>)}
           </div>
           {page === "live" ? <LivePage bootstrap={bootstrap} cameras={cameras} modelInventory={modelInventory} modelListReady={modelListReady} cameraListReady={cameraListReady} config={config} activeModel={activeModel} activeDetector={activeDetector} setConfigValue={setConfigValue} announce={announce} /> : null}
-          {page === "enrollment" ? <EnrollmentPage bootstrap={bootstrap} cameras={cameras} config={config} setConfigValue={setConfigValue} announce={announce} openTemplates={() => setDrawer("templates")} /> : null}
-          {page === "evaluation" ? <EvaluationPage candidateInventory={candidateInventory} modelInventory={modelInventory} releaseProfile={bootstrap.releaseProfile || health.releaseProfile} manualTestModelIds={bootstrap.manualTestPendingModelIds} announce={announce} /> : null}
+          {page === "enrollment" ? <EnrollmentPage bootstrap={bootstrap} cameras={cameras} modelInventory={modelInventory} config={config} setConfigValue={setConfigValue} announce={announce} openTemplates={() => setDrawer("templates")} /> : null}
+          {page === "evaluation" ? <EvaluationPage candidateInventory={candidateInventory} modelInventory={modelInventory} datasets={bootstrap.datasets} announce={announce} /> : null}
           {page === "system" ? <SystemPage onRefresh={refresh} loading={loading} announce={announce} /> : null}
         </main>
       </div>
@@ -709,8 +717,32 @@ function recognitionBoxPresentation(result: RecognitionResult | undefined, busy:
   const hand = result?.hands[0];
   const best = hand?.matches[0];
   const score = hand?.score ?? best?.score;
-  if (hand?.outcome === "roi_rejected") return { label: "ROI不合格", detail: hand.status, tone: "warning" };
-  if (isAcceptedIdentity(hand)) {
+  if (hand?.outcome === "roi_rejected") {
+    const label = hand.status.includes("清晰度不足")
+      ? "ROI清晰度不足"
+      : hand.status.includes("亮度不合适")
+        ? "ROI亮度不合格"
+        : hand.status.includes("过曝或欠曝")
+          ? "ROI曝光不合格"
+          : hand.status.includes("检测框过小")
+            ? "手掌框过小"
+            : "ROI不合格";
+    return { label, detail: hand.status, tone: "warning" };
+  }
+  if (hand?.outcome === "not_palm") {
+    const palmProbability = hand.palmGate?.palmProbability;
+    return {
+      label: "手背/非掌心",
+      detail: palmProbability === undefined
+        ? "已阻止身份检索"
+        : `掌心概率 ${palmProbability.toFixed(3)} · 已阻止身份检索`,
+      tone: "warning",
+    };
+  }
+  if (hand?.outcome === "palm_uncertain") {
+    return { label: "掌心/手背未确认", detail: hand.status, tone: "warning" };
+  }
+  if (isFailClosedIdentity(hand)) {
     const side = hand?.palmSide === "left" ? "左掌" : hand?.palmSide === "right" ? "右掌" : undefined;
     return {
       label: hand?.displayName || hand?.userName || best?.displayName || best?.userName || "身份匹配",
@@ -722,6 +754,9 @@ function recognitionBoxPresentation(result: RecognitionResult | undefined, busy:
   if (hand?.outcome === "candidates_only") return { label: "候选待复核", detail: hand.status, tone: "warning" };
   if (hand?.outcome === "below_threshold") return { label: "低于识别阈值", detail: hand.status, tone: "warning" };
   if (hand?.outcome === "no_templates") return { label: "未找到模板", detail: hand.status, tone: "warning" };
+  if (isAcceptedIdentity(hand)) {
+    return { label: "身份证据不完整", detail: "身份阈值、来源或校准状态缺失，已按 fail-closed 处理", tone: "warning" };
+  }
   if (hand?.outcome === "matched") return { label: "身份校验未通过", detail: hand.status, tone: "warning" };
   if (handPresent) return { label: "未匹配模板", detail: hand?.status, tone: "warning" };
   return { label: "手掌", tone: "default" };
@@ -735,24 +770,29 @@ const recognitionConfigKey = (config: RecognitionConfig): string => [
   config.precision,
   config.threshold,
   config.assumeRoi,
+  config.usePalmGate,
 ].join("|");
 
 interface RecognitionBinding {
   result: RecognitionResult;
-  source: "camera" | "upload";
+  source: "upload";
   configKey: string;
   device: string;
   resolution: string;
-  session?: CameraSessionSnapshot;
   fileUrl?: string;
-  handTrackId: number;
-  detectionAt: number;
 }
 
 interface ActiveRecognition {
   generation: number;
-  source: "camera" | "upload";
+  source: "upload";
   controller: AbortController;
+}
+
+interface LiveIdentityConfirmation {
+  identityKey: string;
+  frameId: string;
+  receivedAt: number;
+  hand: RecognitionHand;
 }
 
 function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraListReady, config, activeModel, activeDetector, setConfigValue, announce }: { bootstrap: BootstrapData; cameras: CameraDevice[]; modelInventory: ModelInventoryData; modelListReady: boolean; cameraListReady: boolean; config: RecognitionConfig; activeModel?: ModelOption; activeDetector?: DetectorOption; setConfigValue: <K extends keyof RecognitionConfig>(key: K, value: RecognitionConfig[K]) => void; announce: (message: string, tone?: "success" | "warning" | "danger" | "info") => void }) {
@@ -761,27 +801,30 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
   const [fileUrl, setFileUrl] = useState<string>();
   const [boundResult, setBoundResult] = useState<RecognitionBinding>();
   const [busy, setBusy] = useState(false);
-  const [cameraActive, setCameraActive] = useState(false);
+  const [captureSource, setCaptureSource] = useState<"camera" | "upload">("camera");
   const [cameraRetryToken, setCameraRetryToken] = useState(0);
   const [detectionRetryToken, setDetectionRetryToken] = useState(0);
   const [cameraDevice, setCameraDevice] = useState(cameras[0]?.device || "");
   const [resolution, setResolution] = useState("");
   const [captureResolution, setCaptureResolution] = useState<string>();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [liveDetection, setLiveDetection] = useState<RecognitionResult>();
+  const [liveAnalysis, setLiveAnalysis] = useState<LiveCameraAnalysisResult>();
+  const [confirmedLiveIdentity, setConfirmedLiveIdentity] = useState<LiveIdentityConfirmation>();
+  const [confirmedLiveHistory, setConfirmedLiveHistory] = useState<LiveIdentityConfirmation[]>([]);
+  const lastConfirmedIdentityKey = useRef<string>();
+  const [liveFrameSequence, setLiveFrameSequence] = useState(0);
+  const [analysisUpdatedAt, setAnalysisUpdatedAt] = useState<number>();
+  const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [savingSampleLabel, setSavingSampleLabel] = useState<"palm" | "back">();
+  const [savedSample, setSavedSample] = useState<ManualPalmSampleResult>();
   const [detectionError, setDetectionError] = useState<string>();
   const [recognitionError, setRecognitionError] = useState<string>();
-  const lastAutoRecognitionAt = useRef(0);
-  const liveDetectionRef = useRef<RecognitionResult>();
-  const latestDetectionAt = useRef(0);
-  const handTrackId = useRef(0);
   const activeRecognition = useRef<ActiveRecognition>();
   const recognitionGeneration = useRef(0);
   const fileRef = useRef<File>();
   const configRef = useRef(config);
-  const cameraActiveRef = useRef(cameraActive);
+  const cameraActive = captureSource === "camera" && Boolean(cameraDevice);
   configRef.current = config;
-  cameraActiveRef.current = cameraActive;
 
   const camera = useCameraLease(
     cameraActive,
@@ -805,23 +848,25 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
 
   useEffect(() => { if (!cameraDevice && cameras[0]) setCameraDevice(cameras[0].device); }, [cameraDevice, cameras]);
   useEffect(() => {
-    if (cameraDevice && cameras.some((each) => each.device === cameraDevice)) setCameraActive(true);
-  }, [cameraDevice, cameras]);
-  useEffect(() => {
     if (!cameras.length || !cameraDevice) return;
     const selected = cameras.find((each) => each.device === cameraDevice) || cameras[0];
     if (!selected.resolutions.includes(resolution)) setResolution(preferredLiveResolution(selected));
   }, [cameraDevice, cameras, resolution]);
   useEffect(() => {
-    if (cameraActive && (!cameras.length || !cameras.some((each) => each.device === cameraDevice))) {
-      setCameraActive(false);
+    if (captureSource !== "camera" || !cameraListReady) return;
+    if (!cameras.length || !cameras.some((each) => each.device === cameraDevice)) {
       const nextDevice = cameras[0]?.device || "";
       setCameraDevice(nextDevice);
-      if (nextDevice) setResolution(preferredLiveResolution(cameras[0]));
-      setCaptureResolution(undefined);
-      announce("摄像头节点已变化，已停止旧预览；请重新打开新设备。", "warning");
+      if (nextDevice) {
+        setResolution(preferredLiveResolution(cameras[0]));
+        announce("摄像头节点已变化，已切换到可用摄像头。", "warning");
+      } else {
+        setCaptureSource("upload");
+        setCaptureResolution(undefined);
+        announce("未检测到摄像头，已切换到上传图像。", "warning");
+      }
     }
-  }, [announce, cameraActive, cameraDevice, cameras]);
+  }, [announce, cameraDevice, cameraListReady, cameras, captureSource]);
 
   const reportedCameraError = useRef<string>();
   useEffect(() => {
@@ -837,59 +882,106 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
 
   useEffect(() => {
     clearRecognition();
-    setLiveDetection(undefined);
-    liveDetectionRef.current = undefined;
-    latestDetectionAt.current = 0;
-    handTrackId.current += 1;
+    setLiveAnalysis(undefined);
+    setConfirmedLiveIdentity(undefined);
+    setConfirmedLiveHistory([]);
+    lastConfirmedIdentityKey.current = undefined;
+    setAnalysisUpdatedAt(undefined);
+    setAnalysisBusy(false);
     setDetectionError(undefined);
     setRecognitionError(undefined);
     setCaptureResolution(undefined);
   }, [cameraActive, clearRecognition, configKey, sessionKey]);
 
-  const detectionEnabled = cameraActive && Boolean(cameraDevice) && Boolean(camera.session) && camera.ready;
+  const liveAnalysisEnabled = cameraActive
+    && Boolean(cameraDevice)
+    && Boolean(camera.session)
+    && camera.ready
+    && Boolean(activeModel)
+    && Boolean(activeDetector);
   useEffect(() => {
-    if (!detectionEnabled || !camera.session) return undefined;
+    if (!liveAnalysisEnabled || !camera.session) return undefined;
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let controller: AbortController | undefined;
     const expectedSession = camera.session;
+    const requestConfig = { ...config };
+    const requestConfigKey = recognitionConfigKey(requestConfig);
     const poll = async () => {
       controller = new AbortController();
+      setAnalysisBusy(true);
       try {
-        const next = await api.detectCamera(
+        const next = await api.analyzeLiveCamera(
           expectedSession.device,
           expectedSession.resolution,
-          config.detectorId,
+          requestConfig,
           expectedSession.token,
           controller.signal,
         );
-        if (!stopped && sameCameraSession(cameraRef.current, expectedSession)) {
-          liveDetectionRef.current = next;
-          latestDetectionAt.current = Date.now();
-          setLiveDetection(next);
+        if (
+          !stopped
+          && sameCameraSession(cameraRef.current, expectedSession)
+          && recognitionConfigKey(configRef.current) === requestConfigKey
+        ) {
+          const receivedAt = Date.now();
+          setLiveAnalysis(next);
+          const acceptedHand = next.hands.find((hand) => isFailClosedIdentity(hand));
+          if (acceptedHand) {
+            const identityKey = acceptedHand.palmId
+              || acceptedHand.personId
+              || acceptedHand.displayName
+              || acceptedHand.userName
+              || next.frameId;
+            if (lastConfirmedIdentityKey.current !== identityKey) {
+              const confirmation = {
+                identityKey,
+                frameId: next.frameId,
+                receivedAt,
+                hand: acceptedHand,
+              };
+              lastConfirmedIdentityKey.current = identityKey;
+              setConfirmedLiveIdentity(confirmation);
+              setConfirmedLiveHistory((records) => [
+                confirmation,
+                ...records.filter((record) => record.identityKey !== identityKey),
+              ].slice(0, 5));
+            }
+          }
+          setLiveFrameSequence((value) => value + 1);
+          setAnalysisUpdatedAt(receivedAt);
           setCaptureResolution(next.captureResolution);
           setDetectionError(undefined);
         }
       } catch (error) {
         if (!stopped && !isAbortError(error)) {
-          const detail = error instanceof ApiError ? error.message : "手掌检测失败";
-          setDetectionError(detail.startsWith("手掌检测失败") ? detail : `手掌检测失败：${detail}`);
+          const detail = error instanceof ApiError ? error.message : "实时分析失败";
+          setDetectionError(detail.startsWith("实时分析失败") ? detail : `实时分析失败：${detail}`);
+          // A queue overrun means a source frame could no longer be analysed.
+          // Stop rather than automatically opening a fresh stream and hiding it.
+          stopped = true;
         }
       } finally {
-        if (!stopped) timer = setTimeout(poll, 500);
+        if (!stopped) {
+          setAnalysisBusy(false);
+          timer = window.setTimeout(poll, LIVE_ANALYSIS_DELAY_MS);
+        } else {
+          setAnalysisBusy(false);
+        }
       }
     };
     void poll();
     return () => {
       stopped = true;
       controller?.abort();
-      clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
+      setAnalysisBusy(false);
     };
-  }, [camera.ready, camera.session, cameraDevice, config.detectorId, detectionEnabled, detectionRetryToken, resolution]);
+  }, [activeDetector, activeModel, camera.ready, camera.session, cameraDevice, configKey, detectionRetryToken, liveAnalysisEnabled]);
 
   useEffect(() => () => { if (fileUrl) URL.revokeObjectURL(fileUrl); }, [fileUrl]);
   const chooseFile = (next?: File) => {
     if (!next) return;
+    setCaptureSource("upload");
     clearRecognition();
     setRecognitionError(undefined);
     if (fileUrl) URL.revokeObjectURL(fileUrl);
@@ -899,7 +991,7 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
   };
 
   const runUpload = async () => {
-    if (!activeModel || !config.modelId) { announce("当前没有通过 NPU 准入的模型。", "danger"); return; }
+    if (!activeModel || !config.modelId) { announce("当前没有任务适配且资产可运行的 NPU 模型。", "danger"); return; }
     if (!activeDetector || !config.detectorId) { announce("当前没有可用的手掌检测模型。", "danger"); return; }
     if (!file || busy) { if (!file) announce("请先选择一张掌纹图像。", "warning"); return; }
     const requestConfig = { ...config };
@@ -924,8 +1016,6 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
         device: "",
         resolution: "",
         fileUrl,
-        handTrackId: 0,
-        detectionAt: Date.now(),
       });
       announce("识别完成。", "success");
     } catch (error) {
@@ -944,148 +1034,104 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
     }
   };
 
-  const runCamera = useCallback(async (announceCompletion = true) => {
-    if (!activeModel || !config.modelId) { announce("当前没有通过 NPU 准入的模型。", "danger"); return; }
-    if (!cameraDevice) { announce("未检测到板载摄像头。", "warning"); return; }
-    if (!camera.ready || !camera.session) { announce("摄像头会话尚未就绪。", "warning"); return; }
-    if (busy) return;
-    const expectedSession = camera.session;
-    const requestConfig = { ...config };
-    const requestConfigKey = recognitionConfigKey(requestConfig);
-    const expectedTrack = handTrackId.current;
-    const expectedDetectionAt = latestDetectionAt.current;
-    const expectedBox = liveDetectionRef.current?.hands[0]?.bboxXyxy;
-    activeRecognition.current?.controller.abort();
-    const controller = new AbortController();
-    const generation = ++recognitionGeneration.current;
-    activeRecognition.current = { generation, source: "camera", controller };
-    setBoundResult(undefined);
-    setRecognitionError(undefined);
-    setBusy(true);
+  const saveManualSample = async (label: "palm" | "back") => {
+    if (!camera.session || !camera.ready || savingSampleLabel) {
+      announce("摄像头尚未就绪，无法保存测试样本。", "warning");
+      return;
+    }
+    setSavingSampleLabel(label);
     try {
-      const next = await api.recognizeCamera(
-        expectedSession.device,
-        expectedSession.resolution,
-        requestConfig,
-        expectedSession.token,
-        controller.signal,
+      const saved = await api.saveManualPalmSample(
+        camera.session.device,
+        camera.session.resolution,
+        label,
+        camera.session.token,
       );
-      const currentBox = liveDetectionRef.current?.hands[0]?.bboxXyxy;
-      const sameHandGeometry = !expectedBox
-        || !currentBox
-        || boxIntersectionOverUnion(expectedBox, currentBox) >= 0.12;
-      const stillCurrent = activeRecognition.current?.generation === generation
-        && cameraActiveRef.current
-        && sameCameraSession(cameraRef.current, expectedSession)
-        && recognitionConfigKey(configRef.current) === requestConfigKey
-        && handTrackId.current === expectedTrack
-        && sameHandGeometry;
-      if (!stillCurrent) return;
-      setBoundResult({
-        result: next,
-        source: "camera",
-        configKey: requestConfigKey,
-        device: expectedSession.device,
-        resolution: expectedSession.resolution,
-        session: expectedSession,
-        handTrackId: expectedTrack,
-        detectionAt: latestDetectionAt.current || expectedDetectionAt,
-      });
-      if (announceCompletion) announce("已完成当前帧识别。", "success");
+      setSavedSample(saved);
+      announce(
+        `已保存${saved.meaning}样本：${saved.relativePath}`,
+        "success",
+      );
     } catch (error) {
-      if (isAbortError(error)
-        || activeRecognition.current?.generation !== generation
-        || recognitionConfigKey(configRef.current) !== requestConfigKey
-        || !sameCameraSession(cameraRef.current, expectedSession)) return;
-      const message = error instanceof ApiError ? error.message : "掌纹识别失败。";
-      setRecognitionError(message);
-      announce(message, "danger");
+      announce(error instanceof ApiError ? error.message : "保存测试样本失败。", "danger");
     } finally {
-      if (activeRecognition.current?.generation === generation) {
-        activeRecognition.current = undefined;
-        setBusy(false);
-      }
+      setSavingSampleLabel(undefined);
     }
-  }, [activeModel, announce, busy, camera.ready, camera.session, cameraDevice, config]);
+  };
 
-  const liveHandPresent = Boolean(cameraActive && liveDetection?.hands.length);
-  useEffect(() => {
-    if (!cameraActive || !liveDetection) return;
-    liveDetectionRef.current = liveDetection;
-    if (liveDetection.hands.length) return;
-    handTrackId.current += 1;
-    setBoundResult((current) => current?.source === "camera" ? undefined : current);
-    if (activeRecognition.current?.source === "camera") {
-      // The incremented generation makes any already-dispatched response stale.
-      recognitionGeneration.current += 1;
-      activeRecognition.current.controller.abort();
-      activeRecognition.current = undefined;
-      setBusy(false);
-    }
-  }, [cameraActive, liveDetection]);
-
-  useEffect(() => {
-    if (!detectionError) return;
-    handTrackId.current += 1;
-    setBoundResult((current) => current?.source === "camera" ? undefined : current);
-    if (activeRecognition.current?.source === "camera") {
-      recognitionGeneration.current += 1;
-      activeRecognition.current.controller.abort();
-      activeRecognition.current = undefined;
-      setBusy(false);
-    }
-  }, [detectionError]);
-  useEffect(() => {
-    if (!cameraActive || !liveHandPresent || busy || !activeModel || !activeDetector) return;
-    const now = Date.now();
-    if (now - lastAutoRecognitionAt.current < AUTO_RECOGNITION_INTERVAL_MS) return;
-    lastAutoRecognitionAt.current = now;
-    void runCamera(false);
-  }, [activeDetector, activeModel, busy, cameraActive, liveHandPresent, runCamera]);
-
-  const resultIsCurrent = Boolean(boundResult
+  const uploadResultIsCurrent = Boolean(
+    boundResult
     && boundResult.configKey === configKey
-    && (boundResult.source === "upload"
-      ? boundResult.fileUrl === fileUrl
-      : cameraActive
-        && sameCameraSession(boundResult.session, camera.session)
-        && boundResult.handTrackId === handTrackId.current));
-  const result = resultIsCurrent ? boundResult?.result : undefined;
-  const frameUrl = liveDetection?.previewUrl;
+    && boundResult.fileUrl === fileUrl,
+  );
+  const result = cameraActive
+    ? liveAnalysis
+    : uploadResultIsCurrent
+      ? boundResult?.result
+      : undefined;
+  const liveHandPresent = Boolean(cameraActive && liveAnalysis?.hands.length);
   const preview = result?.previewUrl || fileUrl;
   const boxPresentation = recognitionBoxPresentation(
     result,
-    busy,
+    cameraActive ? analysisBusy : busy,
     cameraActive ? liveHandPresent : Boolean(result?.hands.length),
     cameraActive ? cameraError : undefined,
   );
   const neutralBox = { label: "手掌", tone: "default" as const };
-  const annotatedCameraBoxes = (liveDetection?.hands || []).map((box, index) => ({
-    ...box,
-    ...(index === 0 ? boxPresentation : neutralBox),
-  }));
+  // PicoDet only locates a hand-shaped region. Draw a live box only after the
+  // palm gate has confirmed that the same analysed frame is a palm.
+  const showLivePalmBoxes = liveAnalysis?.hands.every((hand) => hand.palmGate?.passed === true) === true;
+  const annotatedCameraBoxes = showLivePalmBoxes
+    ? (liveAnalysis?.hands || []).map((box, index) => ({
+      ...box,
+      ...(index === 0 ? boxPresentation : neutralBox),
+    }))
+    : [];
   const annotatedResultBoxes = (result?.hands || []).map((box, index) => ({
     ...box,
     ...(index === 0 ? boxPresentation : neutralBox),
   }));
   const selectedCamera = cameras.find((each) => each.device === cameraDevice);
+  const clearUpload = () => {
+    if (fileUrl) URL.revokeObjectURL(fileUrl);
+    fileRef.current = undefined;
+    setFile(undefined);
+    setFileUrl(undefined);
+  };
   const selectCamera = (device: string) => {
     const nextCamera = cameras.find((each) => each.device === device);
+    setCaptureSource("camera");
     setCameraDevice(device);
     setResolution(preferredLiveResolution(nextCamera));
   };
-  const profile = bootstrap.releaseProfile;
-  const liveModelChoices = modelOptions(bootstrap.models, profile);
+  const selectCaptureInput = (value: string) => {
+    if (value === "__upload__") {
+      clearRecognition();
+      clearUpload();
+      setCaptureSource("upload");
+      setDetectionError(undefined);
+      setRecognitionError(undefined);
+      setCaptureResolution(undefined);
+      inputRef.current?.click();
+      return;
+    }
+    selectCamera(value);
+  };
+  const captureInputValue = captureSource === "upload" ? "__upload__" : cameraDevice;
+  const liveModelChoices = modelOptions(bootstrap.models, modelInventory);
   const liveDetectorChoices = detectorOptions(bootstrap.detectors);
   const liveClassifierChoices = modelInventory.items
     .filter((item) => item.id.startsWith("palm_reject_"))
-    .map((item) => ({
-      value: item.id,
-      label: item.runnable
-        ? item.displayName
-        : `${item.displayName}（不可运行：${item.reasons[0] || item.status}）`,
-      disabled: !item.runnable,
-    }));
+    .map((item) => {
+      const runnable = item.runnable && item.fileReady;
+      return {
+        value: item.id,
+        label: runnable
+          ? item.displayName
+          : `${item.displayName}（不可运行：${item.reasons[0] || item.status}）`,
+        disabled: !runnable,
+      };
+    });
   const changeLiveModel = (modelId: string) => {
     const next = bootstrap.models.find((item) => item.id === modelId);
     setConfigValue("modelId", modelId);
@@ -1093,29 +1139,34 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
     setConfigValue("precision", "mixed_fp16");
     if (next?.threshold !== undefined) setConfigValue("threshold", next.threshold);
   };
-  const inputState = !cameraListReady
-    ? "摄像头服务未连接"
-    : cameraError
-    ? "已发现节点，取流失败"
-    : cameraActive
-    ? `${selectedCamera?.name || cameraDevice} ${captureResolution ? `· ${captureResolution}` : "· 正在取流"}`
-    : cameras.length
-      ? "已发现摄像头，等待取流"
-      : "未发现可采集节点";
-  const inputTone = !cameraListReady || cameraError ? "blocked" : cameraActive ? "ready" : cameras.length ? "waiting" : "blocked";
-  const currentHandOutcome = result?.hands[0]?.outcome;
+  const inputState = captureSource === "upload"
+    ? file ? `上传图像 · ${file.name}` : "上传图像"
+    : !cameraListReady
+      ? "摄像头服务未连接"
+      : cameraError
+        ? "已发现节点，取流失败"
+        : cameraActive
+          ? `${selectedCamera?.name || cameraDevice} ${captureResolution ? `· ${captureResolution}` : "· 正在取流"}`
+          : cameras.length
+            ? "已发现摄像头，等待取流"
+            : "未发现可采集节点";
+  const inputTone = captureSource === "upload"
+    ? "ready"
+    : !cameraListReady || cameraError ? "blocked" : cameraActive ? "ready" : cameras.length ? "waiting" : "blocked";
+  const currentHand = result?.hands[0];
+  const currentHandOutcome = currentHand?.outcome;
   const cameraStatusText = cameraError
     ? "摄像头会话失败"
     : recognitionError
       ? "身份识别失败"
       : detectionError
-        ? "手掌检测失败"
-        : busy
-          ? "正在判断掌心/手背"
-          : currentHandOutcome === "not_palm"
+        ? "实时分析失败"
+        : currentHandOutcome === "not_palm"
             ? "检测到手背或非掌心，未执行身份识别"
-            : currentHandOutcome === "roi_rejected"
-              ? "ROI质量未通过"
+            : currentHandOutcome === "palm_uncertain"
+              ? "掌心/手背无法可靠确认，未执行身份识别"
+              : currentHandOutcome === "roi_rejected"
+              ? currentHand?.status.replace(/^未完成：/, "") || "ROI质量未通过"
               : currentHandOutcome === "matched"
                 ? "掌心匹配完成"
                 : currentHandOutcome === "below_threshold"
@@ -1123,31 +1174,67 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
                   : currentHandOutcome === "candidates_only"
                     ? "掌心有效，仅提供候选"
                     : liveHandPresent
-                      ? "检测到手部区域，正在判断掌心/手背"
-                      : "等待手部区域进入画面";
+                      ? "检测到手部区域"
+                      : analysisBusy
+                        ? "正在建立实时分析流"
+                        : "等待手部区域进入画面";
   const cameraStatusWarning = Boolean(
     cameraError
     || recognitionError
     || detectionError
-    || ["not_palm", "roi_rejected", "below_threshold"].includes(currentHandOutcome || "")
+    || ["not_palm", "palm_uncertain", "roi_rejected", "below_threshold"].includes(currentHandOutcome || "")
   );
   const cameraStatusTone = cameraStatusWarning ? "warning" : liveHandPresent ? "active" : "waiting";
+  // The status layer is the single textual result surface for live video.
+  // Keep the prior completed verdict visible while the next source frame runs.
+  const liveDecisionText = currentHand
+    ? `身份阈值 ${typeof currentHand.threshold === "number" ? currentHand.threshold.toFixed(3) : "未返回"} · 来源 ${currentHand.thresholdSource || "未返回"} · 校准 ${currentHand.calibrationStatus || "未返回"}`
+    : undefined;
+  const liveFreshness = cameraActive
+    ? analysisUpdatedAt && liveAnalysis
+      ? `采集 ${formatQuality(liveAnalysis.captureFps ?? liveAnalysis.requestedCaptureFps, 1)} FPS · 待分析 ${liveAnalysis.stream?.queuedFrames ?? "--"}`
+      : "等待首个同帧分析结果"
+    : undefined;
+  const confirmedSide = confirmedLiveIdentity?.hand.palmSide === "left"
+    ? "左掌"
+    : confirmedLiveIdentity?.hand.palmSide === "right"
+      ? "右掌"
+      : "掌纹";
+  const confirmedName = confirmedLiveIdentity?.hand.displayName
+    || confirmedLiveIdentity?.hand.userName
+    || confirmedLiveIdentity?.hand.matches[0]?.displayName
+    || confirmedLiveIdentity?.hand.matches[0]?.userName
+    || "已确认身份";
+  const confirmedScore = confirmedLiveIdentity?.hand.score
+    ?? confirmedLiveIdentity?.hand.matches[0]?.score;
+  const retryLiveAnalysis = () => {
+    // A queue overflow invalidates the server's capture stream. Rotate the
+    // lease token before resuming polling instead of reusing that stream.
+    setDetectionError(undefined);
+    setRecognitionError(undefined);
+    setCameraRetryToken((value) => value + 1);
+    setDetectionRetryToken((value) => value + 1);
+  };
   return <div className="page page--live">
     <PageHeader eyebrow="01 / 识别" title="实时识别" description="每次只识别一只手，识别状态和结果实时叠加在视频画面中。" />
     <section className="live-config-controls" aria-label="实时识别控制">
       <input ref={inputRef} type="file" accept="image/*" className="visually-hidden" onChange={(event) => chooseFile(event.currentTarget.files?.[0])} />
       <label className="live-config-control" data-tone={inputTone}>
         <span><Camera aria-hidden="true" /><small>采集输入</small></span>
-        <select value={cameraDevice} title={inputState} disabled={!cameras.length} onChange={(event) => selectCamera(event.target.value)}>
-          {cameras.length ? cameras.map((camera) => <option key={camera.device} value={camera.device}>{camera.name} · {camera.device}</option>) : <option value="">未检测到摄像头</option>}
+        <select value={captureInputValue} title={inputState} onChange={(event) => selectCaptureInput(event.target.value)}>
+          {cameras.map((camera) => <option key={camera.device} value={camera.device}>{camera.name} · {camera.device}</option>)}
+          <option value="__upload__">上传图像</option>
         </select>
       </label>
-      <label className="live-config-control" data-tone={cameraActive ? "ready" : "waiting"}>
+      {captureSource === "camera" ? <label className="live-config-control" data-tone={cameraActive ? "ready" : "waiting"}>
         <span><Monitor aria-hidden="true" /><small>分辨率</small></span>
         <select value={resolution} disabled={!selectedCamera?.resolutions.length} onChange={(event) => setResolution(event.target.value)}>
           {(selectedCamera?.resolutions || []).map((item) => <option key={item} value={item}>{item}</option>)}
         </select>
-      </label>
+      </label> : <div className="live-config-control live-config-control--source-note" data-tone="ready">
+        <span><Upload aria-hidden="true" /><small>上传状态</small></span>
+        <strong>{file ? "已选择图像" : "请选择图像"}</strong>
+      </div>}
       <label className="live-config-control" data-tone={activeDetector ? "ready" : "blocked"}>
         <span><ScanSearch aria-hidden="true" /><small>手掌检测</small></span>
         <select value={config.detectorId} disabled={!bootstrap.detectors.length} onChange={(event) => setConfigValue("detectorId", event.target.value)}>
@@ -1160,29 +1247,63 @@ function LivePage({ bootstrap, cameras, modelInventory, modelListReady, cameraLi
           {bootstrap.models.length ? liveModelChoices.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>) : <option value="">暂无可用模型</option>}
         </select>
       </label>
-      <label className="live-config-control" data-tone={activePalmGate?.runnable ? "ready" : "blocked"}>
+      <label className="live-config-control" data-tone={activePalmGate?.runnable && activePalmGate.fileReady ? "ready" : "blocked"}>
         <span><ShieldCheck aria-hidden="true" /><small>掌心分类</small></span>
-        <select value={config.palmGateId} disabled={!liveClassifierChoices.length} onChange={(event) => setConfigValue("palmGateId", event.target.value)}>
+        <select value={config.palmGateId} disabled={!config.usePalmGate || !liveClassifierChoices.length} onChange={(event) => {
+          const modelId = event.target.value;
+          setConfigValue("palmGateId", modelId);
+          const model = modelInventory.items.find((item) => item.id === modelId);
+          if (model?.threshold !== undefined && Number.isFinite(model.threshold)) {
+            setConfigValue("palmGateThreshold", model.threshold);
+          }
+        }}>
           {liveClassifierChoices.length ? liveClassifierChoices.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>) : <option value="">暂无可用分类器</option>}
         </select>
       </label>
-      <div className="live-config-control live-config-control--upload" data-tone={file ? "ready" : "waiting"}>
-        <span><Upload aria-hidden="true" /><small>上传图像</small></span>
-        <Button variant={file ? "primary" : "secondary"} icon={file ? ScanLine : Upload} loading={busy && Boolean(file)} onClick={() => file ? void runUpload() : inputRef.current?.click()} disabled={file ? !activeModel : false}>{file ? "识别图像" : "选择图像"}</Button>
+      <label className="live-config-control" data-tone={config.palmGateThreshold < 0.15 ? "warning" : "ready"}>
+        <span><ShieldCheck aria-hidden="true" /><small>掌心阈值</small></span>
+        <input
+          aria-label="掌心分类阈值"
+          title={`阈值来源：${activePalmGate?.thresholdSource || "模型清单或请求"}`}
+          type="number"
+          min="0"
+          max="1"
+          step="0.01"
+          value={config.palmGateThreshold}
+          disabled={!config.usePalmGate}
+          onChange={(event) => {
+            const value = Number(event.target.value);
+            if (Number.isFinite(value)) setConfigValue("palmGateThreshold", Math.min(1, Math.max(0, value)));
+          }}
+        />
+      </label>
+      <div className="live-config-control live-config-control--toggle" data-tone={config.usePalmGate && activePalmGate?.runnable && activePalmGate.fileReady ? "ready" : "waiting"}>
+        <Toggle label="执行掌心判断" checked={config.usePalmGate} onChange={(checked) => setConfigValue("usePalmGate", checked)} />
       </div>
     </section>
-    {file ? <div className="live-upload-action">
-      <span className="file-chip"><FileImage aria-hidden="true" />{file.name}</span>
-      <Button variant="quiet" icon={Upload} onClick={() => inputRef.current?.click()}>重新选择</Button>
+    {config.usePalmGate && config.palmGateThreshold < 0.15 ? <Notice tone="warning">当前掌心阈值低于0.15，手背或非掌心区域可能通过前置判断。</Notice> : null}
+    {config.threshold < 0.50 ? <Notice tone="warning">当前身份阈值低于0.50，仅适合教学比较；不同人员或低质量图像可能被误接受。</Notice> : null}
+    {captureSource === "upload" ? <div className="live-upload-action">
+      {file ? <><span className="file-chip"><FileImage aria-hidden="true" />{file.name}</span><Button variant="primary" icon={ScanLine} loading={busy} onClick={() => void runUpload()} disabled={!activeModel}>识别图像</Button><Button variant="quiet" icon={Upload} onClick={() => inputRef.current?.click()}>重新选择</Button></> : <Button variant="primary" icon={Upload} onClick={() => inputRef.current?.click()}>选择图像</Button>}
     </div> : null}
     <div className="live-layout">
       <section className="live-main">
         <section className="live-recognition-surface" aria-label="实时识别输入与结果">
+          {cameraActive ? <div className={cx("live-confirmed-result", confirmedLiveIdentity ? "is-confirmed" : "is-waiting")} role="status">
+            <span className="live-confirmed-result__label">最近确认</span>
+            {confirmedLiveIdentity ? <><strong>{confirmedName}</strong><span>{confirmedSide}</span><small>{confirmedScore === undefined ? "身份已确认" : `身份分 ${confirmedScore.toFixed(3)}`} · {new Date(confirmedLiveIdentity.receivedAt).toLocaleTimeString("zh-CN", { hour12: false })} · 本次会话记录 {confirmedLiveHistory.length} 条</small></> : <span className="live-confirmed-result__empty">等待首次身份确认</span>}
+          </div> : null}
           {cameraError || detectionError || recognitionError ? <div className="camera-controls camera-controls--actions">
             {cameraError ? <Button variant="secondary" icon={RefreshCw} onClick={() => setCameraRetryToken((value) => value + 1)}>重试摄像头</Button> : null}
-            {!cameraError && (detectionError || recognitionError) ? <Button variant="secondary" icon={RefreshCw} onClick={() => { setDetectionError(undefined); setRecognitionError(undefined); setDetectionRetryToken((value) => value + 1); }}>重试检测</Button> : null}
+            {!cameraError && (detectionError || recognitionError) ? <Button variant="secondary" icon={RefreshCw} onClick={retryLiveAnalysis}>重试检测</Button> : null}
           </div> : null}
-          <ImageStage imageUrl={cameraActive ? liveDetection?.previewUrl || frameUrl : preview} mirror={cameraActive} boxes={cameraActive ? annotatedCameraBoxes : annotatedResultBoxes} coordinateResolution={cameraActive ? liveDetection?.captureResolution : result?.captureResolution} statusOverlay={cameraActive ? <div className="live-camera-status" data-tone={cameraStatusTone}><span className="live-dot" aria-hidden="true" />{cameraStatusText}</div> : undefined} title={cameraError ? "摄像头会话失败" : detectionError ? "手掌检测失败" : "正在连接摄像头"} description={cameraError || detectionError || recognitionError || "检测到摄像头后会自动打开。"} active={cameraActive && !cameraError} error={Boolean(cameraError)} objectFit="contain" onUpload={() => inputRef.current?.click()} />
+          {cameraActive ? <div className="manual-sample-toolbar">
+            <span className="manual-sample-toolbar__label"><Save aria-hidden="true" />保存当前帧</span>
+            <Button variant="secondary" icon={Save} loading={savingSampleLabel === "palm"} disabled={Boolean(savingSampleLabel)} onClick={() => void saveManualSample("palm")}>掌心样本</Button>
+            <Button variant="secondary" icon={Save} loading={savingSampleLabel === "back"} disabled={Boolean(savingSampleLabel)} onClick={() => void saveManualSample("back")}>手背样本</Button>
+            {savedSample ? <span className="manual-sample-toolbar__saved" title={`${savedSample.path}\nSHA-256 ${savedSample.sha256}`}>{savedSample.meaning} · {savedSample.width}×{savedSample.height} · {savedSample.sha256.slice(0, 12)}…</span> : null}
+          </div> : null}
+          <ImageStage imageUrl={cameraActive ? liveAnalysis?.previewUrl : preview} mirror={cameraActive} boxes={cameraActive ? annotatedCameraBoxes : annotatedResultBoxes} showBoxLabels={!cameraActive} coordinateResolution={cameraActive ? liveAnalysis?.captureResolution : result?.captureResolution} statusOverlay={cameraActive ? <div className="live-status-stack" data-tone={cameraStatusTone}><div className="live-camera-status"><span className="live-dot" aria-hidden="true" />{cameraStatusText}<small>{liveFreshness}</small></div>{liveDecisionText ? <div className="live-decision-status">{liveDecisionText}</div> : null}</div> : undefined} title={captureSource === "upload" ? file ? "上传图像预览" : "请选择图像" : cameraError ? "摄像头会话失败" : detectionError ? "实时分析失败" : "正在连接摄像头"} description={captureSource === "upload" ? file ? "点击识别图像开始分析。" : "请在采集输入中选择图像。" : cameraError || detectionError || recognitionError || "每一张显示帧都完成检测、掌心判断和身份检索。"} active={cameraActive && !cameraError} error={captureSource === "camera" && Boolean(cameraError || detectionError)} objectFit="contain" onUpload={() => inputRef.current?.click()} />
         </section>
       </section>
     </div>
@@ -1193,26 +1314,34 @@ function ResultSummary({ result }: { result: RecognitionHand }) {
   const best = result.matches[0];
   const resultName = result.outcome === "roi_rejected" ? result.status : result.displayName || result.userName || best?.displayName || best?.userName || (result.matches.length ? "候选待复核" : "未找到模板");
   const totalMs = result.timing["total ms"];
-  const isCalibrated = result.calibrationReady === true;
-  const manualThreshold = result.calibrationMode === "manual_threshold";
-  const acceptedIdentity = isAcceptedIdentity(result);
+  const thresholdMetadataReady = hasIdentityThresholdMetadata(result);
+  const serverAcceptedIdentity = isAcceptedIdentity(result);
+  const acceptedIdentity = isFailClosedIdentity(result);
+  const thresholdText = typeof result.threshold === "number" && Number.isFinite(result.threshold)
+    ? result.threshold.toFixed(3)
+    : "未返回";
+  const thresholdSource = result.thresholdSource || "未返回";
+  const calibrationStatus = result.calibrationStatus || "未返回";
   return <div className="result-summary">
     <div className={cx("result-banner", acceptedIdentity ? "result-banner--success" : "result-banner--warning")}>
       <div>
-        <span className="result-banner__label">{result.outcome === "candidates_only" ? "候选检索" : acceptedIdentity ? (manualThreshold ? "人工阈值匹配" : "最佳匹配") : "需要处理"}</span>
+        <span className="result-banner__label">{result.outcome === "candidates_only" ? "候选检索" : acceptedIdentity ? "最佳匹配" : "需要处理"}</span>
         <strong>{resultName}</strong>
         {best?.personId ? <span>{best.personId}</span> : null}
       </div>
       <strong className="result-banner__score">{result.outcome === "roi_rejected" || result.outcome === "no_templates" ? "--" : (result.score ?? best?.score ?? 0).toFixed(3)}</strong>
     </div>
-    {!isCalibrated && result.outcome === "candidates_only" ? <Notice tone="info">本机可见光阈值尚未校准，当前仅提供 Top-K 候选与分数，不判定身份是否通过。</Notice> : null}
-    {!isCalibrated && manualThreshold ? <Notice tone="warning">当前使用人工测试阈值 {result.calibrationThreshold?.toFixed(3) ?? "--"}；结果用于测试，不能替代本机正式校准。</Notice> : null}
+    {serverAcceptedIdentity && !thresholdMetadataReady ? <Notice tone="warning">身份阈值、来源或校准状态未完整返回，结果已按 fail-closed 处理。</Notice> : null}
+    {!serverAcceptedIdentity && !thresholdMetadataReady ? <Notice tone="info">服务未返回完整身份阈值元数据，当前不判定身份是否通过。</Notice> : null}
     <div className="result-facts">
       <div><span>模板库</span><strong>{result.templateSummary ? `${result.templateSummary.palmCount} 掌 / ${result.templateSummary.personCount} 人` : "--"}</strong></div>
       <div><span>候选数</span><strong>{result.matches.length}</strong></div>
       <div><span>ROI清晰度</span><strong>{typeof result.quality.sharpness === "number" ? result.quality.sharpness.toFixed(1) : "--"}</strong></div>
       <div><span>掌心概率</span><strong>{result.palmGate ? result.palmGate.palmProbability.toFixed(3) : "--"}</strong></div>
-      <div><span>融合分</span><strong>{result.decision?.fusedScore !== undefined ? result.decision.fusedScore.toFixed(3) : "--"}</strong></div>
+      <div><span>身份分</span><strong>{result.decision ? result.decision.identityScore.toFixed(3) : "--"}</strong></div>
+      <div><span>身份阈值</span><strong>{thresholdText}</strong></div>
+      <div><span>阈值来源</span><strong>{thresholdSource}</strong></div>
+      <div><span>校准状态</span><strong>{calibrationStatus}</strong></div>
       <div><span>总耗时</span><strong>{formatMs(totalMs)}</strong></div>
     </div>
     <div className="match-list">
@@ -1226,7 +1355,7 @@ function ResultSummary({ result }: { result: RecognitionHand }) {
   </div>;
 }
 
-function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, openTemplates }: { bootstrap: BootstrapData; cameras: CameraDevice[]; config: RecognitionConfig; setConfigValue: <K extends keyof RecognitionConfig>(key: K, value: RecognitionConfig[K]) => void; announce: (message: string, tone?: "success" | "warning" | "danger" | "info") => void; openTemplates: () => void }) {
+function EnrollmentPage({ bootstrap, cameras, modelInventory, config, setConfigValue, announce, openTemplates }: { bootstrap: BootstrapData; cameras: CameraDevice[]; modelInventory: ModelInventoryData; config: RecognitionConfig; setConfigValue: <K extends keyof RecognitionConfig>(key: K, value: RecognitionConfig[K]) => void; announce: (message: string, tone?: "success" | "warning" | "danger" | "info") => void; openTemplates: () => void }) {
   const [personId, setPersonId] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [palmSide, setPalmSide] = useState<"left" | "right">("left");
@@ -1284,6 +1413,19 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
     setPalmSide(existing.palmSide === "right" ? "left" : "right");
   };
   const sessionRef = useRef<EnrollmentSession>();
+  const mountedRef = useRef(false);
+  const releasedEnrollmentSessionIds = useRef(new Set<string>());
+  const releaseEnrollmentSession = useCallback(async (current: EnrollmentSession): Promise<void> => {
+    if (releasedEnrollmentSessionIds.current.has(current.id)) return;
+    releasedEnrollmentSessionIds.current.add(current.id);
+    if (sessionRef.current?.id === current.id) sessionRef.current = undefined;
+    try {
+      await api.deleteEnrollmentSession(current.id);
+    } catch (error) {
+      releasedEnrollmentSessionIds.current.delete(current.id);
+      throw error;
+    }
+  }, []);
   sessionRef.current = session;
   const terminalSession = Boolean(session && ["failed", "cancelled"].includes(session.phase || ""));
   const previewActive = !busy && !running && (!session || terminalSession);
@@ -1338,12 +1480,16 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
       clearTimeout(timer);
     };
   }, [config.detectorId, detectBeforeEnrollment, previewSessionKey]);
-  useEffect(() => () => {
-    const current = sessionRef.current;
-    if (current && !["completed", "cancelled"].includes(current.phase || "")) {
-      void api.deleteEnrollmentSession(current.id).catch(() => undefined);
-    }
-  }, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      const current = sessionRef.current;
+      if (current && !["completed", "cancelled"].includes(current.phase || "")) {
+        void releaseEnrollmentSession(current).catch(() => undefined);
+      }
+    };
+  }, [releaseEnrollmentSession]);
 
   useEffect(() => {
     if (!cameras.length) {
@@ -1407,7 +1553,7 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
   const enrollmentDetector = bootstrap.detectors.find((detector) => detector.id === config.detectorId);
   const enrollmentModelReason = !enrollmentModel
     ? "未选择掌纹特征模型"
-    : modelDisabledReason(enrollmentModel, bootstrap.releaseProfile);
+    : modelDisabledReason(enrollmentModel, modelInventory);
   const enrollmentDetectorReason = !enrollmentDetector
     ? "未选择手掌检测模型"
     : detectorDisabledReason(enrollmentDetector);
@@ -1422,11 +1568,13 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
       announce("摄像头预览会话尚未建立，暂时不能开始采集。", "warning");
       return;
     }
+    const previewSession = preview.session;
     setBusy(true);
     try {
       terminalNotice.current = undefined;
       if (reenrollPalmId) {
         const latestTemplates = await api.templates(config);
+        if (!mountedRef.current) return;
         setKnownTemplates(latestTemplates);
         if (!latestTemplates.some((item) => (item.palmId || item.id) === reenrollPalmId)) {
           setReenrollPalmId(undefined);
@@ -1440,7 +1588,8 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
       // Release the exact preview token before the server worker can reserve
       // the camera for automatic enrollment.
       await preview.release();
-      let startDevice = preview.session.device;
+      if (!mountedRef.current) return;
+      let startDevice = previewSession.device;
       let selected = cameras.find((camera) => camera.device === startDevice);
       if (!selected) {
         selected = cameras[0];
@@ -1459,16 +1608,28 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
         palmSide,
         reenrollPalmId,
       });
+      if (!mountedRef.current) {
+        await releaseEnrollmentSession(created).catch(() => undefined);
+        return;
+      }
+      // Set ref synchronously so page navigation can release a just-created
+      // session before React has committed the state update.
+      sessionRef.current = created;
       setSession(created);
       setPersonId(created.personId || personId);
       let started: EnrollmentSession;
       try {
         started = await api.startEnrollmentAutoCapture(created.id, startDevice, startResolution);
       } catch (error) {
-        await api.deleteEnrollmentSession(created.id);
-        setSession(undefined);
+        await releaseEnrollmentSession(created).catch(() => undefined);
+        if (mountedRef.current) setSession(undefined);
         throw error;
       }
+      if (!mountedRef.current) {
+        await releaseEnrollmentSession(created).catch(() => undefined);
+        return;
+      }
+      sessionRef.current = started;
       setMode(started.mode === "assisted" ? "assisted" : "self_service");
       setSession(started);
       announce(
@@ -1478,12 +1639,16 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
         "info",
       );
     } catch (error) {
+      if (!mountedRef.current) return;
       if (reenrollPalmId && error instanceof ApiError && error.status === 404) {
         try {
-          setKnownTemplates(await api.templates(config));
+          const latestTemplates = await api.templates(config);
+          if (!mountedRef.current) return;
+          setKnownTemplates(latestTemplates);
         } catch {
-          setKnownTemplates([]);
+          if (mountedRef.current) setKnownTemplates([]);
         }
+        if (!mountedRef.current) return;
         setReenrollPalmId(undefined);
         setEnrollmentTarget("__new__");
         setPersonId("");
@@ -1492,13 +1657,16 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
       } else {
         announce(error instanceof ApiError ? error.message : "无法启动自动采集。", "danger");
       }
-    } finally { setBusy(false); }
+    } finally {
+      if (mountedRef.current) setBusy(false);
+    }
   };
   const cancel = async () => {
     if (session?.id) {
-      try { await api.deleteEnrollmentSession(session.id); }
+      try { await releaseEnrollmentSession(session); }
       catch (error) { announce(error instanceof Error ? error.message : "取消失败，请重试", "danger"); return; }
     }
+    if (!mountedRef.current) return;
     terminalNotice.current = undefined;
     setSession(undefined);
     setPersonId("");
@@ -1551,7 +1719,7 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
     setSession(undefined);
   };
   return <div className="page page--enrollment">
-    <PageHeader eyebrow="02 / 注册" title="掌纹注册" description="默认先登记左掌，再继续登记同一人员的右掌；也可单独重录某一侧。画面中只保留一只掌心朝向摄像头的手，自动采集5张合格样本。" action={<Button variant="secondary" icon={Images} onClick={openTemplates}>掌纹模板管理</Button>} />
+    <PageHeader eyebrow="02 / 注册" title="掌纹注册" description="默认先登记左掌，再继续登记同一人员的右掌；也可单独重录某一侧。自动采集5张合格样本，当前注册流程不执行掌心分类，需人工确认掌心朝向与左右侧别。" action={<Button variant="secondary" icon={Images} onClick={openTemplates}>掌纹模板管理</Button>} />
     <div className="enrollment-layout">
       <section className="enrollment-capture"><Panel title="自动采集画面" eyebrow="AUTO COLLECTION" action={<StatusPill tone={running ? "info" : session?.phase === "completed" ? "success" : session?.phase === "failed" ? "danger" : "neutral"}>{session?.phase || "ready"}</StatusPill>}>
         <div className="camera-controls camera-controls--compact"><SelectField label="摄像头" value={cameraDevice} onChange={(event) => selectEnrollmentCamera(event.target.value)} options={cameras.length ? cameras.map((camera) => ({ value: camera.device, label: `${camera.name} · ${camera.device}` })) : [{ value: "", label: "未检测到摄像头", disabled: true }]} /><SelectField label="分辨率" value={resolution} onChange={(event) => setResolution(event.target.value)} options={(selectedCamera?.resolutions || []).map((item) => ({ value: item, label: item }))} /></div>
@@ -1560,7 +1728,7 @@ function EnrollmentPage({ bootstrap, cameras, config, setConfigValue, announce, 
         <div className="enrollment-guide"><strong>{session?.guide || "自助模式采满 5 张后自动保存；管理员辅助模式支持审阅和剔除。"}</strong><small className="enrollment-mode">当前方式：{isAssistedSession ? reviewActionsEnabled ? "管理员审阅：可剔除样本或确认保存" : "管理员审阅（第 5 张后不会自动保存）" : "自助自动保存"}</small>{enrollmentDetectionError ? <span className="stage-error">{enrollmentDetectionError}</span> : null}{session?.lastError ? <span>{session.lastError}</span> : null}{session?.rejections && Object.keys(session.rejections).length ? <small>拒绝统计：{Object.entries(session.rejections).map(([reason, value]) => `${reason} ${value}`).join(" · ")}</small> : null}</div>
         <div className="sample-actions">{!session || terminalSession ? <Button variant="primary" icon={Camera} loading={busy} disabled={!canStart} onClick={() => void start()}>{mode === "assisted" ? "开始管理员采集" : "开始自动采集"}</Button> : null}{session?.phase === "completed" ? <><Button variant="secondary" icon={RefreshCw} disabled={busy || !session.palmId} onClick={startOtherHand}>{session.palmSide === "left" ? "继续登记右掌" : "登记同一人另一只掌"}</Button><Button variant="quiet" icon={RefreshCw} disabled={busy} onClick={startNextPerson}>登记下一位人员</Button></> : <Button variant="quiet" icon={RefreshCw} disabled={!session || busy} onClick={() => void cancel()}>{running ? "取消采集" : "清空本次注册"}</Button>}</div>
       </Panel></section>
-      <aside className="enrollment-inspector"><Panel title="注册信息" eyebrow="PALM IDENTITY"><div className="identity-form"><SelectField label="登记对象" value={enrollmentTarget} disabled={running || Boolean(session)} onChange={(event) => selectEnrollmentTarget(event.target.value)} options={[{ value: "__new__", label: "新人员" }, ...knownTemplates.map((item) => ({ value: item.id, label: `${item.personId || item.userName} · ${item.palmSide === "left" ? "左掌" : item.palmSide === "right" ? "右掌" : "掌心"}` }))]} /><div className="field identity-auto-id"><span className="field__label">人员编号</span><strong>{activePersonId || "开始采集后自动分配"}</strong><small>系统按 P-000001 格式自动分配 · 当前登记{palmSide === "left" ? "左掌" : "右掌"}</small></div><TextField label="显示名（可选）" placeholder="例如：张三" value={displayName} disabled={running || session?.phase === "completed"} onChange={(event) => setDisplayName(event.target.value)} /><div className="field"><span className="field__label">手掌侧别</span><div className="segmented"><button type="button" disabled={running || Boolean(session)} className={cx(palmSide === "left" && "is-active")} onClick={() => setPalmSide("left")}>左掌</button><button type="button" disabled={running || Boolean(session)} className={cx(palmSide === "right" && "is-active")} onClick={() => setPalmSide("right")}>右掌</button></div></div><div className="field"><span className="field__label">注册方式</span><div className="segmented"><button type="button" disabled={running || Boolean(session)} className={cx(mode === "self_service" && "is-active")} onClick={() => setMode("self_service")}>自助自动保存</button><button type="button" disabled={running || Boolean(session)} className={cx(mode === "assisted" && "is-active")} onClick={() => setMode("assisted")}>管理员审阅</button></div></div><SelectField label="手掌检测模型" value={config.detectorId} disabled={running || Boolean(session)} onChange={(event) => setConfigValue("detectorId", event.target.value)} options={bootstrap.detectors.length ? [{ value: "", label: enrollmentDetector ? "请选择可运行检测模型" : "没有已解析检测器", disabled: true }, ...detectorOptions(bootstrap.detectors)] : [{ value: "", label: "服务未返回检测器记录", disabled: true }]} /><SelectField label="掌纹特征模型" value={config.modelId} disabled={running || Boolean(session)} onChange={(event) => changeEnrollmentModel(event.target.value)} options={bootstrap.models.length ? [{ value: "", label: enrollmentModel ? "请选择可运行掌纹模型" : "没有已解析模型", disabled: true }, ...modelOptions(bootstrap.models, bootstrap.releaseProfile)] : [{ value: "", label: "服务未返回模型记录", disabled: true }]} />{enrollmentModelReason || enrollmentDetectorReason ? <Notice tone="warning">{enrollmentModelReason || enrollmentDetectorReason}。开始采集已禁用。</Notice> : null}</div><div className="sample-progress"><div className="sample-progress__header"><span>样本进度</span><strong>{count} / 5</strong></div><div className="progress-track"><span style={{ width: `${count * 20}%` }} /></div><p>只保存最终入选样本；拒绝帧不会落盘。</p></div><div className="sample-gallery">{Array.from({ length: 5 }).map((_, index) => { const sample = session?.samples[index]; return <div className={cx("sample-slot", sample && "is-filled")} key={sample?.id || index}>{sample ? <><img src={sample.roiUrl || sample.previewUrl} alt={`第 ${index + 1} 个掌纹样本`} />{mode === "assisted" && session?.phase === "reviewing" ? <button type="button" className="sample-remove" title="剔除该样本" onClick={() => void discard(sample.id)}><Trash2 aria-hidden="true" /></button> : null}</> : <span>{index + 1}</span>}</div>; })}</div>{mode === "assisted" ? <Button variant="primary" icon={Check} loading={busy} disabled={session?.phase !== "reviewing" || count !== 5} onClick={() => void commit()} className="save-template-button">确认并保存 5 张样本</Button> : null}<Notice tone="info">系统为新人员自动分配编号。默认先登记左掌；保存后点击“继续登记右掌”，同一人员可分别保存左右掌。</Notice></Panel></aside>
+      <aside className="enrollment-inspector"><Panel title="注册信息" eyebrow="PALM IDENTITY"><div className="identity-form"><SelectField label="登记对象" value={enrollmentTarget} disabled={running || Boolean(session)} onChange={(event) => selectEnrollmentTarget(event.target.value)} options={[{ value: "__new__", label: "新人员" }, ...knownTemplates.map((item) => ({ value: item.id, label: `${item.personId || item.userName} · ${item.palmSide === "left" ? "左掌" : item.palmSide === "right" ? "右掌" : "掌心"}` }))]} /><div className="field identity-auto-id"><span className="field__label">人员编号</span><strong>{activePersonId || "开始采集后自动分配"}</strong><small>系统按 P-000001 格式自动分配 · 当前登记{palmSide === "left" ? "左掌" : "右掌"}</small></div><TextField label="显示名（可选）" placeholder="例如：张三" value={displayName} disabled={running || session?.phase === "completed"} onChange={(event) => setDisplayName(event.target.value)} /><div className="field"><span className="field__label">手掌侧别</span><div className="segmented"><button type="button" disabled={running || Boolean(session)} className={cx(palmSide === "left" && "is-active")} onClick={() => setPalmSide("left")}>左掌</button><button type="button" disabled={running || Boolean(session)} className={cx(palmSide === "right" && "is-active")} onClick={() => setPalmSide("right")}>右掌</button></div></div><div className="field"><span className="field__label">注册方式</span><div className="segmented"><button type="button" disabled={running || Boolean(session)} className={cx(mode === "self_service" && "is-active")} onClick={() => setMode("self_service")}>自助自动保存</button><button type="button" disabled={running || Boolean(session)} className={cx(mode === "assisted" && "is-active")} onClick={() => setMode("assisted")}>管理员审阅</button></div></div><SelectField label="手掌检测模型" value={config.detectorId} disabled={running || Boolean(session)} onChange={(event) => setConfigValue("detectorId", event.target.value)} options={bootstrap.detectors.length ? [{ value: "", label: enrollmentDetector ? "请选择可运行检测模型" : "没有已解析检测器", disabled: true }, ...detectorOptions(bootstrap.detectors)] : [{ value: "", label: "服务未返回检测器记录", disabled: true }]} /><SelectField label="掌纹特征模型" value={config.modelId} disabled={running || Boolean(session)} onChange={(event) => changeEnrollmentModel(event.target.value)} options={bootstrap.models.length ? [{ value: "", label: enrollmentModel ? "请选择可运行掌纹模型" : "没有已解析模型", disabled: true }, ...modelOptions(bootstrap.models, modelInventory)] : [{ value: "", label: "服务未返回模型记录", disabled: true }]} />{enrollmentModelReason || enrollmentDetectorReason ? <Notice tone="warning">{enrollmentModelReason || enrollmentDetectorReason}。开始采集已禁用。</Notice> : null}</div><div className="sample-progress"><div className="sample-progress__header"><span>样本进度</span><strong>{count} / 5</strong></div><div className="progress-track"><span style={{ width: `${count * 20}%` }} /></div><p>只保存最终入选样本；拒绝帧不会落盘。</p></div><div className="sample-gallery">{Array.from({ length: 5 }).map((_, index) => { const sample = session?.samples[index]; return <div className={cx("sample-slot", sample && "is-filled")} key={sample?.id || index}>{sample ? <><img src={sample.roiUrl || sample.previewUrl} alt={`第 ${index + 1} 个掌纹样本`} />{mode === "assisted" && session?.phase === "reviewing" ? <button type="button" className="sample-remove" title="剔除该样本" onClick={() => void discard(sample.id)}><Trash2 aria-hidden="true" /></button> : null}</> : <span>{index + 1}</span>}</div>; })}</div>{mode === "assisted" ? <Button variant="primary" icon={Check} loading={busy} disabled={session?.phase !== "reviewing" || count !== 5} onClick={() => void commit()} className="save-template-button">确认并保存 5 张样本</Button> : null}<Notice tone="info">系统为新人员自动分配编号。默认先登记左掌；保存后点击“继续登记右掌”，同一人员可分别保存左右掌。</Notice></Panel></aside>
     </div>
   </div>;
 }
@@ -1578,35 +1746,255 @@ const displayValue = (value: unknown): string => {
 };
 
 const inventoryAvailability = (item: ModelInventoryItem): string => {
-  if (item.runnable) return "runnable";
-  if (/offline/i.test(item.executionScope)) return "offline-only";
+  if (item.runnable && item.fileReady) return "runnable";
   if (item.available) return "available";
   return "unavailable";
 };
 
 const inventoryTone = (item: ModelInventoryItem) => {
   if (!item.available) return "danger" as const;
-  if (item.runnable) return "success" as const;
-  if (/offline/i.test(item.executionScope) || item.artifacts.length === 0) return "warning" as const;
+  if (item.runnable && item.fileReady) return "success" as const;
+  if (!item.fileReady) return "warning" as const;
   return "neutral" as const;
 };
 
 const inventoryBadge = (item: ModelInventoryItem): string => {
-  if (item.productionAdmitted && item.runnable) return "生产准入";
-  if (item.manualTestPending && item.runnable) return "人工测试";
-  if (item.runnable) return "可运行";
-  if (!item.artifacts.length) return "无产物 · 仅清单";
-  if (/offline/i.test(item.executionScope)) return "仅离线";
-  if (!item.available) return "不可用";
+  if (item.runnable && item.fileReady) return "可运行";
+  if (!item.artifacts.length) return "无产物";
+  if (!item.fileReady) return "文件未就绪";
+  if (!item.runnable) return "不可运行";
   return "仅清单";
 };
 
 const inventoryOnly = (item: ModelInventoryItem): boolean =>
-  !item.runnable || item.artifacts.length === 0 || /offline|inventory/i.test(item.executionScope);
+  !item.runnable || !item.fileReady || item.artifacts.length === 0;
 
 const isCandidateRuntimeInventory = (item: ModelInventoryItem): boolean =>
-  item.category === "candidate_runtime"
-  || item.manifestMembership.includes("candidate_runtime_manifest");
+  item.category === "candidate_runtime";
+
+const COMPARISON_MAX_MODELS = 16;
+const COMPARISON_MAX_IDENTITIES = 100;
+const COMPARISON_POLL_INTERVAL_MS = 900;
+const COMPARISON_TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled"]);
+
+const comparisonTone = (status?: string) => {
+  const normalized = (status || "").toLowerCase();
+  if (normalized === "completed") return "success" as const;
+  if (["failed", "cancelled"].includes(normalized)) return "danger" as const;
+  if (normalized === "blocked") return "warning" as const;
+  if (["queued", "running"].includes(normalized)) return "info" as const;
+  return toneForStatus(status);
+};
+
+const comparisonMetric = (row: ComparisonRow, keys: string[]): [string, unknown] | undefined => {
+  const entries = Object.entries(row.metrics);
+  for (const key of keys) {
+    const match = entries.find(([candidate]) => candidate.toLowerCase() === key.toLowerCase());
+    if (match) return match;
+  }
+  return undefined;
+};
+
+const formatComparisonMetric = (row: ComparisonRow, keys: string[]): string => {
+  const metric = comparisonMetric(row, keys);
+  if (!metric) return "--";
+  const [key, value] = metric;
+  if (value === null || value === undefined || value === "") return "--";
+  if (typeof value === "number") {
+    if (/(eer|far|frr|rate)/i.test(key)) return `${(value * 100).toFixed(2)}%`;
+    if (/(threshold|auc|rank1)$/i.test(key)) return value.toFixed(4);
+    return Number.isInteger(value) ? String(value) : value.toFixed(4);
+  }
+  return displayValue(value);
+};
+
+function ComparisonPanel({ modelInventory, datasets, announce }: { modelInventory: ModelInventoryData; datasets: DatasetOption[]; announce: (message: string, tone?: "success" | "warning" | "danger" | "info") => void }) {
+  const selectableModels = modelInventory.items.filter((item) =>
+    item.taskType === "embedding" && item.runnable && item.fileReady,
+  );
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [datasetId, setDatasetId] = useState(datasets[0]?.id || "");
+  const [maxIdentitiesInput, setMaxIdentitiesInput] = useState("10");
+  const [starting, setStarting] = useState(false);
+  const [comparison, setComparison] = useState<ComparisonTask>();
+  const [comparisonError, setComparisonError] = useState<string>();
+  const comparisonId = comparison?.id || "";
+  const comparisonActive = ["queued", "running"].includes(comparison?.status || "");
+  const maxIdentities = Number(maxIdentitiesInput);
+  const maxIdentitiesValid = Number.isInteger(maxIdentities)
+    && maxIdentities >= 1
+    && maxIdentities <= COMPARISON_MAX_IDENTITIES;
+  const canStart = selectedIds.length > 0
+    && selectedIds.length <= COMPARISON_MAX_MODELS
+    && Boolean(datasetId)
+    && maxIdentitiesValid
+    && !starting
+    && !comparisonActive;
+
+  useEffect(() => {
+    if (!datasets.some((dataset) => dataset.id === datasetId)) setDatasetId(datasets[0]?.id || "");
+  }, [datasetId, datasets]);
+
+  useEffect(() => {
+    if (!comparisonId) return undefined;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
+    let announcedTerminal = false;
+    const poll = async () => {
+      controller = new AbortController();
+      try {
+        const next = await api.comparison(comparisonId, controller.signal);
+        if (stopped) return;
+        setComparison(next);
+        setComparisonError(undefined);
+        if (COMPARISON_TERMINAL_STATUSES.has(next.status.toLowerCase())) {
+          if (!announcedTerminal) {
+            announcedTerminal = true;
+            announce(
+              next.message || (next.status === "completed" ? "模型比较完成。" : "模型比较未完成。"),
+              next.status === "completed" ? "success" : next.status === "cancelled" ? "warning" : "danger",
+            );
+          }
+          return;
+        }
+      } catch (error) {
+        if (stopped || isAbortError(error)) return;
+        setComparisonError(error instanceof ApiError ? error.message : "模型比较状态读取失败。");
+      }
+      if (!stopped) timer = window.setTimeout(poll, COMPARISON_POLL_INTERVAL_MS);
+    };
+    timer = window.setTimeout(poll, COMPARISON_POLL_INTERVAL_MS);
+    return () => {
+      stopped = true;
+      controller?.abort();
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [announce, comparisonId]);
+
+  const toggleModel = (modelId: string) => {
+    if (comparisonActive) return;
+    setSelectedIds((current) => current.includes(modelId)
+      ? current.filter((id) => id !== modelId)
+      : current.length >= COMPARISON_MAX_MODELS
+        ? current
+        : [...current, modelId]);
+  };
+
+  const start = async () => {
+    if (!canStart) return;
+    setStarting(true);
+    setComparisonError(undefined);
+    setComparison(undefined);
+    try {
+      const next = await api.startComparison({
+        modelIds: selectedIds,
+        datasetId,
+        maxIdentities,
+      });
+      setComparison(next);
+      announce("模型比较已启动。", "info");
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "无法启动模型比较。";
+      setComparisonError(message);
+      announce(message, "danger");
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const reportUrl = comparison?.id
+    ? comparison.reportUrl || api.comparisonReportUrl(comparison.id)
+    : undefined;
+  return <Panel
+    title="模型比较"
+    eyebrow="MODEL COMPARISON"
+    action={<StatusPill tone={comparison ? comparisonTone(comparison.status) : "neutral"}>{comparison?.status || "ready"}</StatusPill>}
+    className="comparison-panel"
+  >
+    <div className="comparison-config">
+      <SelectField
+        label="数据集"
+        value={datasetId}
+        disabled={comparisonActive || starting}
+        onChange={(event) => setDatasetId(event.target.value)}
+        options={datasets.length
+          ? datasets.map((dataset) => ({ value: dataset.id, label: dataset.status ? `${dataset.displayName} · ${dataset.status}` : dataset.displayName }))
+          : [{ value: "", label: "暂无可用数据集", disabled: true }]}
+      />
+      <TextField
+        label="最大身份数"
+        type="number"
+        min={1}
+        max={COMPARISON_MAX_IDENTITIES}
+        step={1}
+        value={maxIdentitiesInput}
+        disabled={comparisonActive || starting}
+        hint={`1-${COMPARISON_MAX_IDENTITIES}`}
+        onChange={(event) => setMaxIdentitiesInput(event.target.value)}
+      />
+      <Button
+        variant="primary"
+        icon={BarChart3}
+        loading={starting}
+        disabled={!canStart}
+        onClick={() => void start()}
+      >
+        启动比较
+      </Button>
+    </div>
+    <section className="comparison-model-picker" aria-label="可比较模型">
+      <div className="comparison-model-picker__header">
+        <div><span className="section-label">可比较模型</span><strong>{selectedIds.length} / {COMPARISON_MAX_MODELS} 已选</strong></div>
+        <span>仅显示任务适配、可运行且文件就绪的 embedding 模型</span>
+      </div>
+      {selectableModels.length ? <div className="comparison-model-options">
+        {selectableModels.map((item) => {
+          const checked = selectedIds.includes(item.id);
+          return <label className={cx("comparison-model-option", checked && "is-selected")} key={item.id}>
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={comparisonActive || starting || (!checked && selectedIds.length >= COMPARISON_MAX_MODELS)}
+              onChange={() => toggleModel(item.id)}
+            />
+            <span><strong>{item.displayName}</strong><small>{item.id} · {item.precision || "精度未声明"}</small></span>
+          </label>;
+        })}
+      </div> : <div className="empty-state candidate-empty"><Boxes /><strong>暂无可比较模型</strong><p>未发现同时满足 embedding 任务、可运行和文件就绪条件的模型。</p></div>}
+    </section>
+    {comparisonError ? <div className="comparison-message"><Notice tone="danger">{comparisonError}</Notice></div> : null}
+    {comparison ? <section className="comparison-status" aria-label="模型比较进度">
+      <div className="comparison-status__header">
+        <div><span className="section-label">比较状态</span><strong>{comparison.message || comparison.status}</strong></div>
+        <span>{Math.round(comparison.progress * 100)}%</span>
+      </div>
+      <div className="comparison-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(comparison.progress * 100)}>
+        <span style={{ width: `${comparison.progress * 100}%` }} />
+      </div>
+      {reportUrl && comparison.status.toLowerCase() === "completed" ? <a className="button button--secondary comparison-report" href={reportUrl} download><FileDown aria-hidden="true" /><span>下载报告</span></a> : null}
+    </section> : null}
+    {comparison?.rows.length ? <div className="comparison-results">
+      <div className="comparison-results__header"><span className="section-label">比较结果</span><strong>{comparison.rows.length} 个模型</strong></div>
+      <div className="comparison-table-wrap">
+        <table className="comparison-table">
+          <thead><tr><th scope="col">模型</th><th scope="col">状态</th><th scope="col">EER</th><th scope="col">AUC</th><th scope="col">Rank-1</th><th scope="col">阈值</th><th scope="col">FAR</th><th scope="col">FRR</th><th scope="col">身份数</th></tr></thead>
+          <tbody>{comparison.rows.map((row) => <tr key={row.modelId}>
+            <th scope="row"><strong>{row.displayName}</strong><small>{row.modelId}</small>{row.reason ? <small>{row.reason}</small> : null}</th>
+            <td><StatusPill tone={comparisonTone(row.status)} icon={false}>{row.status}</StatusPill></td>
+            <td>{formatComparisonMetric(row, ["eer"])}</td>
+            <td>{formatComparisonMetric(row, ["auc"])}</td>
+            <td>{formatComparisonMetric(row, ["closed_set_rank1", "rank1"])}</td>
+            <td>{formatComparisonMetric(row, ["calibrated_threshold", "threshold"])}</td>
+            <td>{formatComparisonMetric(row, ["far_at_threshold"])}</td>
+            <td>{formatComparisonMetric(row, ["frr_at_threshold"])}</td>
+            <td>{formatComparisonMetric(row, ["identities"])}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </div> : null}
+  </Panel>;
+}
 
 const shapeText = (shapes: number[][]): string =>
   shapes.length ? shapes.map((shape) => `[${shape.join(", ")}]`).join(" + ") : "未返回";
@@ -1615,7 +2003,7 @@ function CandidateRunResultView({ result }: { result: CandidateRunResult }) {
   const topK = result.topK || [];
   return <div className="candidate-run-result" data-task={result.taskType}>
     <div className="candidate-run-result__header">
-      <div><span className="section-label">人工测试结果</span><strong>{result.displayName || result.candidateId}</strong></div>
+      <div><span className="section-label">候选测试结果</span><strong>{result.displayName || result.candidateId}</strong></div>
       <StatusPill tone={result.outputFinite ? "success" : "danger"}>{result.outputFinite ? "输出有限" : "NaN / Inf"}</StatusPill>
     </div>
     <dl className="candidate-result-grid">
@@ -1637,17 +2025,16 @@ function CandidateRunResultView({ result }: { result: CandidateRunResult }) {
   </div>;
 }
 
-function CandidateRuntimeRunner({ item, releaseProfile, announce }: { item: ModelInventoryItem; releaseProfile?: ReleaseProfile; announce: (message: string, tone?: "success" | "warning" | "danger" | "info") => void }) {
+function CandidateRuntimeRunner({ item, announce }: { item: ModelInventoryItem; announce: (message: string, tone?: "success" | "warning" | "danger" | "info") => void }) {
   const [image, setImage] = useState<File>();
   const [referenceImage, setReferenceImage] = useState<File>();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<CandidateRunResult>();
   const [error, setError] = useState<string>();
-  const manualProfile = currentProfile(releaseProfile) === "manual_test";
   const referenceRequired = item.inputKind === "rgb_pair";
-  const canRun = manualProfile && item.runnable;
-  const blockedReason = !manualProfile
-    ? "候选运行只在 manual_test 发布通道开放；生产请求会返回 409。"
+  const canRun = item.runnable && item.fileReady;
+  const blockedReason = !item.fileReady
+    ? "未找到通过字节数和 SHA-256 校验的可执行文件。"
     : !item.runnable
       ? item.reasons[0] || "该候选产物未通过可运行校验。"
       : undefined;
@@ -1670,9 +2057,9 @@ function CandidateRuntimeRunner({ item, releaseProfile, announce }: { item: Mode
     try {
       const next = await api.runCandidate(item.id, image, referenceImage);
       setResult(next);
-      announce(`${item.displayName} 人工测试完成。`, "success");
+      announce(`${item.displayName} 候选测试完成。`, "success");
     } catch (cause) {
-      const message = cause instanceof ApiError ? cause.message : "候选人工测试失败。";
+      const message = cause instanceof ApiError ? cause.message : "候选测试失败。";
       setError(cause instanceof ApiError && cause.status === 409 ? `409 · ${message}` : message);
       announce(message, "danger");
     } finally {
@@ -1683,15 +2070,15 @@ function CandidateRuntimeRunner({ item, releaseProfile, announce }: { item: Mode
     <div className="candidate-run-files">
       <label className="candidate-file-field"><span>主输入图像</span><input aria-label={`${item.id} 主输入图像`} type="file" accept="image/*" disabled={!canRun || busy} onChange={(event) => setImage(event.currentTarget.files?.[0])} /></label>
       {referenceRequired ? <label className="candidate-file-field"><span>参考图像（双输入必填）</span><input aria-label={`${item.id} 参考图像`} type="file" accept="image/*" disabled={!canRun || busy} onChange={(event) => setReferenceImage(event.currentTarget.files?.[0])} /></label> : null}
-      <Button variant="primary" icon={Play} loading={busy} disabled={!canRun || !image || (referenceRequired && !referenceImage)} onClick={() => void run()}>运行人工测试</Button>
+      <Button variant="primary" icon={Play} loading={busy} disabled={!canRun || !image || (referenceRequired && !referenceImage)} onClick={() => void run()}>运行候选测试</Button>
     </div>
-    {blockedReason ? <Notice tone={manualProfile ? "warning" : "info"}>{blockedReason}</Notice> : null}
+    {blockedReason ? <Notice tone="warning">{blockedReason}</Notice> : null}
     {error ? <Notice tone="danger">{error}</Notice> : null}
     {result ? <CandidateRunResultView result={result} /> : null}
   </div>;
 }
 
-function EvaluationPage({ candidateInventory, modelInventory, releaseProfile, manualTestModelIds, announce }: { candidateInventory: CandidateInventoryData; modelInventory: ModelInventoryData; releaseProfile?: ReleaseProfile; manualTestModelIds: string[]; announce: (message: string, tone?: "success" | "warning" | "danger" | "info") => void }) {
+function EvaluationPage({ candidateInventory, modelInventory, datasets, announce }: { candidateInventory: CandidateInventoryData; modelInventory: ModelInventoryData; datasets: DatasetOption[]; announce: (message: string, tone?: "success" | "warning" | "danger" | "info") => void }) {
   const [taskFilter, setTaskFilter] = useState("all");
   const [modalityFilter, setModalityFilter] = useState("all");
   const [availabilityFilter, setAvailabilityFilter] = useState("all");
@@ -1709,36 +2096,28 @@ function EvaluationPage({ candidateInventory, modelInventory, releaseProfile, ma
   }, {})).sort(([first], [second]) => first.localeCompare(second));
   const categoryCounts = Object.entries(modelInventory.counts?.categories || Object.fromEntries(countValues(rows.map((item) => item.category)))).sort(([first], [second]) => first.localeCompare(second));
   const statusCounts = countValues(rows.map(inventoryAvailability));
-  const manifestCounts = Object.entries(modelInventory.counts?.manifestMembership || Object.fromEntries(countValues(rows.flatMap((item) => item.manifestMembership.length ? item.manifestMembership : ["未声明"])))).sort(([first], [second]) => first.localeCompare(second));
+  const fileReadyCount = rows.filter((item) => item.fileReady).length;
   const taskOptions = Array.from(new Set(rows.map((item) => item.taskType))).sort();
   const modalityOptions = Array.from(new Set(rows.map((item) => item.modality || "未声明"))).sort();
   const categoryOptions = Array.from(new Set(rows.map((item) => item.category))).sort();
   const availabilityOptions = Array.from(new Set(rows.map(inventoryAvailability))).sort();
-  const profile = modelInventory.releaseProfile || releaseProfile;
   const archivedIds = Array.from(new Set([...candidateInventory.archivedCandidateIds, ...modelInventory.archivedCandidateIds]));
   const archivedCount = Math.max(candidateInventory.archivedCount, modelInventory.archivedCount, archivedIds.length);
-  const manualTestIds = Array.from(new Set([
-    ...manualTestModelIds,
-    ...modelInventory.manualTestModelIds,
-    ...candidateInventory.manualTestModelIds,
-    ...candidateInventory.items.filter((item) => item.manualTestPending).map((item) => item.id),
-  ]));
   return <div className="page page--evaluation">
     <PageHeader eyebrow="03 / 模型测试" title="模型测试矩阵" description="完整列出服务返回的每一个模型、检测器、候选运行时和无产物审计项；不可用项保留原因并禁用运行。" />
     <div className="inventory-meta-strip" aria-label="模型清单元数据">
-      <span><strong>{currentProfile(profile)}</strong><small>发布通道</small></span>
       <span><strong>{rows.length}</strong><small>清单总行数</small></span>
-      <span><strong>{rows.filter((item) => item.runnable).length}</strong><small>可运行</small></span>
+      <span><strong>{rows.filter((item) => item.runnable && item.fileReady).length}</strong><small>可运行</small></span>
+      <span><strong>{fileReadyCount}</strong><small>文件就绪</small></span>
       <span><strong>{archivedCount}</strong><small>归档候选</small></span>
-      <span><strong>{manualTestIds.length}</strong><small>人工测试 ID</small></span>
     </div>
-    <Notice tone="info">{currentProfile(profile) === "manual_test" ? "manual_test 通道显示全部记录；只有 runnable 的候选运行时可以上传测试。" : "生产通道显示全部记录，但候选人工运行按钮保持禁用；若直接请求服务，生产边界返回 409。"}</Notice>
+    <Notice tone="info">满足任务适配、可运行状态和可执行文件校验的候选均可直接上传测试或加入多模型比较。</Notice>
+    <ComparisonPanel modelInventory={modelInventory} datasets={datasets} announce={announce} />
     {archivedIds.length ? <div className="inventory-archive"><strong>归档候选 ID</strong><span>{archivedIds.join(" · ")}</span></div> : null}
     <Panel title="完整模型清单" eyebrow="MODEL INVENTORY" action={<StatusPill tone={rows.length ? "info" : "warning"}>{rows.length} 条</StatusPill>} className="model-inventory-panel">
       <div className="model-inventory-summary">
         <div><span className="section-label">按分类</span><div className="inventory-count-list">{categoryCounts.map(([value, count]) => <span key={value}>{value} <strong>{count}</strong></span>)}</div></div>
         <div><span className="section-label">按状态</span><div className="inventory-count-list">{statusCounts.map(([value, count]) => <span key={value}>{value} <strong>{count}</strong></span>)}</div></div>
-        <div><span className="section-label">按清单归属</span><div className="inventory-count-list">{manifestCounts.map(([value, count]) => <span key={value}>{value} <strong>{count}</strong></span>)}</div></div>
       </div>
       <div className="model-inventory-filters">
         <SelectField label="任务类型" value={taskFilter} onChange={(event) => setTaskFilter(event.target.value)} options={[{ value: "all", label: "全部任务" }, ...taskOptions.map((value) => ({ value, label: value }))]} />
@@ -1750,16 +2129,15 @@ function EvaluationPage({ candidateInventory, modelInventory, releaseProfile, ma
       <div className="model-inventory-list" role="list">
         {filteredRows.map((item) => <article className={cx("model-inventory-row", inventoryOnly(item) && "is-inventory-only", !item.available && "is-unavailable")} key={item.id} role="listitem">
           <div className="model-inventory-row__header">
-            <div><strong>{item.displayName}</strong><span>{item.id} · {item.category} · {item.executionScope}</span></div>
-            <div className="model-inventory-badges"><StatusPill tone={inventoryTone(item)}>{inventoryBadge(item)}</StatusPill>{inventoryOnly(item) ? <StatusPill tone="neutral">仅清单</StatusPill> : null}{item.productionAdmitted ? <StatusPill tone="success">生产已准入</StatusPill> : <StatusPill tone="warning">非生产</StatusPill>}</div>
+            <div><strong>{item.displayName}</strong><span>{item.id} · {item.category}</span></div>
+            <div className="model-inventory-badges"><StatusPill tone={inventoryTone(item)}>{inventoryBadge(item)}</StatusPill>{inventoryOnly(item) ? <StatusPill tone="neutral">仅清单</StatusPill> : null}</div>
           </div>
           <div className="model-inventory-facts">
             <span><small>任务</small><strong>{item.taskType}</strong></span>
             <span><small>模态</small><strong>{item.modality || "未声明"}</strong></span>
             <span><small>后端 / 精度</small><strong>{item.backend || "未声明"} / {item.precision || "未声明"}</strong></span>
             <span><small>可用 / 可运行</small><strong>{item.available ? "是" : "否"} / {item.runnable ? "是" : "否"}</strong></span>
-            <span><small>清单归属</small><strong>{item.manifestMembership.join(" · ")}</strong></span>
-            <span><small>人工测试</small><strong>{item.manualTestPending ? "待人工测试" : "否"}</strong></span>
+            <span><small>可执行文件</small><strong>{item.fileReady ? "已校验" : "未就绪"}</strong></span>
           </div>
           <div className="model-inventory-contracts">
             <span><small>输入类型</small>{item.inputKind || "未声明"}</span>
@@ -1772,7 +2150,7 @@ function EvaluationPage({ candidateInventory, modelInventory, releaseProfile, ma
           <div className="model-inventory-reasons"><strong>原因</strong>{item.reasons.length ? <ul>{item.reasons.map((reason, index) => <li key={`${reason}-${index}`}>{reason}</li>)}</ul> : <span>无阻断原因</span>}</div>
           <div className="model-inventory-artifacts"><strong>产物（{item.artifacts.length}）</strong>{item.artifacts.length ? <div className="artifact-list">{item.artifacts.map((artifact, index) => <div className="artifact-item" key={`${artifact.label}-${index}`}><b>{artifact.label}</b><dl>{Object.entries(artifact.fields).map(([key, value]) => <div key={key}><dt>{key}</dt><dd className="mono-wrap">{displayValue(value)}</dd></div>)}</dl></div>)}</div> : <span>没有可执行产物；此项只作为清单记录。</span>}</div>
           {Object.keys(item.conversion).length ? <div className="model-inventory-reasons"><strong>转换证据</strong><dl className="artifact-list"><div className="artifact-item"><dl>{Object.entries(item.conversion).map(([key, value]) => <div key={key}><dt>{key}</dt><dd className="mono-wrap">{displayValue(value)}</dd></div>)}</dl></div></dl></div> : null}
-          {isCandidateRuntimeInventory(item) ? <CandidateRuntimeRunner item={item} releaseProfile={profile} announce={announce} /> : null}
+          {isCandidateRuntimeInventory(item) ? <CandidateRuntimeRunner item={item} announce={announce} /> : null}
         </article>)}
       </div>
       {!rows.length ? <div className="empty-state candidate-empty"><Boxes /><strong>模型清单为空</strong><p>服务未返回任何模型记录；界面不会用本地数据补齐。</p></div> : filteredRows.length === 0 ? <div className="empty-state candidate-empty"><ListFilter /><strong>没有符合筛选条件的模型</strong><p>清除筛选可恢复显示全部 {rows.length} 条记录。</p></div> : null}

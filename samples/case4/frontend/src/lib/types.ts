@@ -1,8 +1,7 @@
 export type PageKey = "live" | "enrollment" | "evaluation" | "system";
-/** Production UI is deliberately NPU-only. CPU remains an offline CLI concern. */
+/** Browser inference is deliberately NPU-only. CPU remains an offline CLI concern. */
 export type BackendId = "npu";
 export type PrecisionId = "mixed_fp16";
-export type ReleaseProfile = "production" | "manual_test" | string;
 
 export interface ModelArtifact {
   label: string;
@@ -14,8 +13,6 @@ export interface CandidateInventoryData {
   activeCandidateIds: string[];
   archivedCandidateIds: string[];
   archivedCount: number;
-  releaseProfile?: ReleaseProfile;
-  manualTestModelIds: string[];
 }
 
 export type CandidateTaskType =
@@ -51,12 +48,9 @@ export interface ModelOption {
   weightStatus?: string;
   npuStatus?: string;
   eligibilityReason?: string;
+  runtimeReason?: string;
+  knownIssues?: string[];
   threshold?: number;
-  manualTestPending?: boolean;
-  admissionStatus?: string;
-  admissionReasons: string[];
-  productionEnabled?: boolean;
-  productionListed?: boolean;
   comparisonScope?: string;
   conversion: Record<string, unknown>;
   artifacts: ModelArtifact[];
@@ -72,6 +66,7 @@ export interface DetectorOption {
   catalogStatus?: string;
   available: boolean;
   runnable?: boolean;
+  fileReady: boolean;
   reason?: string;
   source?: string;
   revision?: string;
@@ -105,12 +100,10 @@ export interface CameraDevice {
 export interface BootstrapData {
   appVersion?: string;
   releaseId?: string;
-  releaseProfile?: ReleaseProfile;
   models: ModelOption[];
   detectors: DetectorOption[];
   datasets: DatasetOption[];
   candidates?: CandidateOption[];
-  manualTestPendingModelIds: string[];
   modelInventory?: ModelInventoryItem[];
   defaults: {
     modelId: string;
@@ -119,6 +112,11 @@ export interface BootstrapData {
     backend: BackendId;
     precision: PrecisionId;
     threshold: number;
+    thresholdSource?: string;
+    thresholdCalibrated?: boolean;
+    usePalmGate?: boolean;
+    palmGateThreshold?: number;
+    palmGateThresholdSource?: string;
     cameraResolution: string;
   };
 }
@@ -132,10 +130,8 @@ export interface CandidateOption {
   modality?: string;
   license?: string;
   comparisonScope?: string;
-  admissionStatus?: string;
-  admissionReasons: string[];
-  productionEnabled?: boolean;
-  productionListed?: boolean;
+  validationPending?: boolean;
+  knownIssues?: string[];
   conversion: Record<string, unknown>;
   artifacts: ModelArtifact[];
   weightStatus?: string;
@@ -155,7 +151,6 @@ export interface CandidateOption {
   metrics?: Record<string, number | string | null>;
   performance?: Record<string, number | string | null>;
   naReasons?: Record<string, string>;
-  manualTestPending?: boolean;
   diagnosticStatus?: string;
   diagnosticBlockingCategories?: string[];
 }
@@ -191,16 +186,14 @@ export interface ModelInventoryItem {
   source?: string;
   revision?: string;
   license?: string;
-  productionAdmitted: boolean;
-  manualTestPending: boolean;
-  executionScope: string;
   available: boolean;
   runnable: boolean;
+  fileReady: boolean;
+  threshold?: number;
+  thresholdSource?: string;
   reasons: string[];
   artifacts: ModelArtifact[];
-  manifestMembership: string[];
   status: string;
-  admissionStatus?: string;
   comparisonScope?: string;
   conversion: Record<string, unknown>;
 }
@@ -208,23 +201,18 @@ export interface ModelInventoryItem {
 export interface ModelInventoryCounts {
   total: number;
   categories: Record<string, number>;
-  manifestMembership: Record<string, number>;
-  executionScope: Record<string, number>;
   taskTypes: Record<string, number>;
   available: number;
   runnable: number;
+  fileReady: number;
 }
 
 export interface ModelInventoryData {
   items: ModelInventoryItem[];
-  releaseProfile?: ReleaseProfile;
   releaseId?: string;
-  manualTestModelIds: string[];
   archivedCandidateIds: string[];
   archivedCount: number;
   counts?: ModelInventoryCounts;
-  testExecutionEnabled?: boolean;
-  testEndpoint?: string;
 }
 
 export interface CandidateRunResult {
@@ -260,7 +248,9 @@ export interface RecognitionConfig {
   backend: BackendId;
   precision: PrecisionId;
   threshold: number;
+  palmGateThreshold: number;
   assumeRoi: boolean;
+  usePalmGate: boolean;
 }
 
 export interface MatchItem {
@@ -281,6 +271,9 @@ export interface RecognitionHand {
   accepted?: boolean | null;
   outcome?: "roi_rejected" | "no_templates" | "candidates_only" | "below_threshold" | "matched" | string;
   score?: number;
+  threshold?: number;
+  thresholdSource?: string;
+  calibrationStatus?: string;
   palmId?: string;
   personId?: string;
   displayName?: string;
@@ -303,21 +296,59 @@ export interface RecognitionHand {
     palmProbability: number;
     rejectProbability: number;
     threshold: number;
+    thresholdSource?: string;
     passed: boolean;
+    confirmation?: {
+      modelId: string;
+      palmProbability: number;
+      rejectProbability: number;
+      threshold: number;
+      passed: boolean;
+    };
   };
   decision?: {
     identityScore: number;
     palmProbability?: number;
-    fusedScore?: number;
     threshold: number;
-    identityWeight: number;
-    palmWeight: number;
+  };
+}
+
+export interface ManualPalmSampleResult {
+  ok: boolean;
+  label: "palm" | "back";
+  meaning: string;
+  createdAt: number;
+  path: string;
+  metadataPath: string;
+  relativePath: string;
+  width: number;
+  height: number;
+  bytes: number;
+  sha256: string;
+}
+
+export interface LiveCameraAnalysisResult extends RecognitionResult {
+  frameId: string;
+  frameTimestampNs: number;
+  previewUrl: string;
+  captureResolution: string;
+  previewResolution: string;
+  requestedCaptureFps?: number;
+  captureFps?: number;
+  stream?: {
+    queuedFrames: number;
+    capturedFrames: number;
+    deliveredFrames: number;
+    queueCapacity: number;
   };
 }
 
 export interface RecognitionResult {
   status: string;
   detectorId?: string;
+  threshold?: number;
+  thresholdSource?: string;
+  calibrationStatus?: string;
   captureResolution?: string;
   previewResolution?: string;
   detectionCount: number;
@@ -332,6 +363,20 @@ export type IdentityVerdict = Pick<RecognitionHand, "accepted" | "outcome">;
 /** A positive identity requires both server signals; either one alone is not enough. */
 export function isAcceptedIdentity(hand?: IdentityVerdict | null): boolean {
   return hand?.accepted === true && hand.outcome === "matched";
+}
+
+export function hasIdentityThresholdMetadata(hand?: RecognitionHand | null): boolean {
+  return Boolean(
+    hand
+    && typeof hand.threshold === "number"
+    && Number.isFinite(hand.threshold)
+    && hand.thresholdSource
+    && hand.calibrationStatus,
+  );
+}
+
+export function isFailClosedIdentity(hand?: RecognitionHand | null): boolean {
+  return isAcceptedIdentity(hand) && hasIdentityThresholdMetadata(hand);
 }
 
 export interface EnrollmentSample {
@@ -381,6 +426,32 @@ export interface TemplateItem {
   updatedAt?: string;
 }
 
+export interface ComparisonRequest {
+  modelIds: string[];
+  datasetId: string;
+  maxIdentities: number;
+}
+
+export type ComparisonMetricValue = number | string | boolean | null;
+
+export interface ComparisonRow {
+  modelId: string;
+  displayName: string;
+  status: string;
+  reason?: string;
+  metrics: Record<string, ComparisonMetricValue>;
+}
+
+export interface ComparisonTask {
+  id: string;
+  status: "queued" | "running" | "completed" | "failed" | "cancelled" | string;
+  progress: number;
+  message?: string;
+  datasetId?: string;
+  rows: ComparisonRow[];
+  reportUrl?: string;
+}
+
 export interface EvaluationRequest extends RecognitionConfig {
   datasetId: string;
   spectrum: string;
@@ -404,11 +475,10 @@ export interface EvaluationTask {
 export interface HealthStatus {
   status: "ok" | "warning" | "error" | "unknown" | string;
   message?: string;
-  releaseProfile?: ReleaseProfile;
   transportReady?: boolean;
   runtimeImportable?: boolean;
   modelReady?: boolean;
-  admittedModelIds?: string[];
+  runnableModelIds?: string[];
 }
 
 export interface SystemItem {

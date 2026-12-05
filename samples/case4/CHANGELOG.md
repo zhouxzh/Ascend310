@@ -3,25 +3,47 @@
 此处记录掌纹识别工作台的所有重要变更。本文件描述源码发布；板端模型和
 基准测试资产保持独立，并由 `release_manifest.json` 标识。
 
+## 未发布 - 正式发布审计
+
+- CCNet、检测器和CompNet统一按实际SoC档位选择制品；板卡/CANN未知、来源修订可变或目标档制品缺失时fail-closed。
+- 模型比较接入协作式超时与取消检查，并限定为`5 warmup / 20 loops / 1 repeat`的UI烟测。
+- ACL smoke把非零清理结果判为失败；未完成清理的OM runner保留给后续重试。
+- 预裁ROI、模板管理和数据集评测拆分无关的检测器校验。
+- 移除已废弃的一次性试验入口、不可变来源缺失的候选准入和分享访问码。
+- 课件与发布清单更新为人工左右掌登记、LetterBox单类别检测和独立8T/20T OM合同。
+
 ## 未发布 - 手动部署迁移
 
 - 已完成工作树中生产导入从历史扁平模块向 `palmprint_workbench` 的迁移；
   发布允许列表只保留 `app.py` 作为精简的进程入口，并将导出、板端诊断和
-  离线基线放入 `tools/` 命名空间。
+  离线基线放入 `palmprint_tools/` 命名空间。
 - 定义源码包和独立的板端资产包。OM 二进制文件不属于源码包内容；计划中的
   公共资产仓库为 `zhouxzh/ascend310-palmprint`，在任何下载被视为可复现之前，
   必须具有固定的提交和 `om_manifest.json`。
 - 记录手动激活 conda/CANN、安装依赖、显式 SSH/rsync 暂存、启动服务、
   验证和回滚。发布工作流不包含任何 shell 安装、启动、部署或解压包装器。
-- 生产 API 保持仅限 NPU，并使用 `mixed_fp16` 精度。CCNet 仍是默认模型和
-  回滚模型；`PALMPRINT_PROFILE=manual_test` 会暴露五个 CompNet 变体，并在
-  冻结的人工验证阶段将其标记为 `manual_test_pending=true`。
+- 工作台统一使用`WORKBENCH_MODE=test`；`PALMPRINT_PROFILE`只接受`test`，
+  旧的`production`和`manual_test`分支及其准入/白名单逻辑已移除。默认模型仍为
+  `ccnet`，默认检测器仍为PicoDet-M416。
+- 在线识别、模板和候选执行继续只使用NPU`mixed_fp16`；CPU、EDCC和SDK/云服务
+  不进入在线推理路由。
+- 运行时模型改为由任务适配器、实际文件、SoC/算力档和CANN兼容性决定；
+  `domain.admission`已由`domain.runtime_catalog`替代，数值一致性、数据集指标和
+  质量状态在模型矩阵中独立展示，不再作为可运行白名单。
+- 识别请求通过`use_palm_gate`和`palm_gate_threshold`显式控制掌心/拒绝分类器；
+  页面显示并发送掌心阈值，已移除隐藏的`0.15`安全下限和`0.35`第二层掌心门。
+  注册算法保持原流程，注册阶段不运行掌心分类。身份阈值允许在`[0,1]`内用于
+  教学测试，响应给出`value/source/calibrated`；低阈值必须按未校准和高误接受风险解释。
+- 检测器清单新增20T/8T制品变体；部署不再只暴露默认M416，两档分别提供7个
+  PicoDet和1个NanoDet的单类别手掌检测候选，按当前SoC选择对应OM。
+- 候选测试兼容入口与新入口均可用，`POST /api/comparisons`也统一开放；执行仍
+  要求对应任务适配器、文件校验和当前硬件/CANN合同通过。
 - 公共文档现在仅包含通用的设备/运行时故障排查。详细的板端事故日志仍不纳入
   源码发布。
 - 保持转换、数值一致性、识别指标、性能、UI 冒烟测试和硬件诊断之间的区分。
 
-只有在 `docs/04-release-checklist.md` 中的干净克隆、本地、板端、资产哈希、
-许可证和回滚检查项全部记录到经过签名的 `release_manifest.json` 后，`1.0.0`
+只有在 [发布检查表](docs/09-release-checklist.md) 中的干净克隆、本地、板端、资产哈希、
+许可证和回滚检查项全部记录到经过签名的 `release_manifest.json` 后，`1.1.0`
 发布标签才有效。
 
 ## 1.0.0 - 计划中的手动部署配置

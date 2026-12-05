@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "kind": "case4_compnet_dualboard_teaching_catalog",
+  "artifact_count": 10,
+  "admission_boundary": "Technical ATC/ACL evidence only; dataset and recognition quality remain separate.",
+  "artifacts": [
+    {
+      "model_id": "compnet_tongji_600",
+      "tier": "8T",
+      "soc": "Ascend 310B4",
+      "filename": "compnet_tongji_600__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11130543,
+      "sha256": "b412804c403d4dc30e251a7382e1d27efe666a7595954187c762c8c3b9400d8d",
+      "provenance": "existing board-generated artifact revalidated",
+      "atc_precision_mode": "allow_mix_precision",
+      "acl_smoke": "passed",
+      "acl_scope": "one load/run/finite-output/release cycle in a separate process"
+    },
+    {
+      "model_id": "compnet_iitd_460",
+      "tier": "8T",
+      "soc": "Ascend 310B4",
+      "filename": "compnet_iitd_460__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11130535,
+      "sha256": "64737e66b226c4b77a561d82c7af840c09488a63cff289c6af0ccf7d92d4e2da",
+      "provenance": "existing board-generated artifact revalidated",
+      "atc_precision_mode": "allow_mix_precision",
+      "acl_smoke": "passed",
+      "acl_scope": "one load/run/finite-output/release cycle in a separate process"
+    },
+    {
+      "model_id": "compnet_rest_358",
+      "tier": "8T",
+      "soc": "Ascend 310B4",
+      "filename": "compnet_rest_358__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11130535,
+      "sha256": "e197b884cd0c22942ace51727743d287d544fb98b82b895a81edcef146c41844",
+      "provenance": "existing board-generated artifact revalidated",
+      "atc_precision_mode": "allow_mix_precision",
+      "acl_smoke": "passed",
+      "acl_scope": "one load/run/finite-output/release cycle in a separate process"
+    },
+    {
+      "model_id": "compnet_xjtu_flash_200",
+      "tier": "8T",
+      "soc": "Ascend 310B4",
+      "filename": "compnet_xjtu_flash_200__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11130559,
+      "sha256": "764d9d81c7844bf41ba2054f577a1e465d6b9139134fee4ded352ff64959052c",
+      "provenance": "existing board-generated artifact revalidated",
+      "atc_precision_mode": "allow_mix_precision",
+      "acl_smoke": "passed",
+      "acl_scope": "one load/run/finite-output/release cycle in a separate process"
+    },
+    {
+      "model_id": "compnet_xjtu_natural_200",
+      "tier": "8T",
+      "soc": "Ascend 310B4",
+      "filename": "compnet_xjtu_natural_200__8t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11130567,
+      "sha256": "54b4a5f102b6914591d8901ee2c2b6deed44b05e33145b8e5052fd5c41ab797a",
+      "provenance": "existing board-generated artifact revalidated",
+      "atc_precision_mode": "allow_mix_precision",
+      "acl_smoke": "passed",
+      "acl_scope": "one load/run/finite-output/release cycle in a separate process"
+    },
+    {
+      "model_id": "compnet_tongji_600",
+      "tier": "20T",
+      "soc": "Ascend 310B1",
+      "filename": "compnet_tongji_600__20t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11085513,
+      "sha256": "79f1ff3cf45bc402cd9590b33deef193b49ddbf30b0f7c548e7d1685256e2dff",
+      "provenance": "ATC regenerated 2026-12-05 on target board",
+      "atc_precision_mode": "allow_mix_precision",
+      "acl_smoke": "passed",
+      "acl_scope": "one load/run/finite-output/release cycle in a separate process"
+    },
+    {
+      "model_id": "compnet_iitd_460",
+      "tier": "20T",
+      "soc": "Ascend 310B1",
+      "filename": "compnet_iitd_460__20t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11085489,
+      "sha256": "a21c87001518e6657da516e583958cf2ce9c7b8e8a938bb25a619562a4cf05d1",
+      "provenance": "ATC regenerated 2026-12-05 on target board",
+      "atc_precision_mode": "allow_mix_precision",
+      "acl_smoke": "passed",
+      "acl_scope": "one load/run/finite-output/release cycle in a separate process"
+    },
+    {
+      "model_id": "compnet_rest_358",
+      "tier": "20T",
+      "soc": "Ascend 310B1",
+      "filename": "compnet_rest_358__20t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11085489,
+      "sha256": "32f844245366679c7a06bb86f274a26c142bb6554a6fd8b177188f6413515fb1",
+      "provenance": "ATC regenerated 2026-12-05 on target board",
+      "atc_precision_mode": "allow_mix_precision",
+      "acl_smoke": "passed",
+      "acl_scope": "one load/run/finite-output/release cycle in a separate process"
+    },
+    {
+      "model_id": "compnet_xjtu_flash_200",
+      "tier": "20T",
+      "soc": "Ascend 310B1",
+      "filename": "compnet_xjtu_flash_200__20t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11085529,
+      "sha256": "ae5770eb63985df79400a20012282fc85ddb7c820daaf023d2766134097bb892",
+      "provenance": "ATC regenerated 2026-12-05 on target board",
+      "atc_precision_mode": "allow_mix_precision",
+      "acl_smoke": "passed",
+      "acl_scope": "one load/run/finite-output/release cycle in a separate process"
+    },
+    {
+      "model_id": "compnet_xjtu_natural_200",
+      "tier": "20T",
+      "soc": "Ascend 310B1",
+      "filename": "compnet_xjtu_natural_200__20t__cann8.0.0__mixed_fp16.om",
+      "bytes": 11085594,
+      "sha256": "a8d73642680eaac7756a2bebf57e6af8d8ad3a7f2e82721b05a43a23caf5bd7b",
+      "provenance": "ATC regenerated 2026-12-05 on target board",
+      "atc_precision_mode": "allow_mix_precision",
+      "acl_smoke": "passed",
+      "acl_scope": "one load/run/finite-output/release cycle in a separate process"
+    }
+  ]
+}

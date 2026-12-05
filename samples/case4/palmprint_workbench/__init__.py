@@ -10,4 +10,4 @@ __all__ = ["__version__"]
 
 # Keep the release identifier in one importable location.  A downstream
 # release process may replace this value from its tagged build metadata.
-__version__ = "1.0.0"
+__version__ = "1.1.0"

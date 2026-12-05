@@ -1,0 +1,14 @@
+{
+  "repo_id": "zhouxzh/ascend310-palmprint",
+  "revision": "a165ece2c6d980ec8a8799f73a95d858fd9a3aa5",
+  "expected_files": 202,
+  "remote_files": 342,
+  "checked_lfs": 154,
+  "checked_small": 48,
+  "issue_count": 0,
+  "issues": [],
+  "verified_commit_url": "https://huggingface.co/zhouxzh/ascend310-palmprint/commit/a165ece2c6d980ec8a8799f73a95d858fd9a3aa5",
+  "repository_url": "https://huggingface.co/zhouxzh/ascend310-palmprint",
+  "model_manifest": "catalogs/model-hub-manifest.json",
+  "total_bytes": 4861838131
+}

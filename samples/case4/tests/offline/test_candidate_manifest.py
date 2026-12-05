@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from tools.offline.candidates import (
+from palmprint_tools.offline.candidates import (
     CandidateManifest,
     validate_candidate_manifest,
     validate_candidate_manifest_payload,
@@ -34,22 +34,23 @@ class CandidateManifestTests(unittest.TestCase):
         }
         self.assertTrue(expected.issubset({candidate.id for candidate in manifest.all()}))
 
-    def test_all_five_compnet_checkpoints_are_explicit_candidates(self):
+    def test_all_five_compnet_checkpoints_are_explicit_quality_flagged_candidates(self):
         manifest = CandidateManifest.load()
         compnet = [candidate for candidate in manifest.all() if candidate.family == "CompNet Static Gabor"]
         self.assertEqual(len(compnet), 5)
         self.assertTrue(all(candidate.weights["availability"] == "local_verified" for candidate in compnet))
-        self.assertTrue(all(candidate.npu_status == "om_ready_admission_blocked" for candidate in compnet))
+        self.assertTrue(all(candidate.npu_status == "om_ready_quality_issues" for candidate in compnet))
         self.assertTrue(all(candidate.raw["task_type"] == "embedding" for candidate in compnet))
+        self.assertTrue(all(candidate.raw["validation_pending"] for candidate in compnet))
         self.assertTrue(all(candidate.raw["conversion"]["onnx_status"] == "local_verified" for candidate in compnet))
 
-    def test_board_smoke_metadata_does_not_promote_compnet(self):
+    def test_board_smoke_metadata_keeps_quality_findings_separate(self):
         manifest = CandidateManifest.load()
         compnet = [candidate for candidate in manifest.all() if candidate.family == "CompNet Static Gabor"]
         self.assertTrue(all(candidate.raw["conversion"]["om_status"] == "mixed_fp16_ready_smoke_only" for candidate in compnet))
         self.assertTrue(all(candidate.raw["conversion"]["board_npu_status"] == "om_ready_smoke_only" for candidate in compnet))
-        self.assertTrue(all(candidate.raw.get("production_enabled", False) is False for candidate in compnet))
         self.assertTrue(all(candidate.raw["conversion"]["numeric_smoke"]["status"] == "passed" for candidate in compnet))
+        self.assertTrue(all(candidate.raw["formal_validation"]["numeric_compare_100"]["status"] == "passed" for candidate in compnet))
 
     def test_ppnet_keeps_an_audited_download_blocker_until_a_file_is_verified(self):
         ppnet = CandidateManifest.load().get("ppnet")
@@ -128,19 +129,6 @@ class CandidateManifestTests(unittest.TestCase):
         errors = validate_candidate_manifest_payload(payload)
         self.assertTrue(any("local_path" in error for error in errors))
         self.assertTrue(any("onnx_sha256" in error for error in errors))
-
-    def test_validator_rejects_non_boolean_production_gate(self):
-        payload = json.loads(Path("candidate_manifest.json").read_text(encoding="utf-8"))
-        payload["candidates"][1]["production_enabled"] = "yes"
-        errors = validate_candidate_manifest_payload(payload)
-        self.assertTrue(any("production_enabled" in error for error in errors))
-
-    def test_production_gate_requires_structured_admission_evidence(self):
-        payload = json.loads(Path("candidate_manifest.json").read_text(encoding="utf-8"))
-        payload["candidates"][1]["production_enabled"] = True
-        payload["candidates"][1].pop("production_admission", None)
-        errors = validate_candidate_manifest_payload(payload)
-        self.assertTrue(any("production_admission" in error for error in errors))
 
 
 if __name__ == "__main__":

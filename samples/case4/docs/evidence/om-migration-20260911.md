@@ -4,7 +4,7 @@
 
 ## 迁移范围
 
-板端原有生产/人工测试目录中的 `ccnet` 和五个 CompNet OM 保持不变；本次新增下面六个研究 OM。另有源码目录中的旧 `compnet_static_gabor_mixed_fp16.om` 在本次验证中单独复制到板端私有目录复测。当前板端验证清单共 13 个 OM 资产，但只有原有六个 embedding 模型由工作台服务加载。
+板端原有生产/人工测试目录中的 `ccnet` 和五个 CompNet OM 保持不变；本次新增下面六个研究 OM。另有源码目录中的旧 `compnet_static_gabor__8t__cann8.0.0__mixed_fp16.om` 在本次验证中单独复制到板端私有目录复测。当前板端验证清单共 13 个 OM 资产，但只有原有六个 embedding 模型由工作台服务加载。
 
 首批具备可验证官方 checkpoint、可复现网络结构和明确输入输出契约的候选完成了板外 ONNX 导出与板端 ATC：
 

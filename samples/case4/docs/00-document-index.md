@@ -1,32 +1,40 @@
-# 00 - 掌纹识别工作台文档索引
+# 掌纹识别工作台工程文档
 
-`docs/`顶层只保留长期维护文档。带日期的一次性实验、部署和阶段审计统一放在[历史实验与发布记录索引](08-history-index.md)所指向的`archive/`目录。
+## 按任务查阅
 
-源码包不包含真实掌纹图像、模板、密钥、原始板端日志或完整运行报告；这些只在受控设备目录中保存。
+| 需要完成的任务 | 功能文档 | 负责的内容 |
+| --- | --- | --- |
+| 理解程序结构 | [系统架构](01-architecture.md) | 模块、数据流、运行边界和资源所有权 |
+| 安装、配置和运维 | [部署与配置](02-deployment-and-configuration.md) | 环境、资产目录、配置、启动、停止与回滚 |
+| 编写HTTP客户端 | [API合同](03-api-contracts.md) | 请求、响应、错误、副作用、统一教学模式和阈值元数据 |
+| 使用与排查摄像头流 | [摄像头与实时分析](04-camera-and-live-analysis.md) | 设备准入、会话、FIFO、帧绑定和恢复 |
+| 定位故障 | [故障排查与问题台账](05-troubleshooting.md) | 症状入口、复现、根因、修复和回归证据 |
+| 注册与识别身份 | [注册、模板与校准](06-enrollment-and-calibration.md) | 人员与左右掌、采样、模板兼容性和阈值 |
+| 理解和引入模型 | [模型、数据与训练](07-models-data-and-training.md) | 模型来源、许可证、任务适配、数据划分、训练导出和独立结果 |
+| 设计测试及解释结果 | [验证与结果分析](08-validation-and-results.md) | 测试协议、分层指标、适用组合和未通过项 |
+| 检查交付条件 | [发布检查](09-release-checklist.md) | 来源、构建、验证、人工验收和回滚门禁 |
+| 处理生物数据 | [数据安全与保留](10-data-security-and-retention.md) | 权限、采集、保留、删除、备份和打包排除 |
+| 查找实测出处 | [功能证据索引](11-evidence-index.md) | 按检测、分类、身份、资源和部署组织证据 |
+| 核对ACE1多NanoDet转换边界 | [ACE1 NanoDet双板转换与烟雾验证](16-ace1-nanodet-dual-board-conversion.md) | 16个训练ONNX的双板ATC、ACL、数值和单图解码证据 |
+| 检查全候选ONNX范围与停止状态 | [全候选ONNX双板Campaign](13-all-candidate-onnx-campaign.md) | 40份物理ONNX分组、Tongji数据合同、部分ATC和设备门边界 |
+| 部署CANN 7 8T目标板 | [CANN 7 8T目标板部署](14-cann7-8t-target-deployment-20261202.md) | 新8T板的源码、CANN7资产、服务和合成NPU请求验收 |
+| 对照两块CANN8开发板 | [双板CANN8部署数据表](15-dualboard-cann8-deployment-20261204.md) | 20T/8T最小资产的ATC、ACL、服务、摄像头发现和限制 |
+| 清点OM制品档位 | [OM制品与算力档位清单](12-om-inventory.md) | 生成档位、CANN版本、资产档位、测试档位和物理文件哈希 |
 
-## 工程文档
+最短构建与运行路径见[案例入口](../README.md)。这里提供工程参考和操作说明，不代替教材正文。当前进程统一使用`WORKBENCH_MODE=test`，`PALMPRINT_PROFILE`只接受`test`；模型技术可运行状态与数值、数据集结果分开解释。
 
-| 文档 | 用途 |
-| --- | --- |
-| [01 - 模型评测与人工测试发布方案](01-model-evaluation-and-deployment-plan.md) | 运行架构、模型范围、契约门禁和测试分轨 |
-| [02 - 设备部署与人工功能验收](02-device-deployment-and-acceptance-report.md) | 手动启动、API、触摸屏、模板和摄像头验收 |
-| [03 - 全候选模型审计与测试状态](03-model-candidate-audit.md) | 31项候选的来源、许可、资产、精度和剩余门禁 |
-| [04 - 发布与人工测试清单](04-release-checklist.md) | 当前发布状态、构建校验、逐模型人工测试和回滚 |
-| [05 - 测试问题记录](05-troubleshooting.md) | 唯一问题台账，登记复现、证据、根因和回归 |
-| [06 - 可见光自动注册与阈值校准](06-visible-light-enrollment-and-calibration.md) | 稳定身份、自动采集、ROI统计和本机阈值校准 |
-| [07 - 工作台审查报告](07-review.md) | 隐私、安全、模型证据和未验证边界 |
-| [08 - 历史实验与发布记录索引](08-history-index.md) | 归档记录的日期、主题和当前事实入口 |
-| [09 - 完整模型测试矩阵](09-full-model-test-matrix.md) | 全模型库存、前端展示、manual_test执行接口和8T资产边界 |
+## 文档维护规则
 
-## 证据目录
+活动文档按功能维护，没有日期有效期。功能行为以代码、配置和机器可读模型合同为依据；同一规则在负责该功能的文档中完整说明，其他文档只引用，不复制阈值表、操作步骤或结果状态。
 
-[evidence/README](evidence/README.md)说明可随仓库发布的脱敏证据边界，并索引候选编排、OM迁移、合成ROI冒烟和历史阶段验证记录。
+实验结果的适用性由代码版本、模型哈希、环境、硬件档位、输入与评测协议决定，不由日期新旧决定。测量日期是证据元数据，保留在报告和台账中；不能用新日期替代缺失的重测，也不能把旧实验记录当作操作指南。
 
-## 当前边界
+`archive/`保存只读的历史证据和旧文档快照；`evidence/`区分公开摘要与授权本地忽略资产。历史文件中的命令、地址和“当前”均指原记录现场。日常操作使用上表的功能入口，不按文件日期选择指南。
 
-- 生产推理固定使用NPU `mixed_fp16`；CPU和EDCC只用于离线研究。
-- 生产registry当前只准入CCNet；五个CompNet保留为人工测试候选。
-- 9项异构候选通过`candidate_runtime_manifest.json`进入完整模型矩阵；仅`manual_test`profile允许执行，生产registry不变。
-- `audit_pass`只表示静态审计通过，不表示ACL、数值、任务质量或生命周期通过。
-- 下载或存在OM不等于发布验收通过；`detector_manifest.json`和`release_manifest.json`是当前资产与发布状态的机器可读来源。
-- 新的日常结论应更新01至07中的对应主题；只有完成后不再反复修改的阶段记录才进入`archive/`并登记到08。
+## 修改归属
+
+- API字段变化先更新API合同，注册状态与阈值规则更新注册校准文档。
+- 模型和数据变化更新模型文档及manifest，指标变化更新验证分析并引用独立报告。
+- 运维步骤变化更新部署配置，隐私行为变化更新数据安全文档。
+- 故障只在唯一台账维护状态；发布清单只引用各功能验收条件。
+- 原始图像、embedding、模板、完整日志和大型制品不因文档维护进入Git或源码包。
