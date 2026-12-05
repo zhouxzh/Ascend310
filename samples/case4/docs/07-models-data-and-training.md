@@ -54,7 +54,21 @@
 
 五个CompNet共享代码来源，不共享checkpoint、训练数据许可或质量结论。模板命名空间固定为`<model_id>__npu__mixed_fp16`，ROI管线为`nanodet_palm_bbox_v1`；模型维数相同也不能跨模型复用模板或阈值。
 
-公开模型资产发布在[`zhouxzh/ascend310-palmprint`](https://huggingface.co/zhouxzh/ascend310-palmprint)。当前校验提交、文件数量和逐文件状态见[Hugging Face模型发布记录](evidence/hf-model-publication-20261205.md)。公开可下载不等于质量通过，也不自动解除上游权重、数据集或再分发许可。
+## 公开模型发布记录
+
+2026-12-05按仓库所有者授权，将Case4的`models/`目录和活动模型清单发布到[`zhouxzh/ascend310-palmprint`](https://huggingface.co/zhouxzh/ascend310-palmprint)。范围包括checkpoint、ONNX、Ascend OM、上游模型源码与模型合同，不包含模板、真实掌纹采集、运行报告或凭据。
+
+| 项目 | 记录 |
+| --- | --- |
+| 文件清单 | [`catalogs/model-hub-manifest.json`](https://huggingface.co/zhouxzh/ascend310-palmprint/blob/main/catalogs/model-hub-manifest.json) |
+| 模型卡 | [`README.md`](https://huggingface.co/zhouxzh/ascend310-palmprint/blob/main/README.md) |
+| 文件数 | `202` |
+| 总字节数 | `4861838131` |
+| 校验revision | `a165ece2c6d980ec8a8799f73a95d858fd9a3aa5` |
+| 最终远端提交 | `885558241a32eb5acd806bc03d3930f406a1ae6b` |
+| 校验结果 | `202/202`文件存在，154个LFS文件和48个小文件SHA-256通过，异常`0` |
+
+仓库所有者授权上传不改变各模型自身的上游许可。`NOASSERTION`、非商业、GPL和`other`条目仍按各自合同处理；公开可下载不等于质量通过，也不自动授予训练数据或权重再分发权。
 
 ## 异构教学候选
 

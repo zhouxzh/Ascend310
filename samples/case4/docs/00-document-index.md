@@ -29,4 +29,4 @@
 - 编号文档只维护当前工程合同，不再建立按日期命名的活动指南。
 - 历史测量只保留对当前结论仍有解释价值的内容，并明确标成历史证据。
 - 原始日志、真实掌纹图片、模板、embedding和大模型制品留在受控板端目录，不进入源码包。
-- 当前公开发布记录见[Hugging Face模型发布记录](evidence/hf-model-publication-20261205.md)，证据目录规则见[证据边界](evidence/README.md)。
+- 当前模型发布记录见[公开模型发布记录](07-models-data-and-training.md)，外部资产地址为[Hugging Face `zhouxzh/ascend310-palmprint`](https://huggingface.co/zhouxzh/ascend310-palmprint)。

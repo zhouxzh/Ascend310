@@ -15,7 +15,7 @@
 | Case 1 | [Case 1 审查报告](../../samples/case1/docs/05-review.md) | 存在数据完整性、安全边界、实现一致性和无来源性能结论问题 |
 | Case 2 | [Case 2 审查报告](../../samples/case2/docs/07-review.md) | 存在模型资产、安装路径、接口示例、引用和性能证据问题 |
 | Case 3 | [Case 3 审查报告](../../samples/case3/docs/16-review.md) | 当前未确认阻断性缺陷，仍有板端证据和生成产物核验项 |
-| Case 4 | [Case 4 审查报告](../../samples/case4/docs/07-review.md) | 存在生物特征隐私、验收状态和清理操作风险 |
+| Case 4 | [Case 4 问题台账](../../samples/case4/docs/05-troubleshooting.md) | 存在生物特征隐私、验收状态和清理操作风险 |
 | Case 5 | [Case 5 审查报告](../../samples/case5/docs/09-review.md) | 存在单类模型语义、长稳证据和计时口径问题 |
 | Case 6 | [Case 6 审查报告](../../samples/case6/docs/07-review.md) | 存在输入合同、模型证据、部署边界、资源生命周期和 PDF 图示问题 |
 | Case 7 | [Case 7 审查报告](../../samples/case7/docs/09-review.md) | 模型准入和设备令牌合同与当前实现不一致，并有 PDF 排版问题 |

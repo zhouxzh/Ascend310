@@ -10,7 +10,7 @@
 
 ## 固定来源获取与构建
 
-正式复现从公开GitHub固定commit获取程序，从Hugging Face固定revision获取模型；板端默认镜像为`https://hf-mirror.com`。当前模型发布提交和逐文件校验见[Hugging Face模型发布记录](evidence/hf-model-publication-20261205.md)；源码提交必须写入`release_manifest.json`的`git_revision`，该字段为空时不得把当前包称为公开发布版。仓库URL、commit、模型revision、许可证、字节数和SHA-256缺一项即停止发布。元数据来源与模型合同见[模型、数据与训练](07-models-data-and-training.md)。
+正式复现从公开GitHub固定commit获取程序，从Hugging Face固定revision获取模型；板端默认镜像为`https://hf-mirror.com`。当前模型发布提交和逐文件校验见[模型、数据与训练](07-models-data-and-training.md)；源码提交必须写入`release_manifest.json`的`git_revision`，该字段为空时不得把当前包称为公开发布版。仓库URL、commit、模型revision、许可证、字节数和SHA-256缺一项即停止发布。元数据来源与模型合同见[模型、数据与训练](07-models-data-and-training.md)。
 
 以下由操作者替换占位符后在受控构建目录运行。输入是发布记录的公开仓库与40位commit，输出是固定提交的源码；commit不符或工作区不干净时停止：
 

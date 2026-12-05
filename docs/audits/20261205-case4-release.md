@@ -9,7 +9,7 @@
 - 保留[samples/case4](../../samples/case4/README.md)中的Python包、React源码、测试、锁文件、轻量manifest和工程文档。
 - 保留[案例4正文](../../src/experiment/case4.md)、其自包含图片以及[配套课件](../../src/presentation/23-case4.md)。
 - 保留`models/`、`data/`、`reports/`和`artifacts/`中的资产或证据，但它们是外部资产、板端状态或历史证据，不进入源码发布包。
-- 保留`docs/archive/`与`docs/evidence/`的溯源用途；其中原始日志、内网地址和绝对路径不作为学生发布内容。
+- 删除独立的`docs/archive/`与`docs/evidence/`目录；仍对当前结论有用的发布校验、历史指标和截图元数据合并进[模型文档](../../samples/case4/docs/07-models-data-and-training.md)与[验证结果](../../samples/case4/docs/08-validation-and-results.md)。
 - 保留8T与20T各自的环境、OM、模板、校准、性能和任务质量证据，不跨档合并。
 
 ## 已清理或移出发布面
@@ -18,7 +18,7 @@
 - 将一次性候选试验、双阶段探针和旧`legacy`入口从源码发布面排除；通用板端诊断继续保留在`palmprint_tools/board/`。
 - 移除候选清单中的分享访问码，并将来源为`main`或`master`的候选按不可变提交门阻断。
 - 清理`release_manifest.json`中的板端IP、PID、内部部署路径和模板计数；正式值改为待最终构建生成。
-- 将重复的`12-`文档编号拆分为唯一的`12-om-inventory.md`和`16-ace1-nanodet-dual-board-conversion.md`。
+- 将重复的`12-`编号文档拆分后，再将其与其他一次性实验记录合并进当前功能文档，活动区只保留`00`至`10`。
 
 ## 代码收口
 

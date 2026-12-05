@@ -42,8 +42,8 @@
 | CompNet数值、Tongji身份与性能 | [候选清单](../candidate_manifest.json)中各模型的`formal_validation` |
 | 掌心/拒绝分类 | [候选清单](../candidate_manifest.json)及[异构运行清单](../candidate_runtime_manifest.json) |
 | PicoDet与NanoDet合同 | [检测器清单](../detector_manifest.json) |
-| 模型文件公开发布 | [Hugging Face模型发布记录](evidence/hf-model-publication-20261205.md) |
-| UI截图 | [UI截图manifest](evidence/ui-capture-manifest.json) |
+| 模型文件公开发布 | [公开模型发布记录](07-models-data-and-training.md#公开模型发布记录) |
+| UI截图 | 本文“UI截图清单” |
 
 原始报告若未随源码发布，只能保留其已核验摘要和边界；不能仅凭数字重建新的通过结论。
 
@@ -75,6 +75,29 @@ Ascend310B4 / 8T、NPU`mixed_fp16`、Tongji 100样本的ONNX/OM比较：
 
 这些结果不能外推到C922可见光、20T红外、当前人员模板或开放集场景。
 
+### 20T历史候选子集
+
+2026-10-08的Ascend310B1 / 20T实验使用历史Python3.9.2、PyTorch2.1.0、NumPy1.22.4和OpenCV4.10.0，不符合当前统一的Python3.9.25部署基线，只作为历史结果保留。Tongji子集为100身份、20校准/80测试、800查询，每身份两张session-1模板。
+
+| 模型 | Rank-1 | EER | AUC |
+| --- | ---: | ---: | ---: |
+| CCNet | 0.2063 | 0.4349 | 0.5958 |
+| CompNet Tongji 600 | 0.9950 | 0.0150 | 0.9991 |
+| CompNet IITD 460 | 0.9800 | 0.0250 | 0.9975 |
+| CompNet REST 358 | 0.9750 | 0.0200 | 0.9986 |
+| CompNet XJTU Flash 200 | 0.9825 | 0.0175 | 0.9979 |
+| CompNet XJTU Natural 200 | 0.9775 | 0.0150 | 0.9990 |
+| PPNet研究probe | 1.0000 | 0.0000 | 1.0000 |
+
+PPNet的满分结果来自独立research-only probe，来源和正式协议未完成，不能与其他模型做通用排名。同一批次PolyU-B实验里，仅CompNet IITD正常退出；其余模型在写出指标后以`rc=139`退出，并伴随`err_ret=-512`。因此PolyU的Tongji `0.9979`、REST `0.9938`、Flash `0.9938`、Natural `0.9958`等Rank-1观察值只是崩溃前中间结果，不是稳定验收。
+
+同批次Tongji单ROI、`warmup=10`、`loops=100`、`repeats=3`、单线程的模型P50/P95如下，不含摄像头和HTTP：
+
+| 模型 | P50（ms） | P95（ms） |
+| --- | ---: | ---: |
+| CCNet | 34.41 | 35.83 |
+| CompNet Tongji/IITD/REST/Flash/Natural | 3.38–3.45 | 3.43–3.51 |
+
 ### 掌心/拒绝分类
 
 20T完整test包含694张palm和862张reject：
@@ -105,7 +128,24 @@ OM AP接近ONNX AP只说明该固定数据集的转换数值保持较好；它�
 
 ### NanoDet人工测试项
 
-`nanodet-plus-m-320-palm`已能在8T完成单图检测，历史固定左掌图返回1框、置信度`0.78366`。该模型的原始输出数值门未通过，且没有当前C922标注集mAP。它保留在人工测试菜单，不继承PicoDet或其它NanoDet变体的质量结论。
+`nanodet-plus-m-320-palm`在20T和8T的FP32、mixed FP16四条路径均完成ATC、ACL执行、有限输出和资源释放，但`allclose(rtol=1e-3, atol=1e-3)`全部失败。
+
+| 档位 | 精度 | 最大绝对误差 | 平均绝对误差 |
+| --- | --- | ---: | ---: |
+| 20T | FP32 | 0.243766 | 0.023380 |
+| 20T | mixed FP16 | 0.242814 | 0.023412 |
+| 8T | FP32 | 0.243766 | 0.023380 |
+| 8T | mixed FP16 | 0.242814 | 0.023412 |
+
+FP32与mixed FP16误差接近，不能归因于单纯FP16量化。中间探针显示stride-8检测头入口已出现最大`0.431532`、平均`0.012268`的误差，误差集中在DFL框回归通道；现有证据只能支持“共享图路径存在数值差异”，尚不能定位到单一算子。跨板OM可以加载和执行，但同样没有通过数值门。
+
+历史固定左掌图在8T返回1框、置信度`0.78366`。该单图结果、跨板执行和原始张量通过是三件事，均不能替代当前C922标注集mAP。
+
+### CCNet 8T历史实验
+
+CCNet ONNX在Ascend310B4 / 8T、CANN 8.0.0、mixed FP16下完成ATC和10次ACL执行，输出`[1,2048]`有限，模型调用P50为`43.202 ms`。使用3个确定性非生物输入比较ONNX与OM，最小cosine为`0.9999924`，最大绝对误差为`0.0003074`；`warmup=50`、`loops=500`、`repeats=5`时模型路径P50为`43.167 ms`，约`23.166 FPS`。
+
+该实验没有完成完整图像前处理、掌纹数据集质量、服务API、模板和摄像头闭环。当时的前处理曾因`Invalid image format`停止，这属于运行环境兼容问题，不能写成CCNet或ACL不支持。
 
 ## 固定小基线
 
@@ -135,4 +175,17 @@ OM AP接近ONNX AP只说明该固定数据集的转换数值保持较好；它�
 - 8T在测试后发生`DRV_LPM_FAULT`，长期稳定性未验证。
 - 回滚、移动端/触屏人工操作和最终页面验收仍由发布检查表约束。
 
-UI截图只允许使用合成ROI和匿名模板，清单见[UI截图manifest](evidence/ui-capture-manifest.json)。任何真实掌纹图片、模板或embedding都不得作为公开证据附件。
+## UI截图清单
+
+2026-08-16的合成截图使用1920×1080视口、确定性几何合成ROI和`SYNTHETIC-UI-TEST`匿名模板，截图后清空测试模板库，不包含真实掌纹。应用文件SHA-256为`8eecb5a6693d647e43065283ab3459d5ff7ab0bc9658daeb10cd53c9aaea1edf`；当时前端资源为外部文件，未生成bundle SHA-256，因此这组截图只作为历史UI记录，不能证明当前前端bundle。
+
+| 截图 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `palmprint-ui-react-live-idle-1920x1080.png` | 107225 | `d6a5551fa89b963384bd3d2f04288bd7ed4be01b2898e5927d8c59c0de395d1b` |
+| `palmprint-ui-react-live-result-1920x1080.png` | 132981 | `7938fe4a5b333abda443524c44a93ce3a254946b7fd755504aa7fbf0ff0f3bd8` |
+| `palmprint-ui-react-enrollment-samples-1920x1080.png` | 137760 | `58fe9110c69166b9c2a51d86817d82b46281d1d090f7ed2cfa4d20fcc2725a91` |
+| `palmprint-ui-react-template-management-1920x1080.png` | 90322 | `a2b7892732f2d51317ebf878cdeb53fb159c7a47fe6ce29a3753cb4a10833bf3` |
+| `palmprint-ui-react-evaluation-1920x1080.png` | 135627 | `d727e9fec1a6dcda482303052aea6dba406ee7edd4f8919931202f4d0f8c2501` |
+| `palmprint-ui-react-system-status-1920x1080.png` | 170503 | `0305e38a8a93b2e86787af4ff5985781146266e6c2cd8e5851a03b96ade6fa46` |
+
+任何真实掌纹图片、模板或embedding都不得作为公开证据附件。

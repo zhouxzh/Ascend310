@@ -38,6 +38,6 @@
 
 - [ ] 按[数据安全与保留](10-data-security-and-retention.md)审查网络边界、明文存储、授权、备份、保留和清理；核对模板删除后的图像清理及失败重试，不凭模板消失认定全部图像已删除。
 - [ ] 按[验证与结果](08-validation-and-results.md)逐层归档真实结果、环境与适用范围，不合并不同档位，不用smoke代替准确率或性能。
-- [ ] [模型发布记录](evidence/hf-model-publication-20261205.md)、[证据边界](evidence/README.md)和[UI截图manifest](evidence/ui-capture-manifest.json)可追溯源码、模型、输入协议和板端报告；截图哈希与交付物一致。
+- [ ] [模型发布记录](07-models-data-and-training.md#公开模型发布记录)和[验证结果](08-validation-and-results.md)可追溯源码、模型、输入协议和板端报告；截图哈希与交付物一致。
 - [ ] 失败及剩余限制进入[问题台账](05-troubleshooting.md)；ACL异常、退出139、reset、资源残留、哈希不符及摄像头释放失败已停止并定位。`Health: Alarm`只作诊断字段，不单独判定通过或失败。
 - [ ] 来源、实测和人工审查均满足后，才以最终固定commit生成发布清单及归档并重新完成来源验收；未满足时不签发发布通过结论。
