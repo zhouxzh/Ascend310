@@ -1,58 +1,57 @@
+// Render with neato -n2 to align decisions and their exits.
 digraph palmprint_minimal_loop {
   graph [
-    rankdir=TB,
-    fontname="Microsoft YaHei",
-    fontsize=18,
-    label="掌纹识别流程",
-    labelloc=t,
-    size="6.5,5.6",
-    ratio="compress",
-    dpi=72,
-    pad="0.14",
-    nodesep="0.32",
-    ranksep="0.28",
-    splines=ortho,
-    bgcolor="white"
+    layout=neato,
+    fontname="Noto Sans CJK SC",
+    size="6.5,5.7",
+    dpi=160,
+    pad=0.12,
+    splines=line,
+    bgcolor=white
   ];
   node [
-    fontname="Microsoft YaHei",
-    fontsize=18,
-    margin="0.16,0.10",
-    height="0.50",
     shape=box,
-    style="filled",
-    fillcolor="#F5F7FA",
-    color="#607D8B",
-    penwidth=1.2
+    fixedsize=true,
+    width=2.55,
+    height=0.74,
+    margin="0.08,0.06",
+    fontname="Noto Sans CJK SC",
+    fontsize=16,
+    style="rounded,filled",
+    fillcolor="#F4F6F8",
+    color="#586779",
+    fontcolor="#17212B"
   ];
   edge [
-    fontname="Microsoft YaHei",
-    fontsize=16,
-    color="#546E7A",
-    arrowsize="0.78",
-    penwidth=1.2
+    fontname="Noto Sans CJK SC",
+    color="#506174",
+    penwidth=1.15,
+    arrowsize=0.72,
+    headclip=false,
+    tailclip=false
   ];
 
-  start [shape=oval, label="开始", fillcolor="#EAF2FF", color="#3157C8"];
-  input [shape=parallelogram, label="输入图像", fillcolor="#EAF2FF", color="#3157C8"];
-  detect [label="检测手部与掌心，检查 ROI"];
-  valid [shape=diamond, label="获得合格 ROI？", fillcolor="#FFF4E5", color="#C26A00"];
-  compare [label="特征提取与模板比对"];
-  matched [shape=diamond, label="匹配通过？", fillcolor="#FFF4E5", color="#C26A00"];
-  output [shape=parallelogram, label="输出身份与相似度", fillcolor="#EAF6EE", color="#2E7D4F"];
-  end [shape=oval, label="结束", fillcolor="#EAF6EE", color="#2E7D4F"];
+  input   [pos="0,366!", shape=parallelogram, label="输入图像", height=0.52, fillcolor="#EAF2FF"];
+  inspect [pos="0,305!", label="定位手部，判断掌心\n检查掌纹区域（ROI）"];
+  valid   [pos="0,233!", shape=diamond, label="ROI合格？", width=2.34, height=0.66, style=filled, fillcolor="#FFF4E5"];
+  compare [pos="0,161!", label="提取掌纹特征\n查询模板"];
+  matched [pos="0,89!", shape=diamond, label="匹配成功？", width=2.34, height=0.66, style=filled, fillcolor="#FFF4E5"];
+  output  [pos="0,17!", shape=parallelogram, width=2.84, label="返回匹配结果\n显示身份与相似度", fillcolor="#EAF6EE"];
 
-  reject_roi [shape=oval, label="结束：无手或 ROI 不合格", fillcolor="#FDEEEB", color="#C62828"];
-  reject_match [shape=oval, label="结束：无模板或未匹配", fillcolor="#FDEEEB", color="#C62828"];
+  reject_roi   [pos="229,233!", width=2.52, label="停止处理\n无手、非掌心或低质量", fillcolor="#FBEFEE"];
+  reject_match [pos="229,89!", width=2.52, label="结束查询\n无模板或未匹配", fillcolor="#FBEFEE"];
 
-  start -> input -> detect -> valid;
-  valid -> compare [xlabel="是"];
-  valid -> reject_roi [xlabel="否", color="#C62828", fontcolor="#C62828"];
-  compare -> matched;
-  matched -> output [xlabel="是"];
-  matched -> reject_match [xlabel="否", color="#C62828", fontcolor="#C62828"];
-  output -> end;
+  input:s -> inspect:n;
+  inspect:s -> valid:n;
+  valid:s -> compare:n;
+  compare:s -> matched:n;
+  matched:s -> output:n;
+  valid:e -> reject_roi:w [color="#98433F"];
+  matched:e -> reject_match:w [color="#98433F"];
 
-  { rank=same; valid; reject_roi; }
-  { rank=same; matched; reject_match; }
+  node [shape=plaintext, style="", fixedsize=false, margin=0, fontsize=14, fontcolor="#405063"];
+  valid_yes  [pos="17,199!", label="是"];
+  match_yes  [pos="17,55!", label="是"];
+  valid_no   [pos="107,245!", label="否", fontcolor="#98433F"];
+  match_no   [pos="107,101!", label="否", fontcolor="#98433F"];
 }

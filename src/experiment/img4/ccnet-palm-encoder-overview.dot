@@ -1,0 +1,31 @@
+// Render with neato -n2.
+digraph ccnet_encoder_overview {
+  graph [layout=neato, fontname="Noto Sans CJK SC", size="7.2,4.4", dpi=160, pad=0.15, splines=line, bgcolor=white];
+  node [shape=box, fixedsize=true, height=0.74, margin="0.08,0.04", fontname="Noto Sans CJK SC", fontsize=16, style="rounded,filled", fillcolor="#F4F6F8", color="#586779", fontcolor="#17212B"];
+  edge [fontname="Noto Sans CJK SC", color="#506174", penwidth=1.1, arrowsize=0.68, headclip=false, tailclip=false];
+  roi   [pos="0,188!", width=2.7, label="灰度掌纹ROI\n128×128像素", fillcolor="#EAF2FF"];
+  large [pos="-137,118!", width=1.65, label="Gabor分支\n35×35"];
+  mid   [pos="0,118!", width=1.65, label="Gabor分支\n17×17"];
+  small [pos="137,118!", width=1.65, label="Gabor分支\n7×7"];
+  join  [pos="0,45!", width=2.7, label="拼接三路特征\n再用全连接层映射"];
+  out   [pos="0,-22!", width=2.7, label="L2归一化\n2048维掌纹特征", fillcolor="#EAF6EE"];
+
+  node [shape=point, width=0, height=0, label="", style=invis];
+  split [pos="0,153!"];
+  left_in [pos="-137,153!"];
+  right_in [pos="137,153!"];
+  merge [pos="0,82!"];
+  left_out [pos="-137,82!"];
+  right_out [pos="137,82!"];
+
+  roi:s -> split -> left_in [arrowhead=none];
+  split -> right_in [arrowhead=none];
+  left_in -> large:n;
+  split -> mid:n;
+  right_in -> small:n;
+  large:s -> left_out -> merge [arrowhead=none];
+  mid:s -> merge [arrowhead=none];
+  small:s -> right_out -> merge [arrowhead=none];
+  merge -> join:n;
+  join:s -> out:n;
+}

@@ -1,22 +1,76 @@
+// Fixed positions keep the main flow and the two registration modes aligned.
+// Render with neato -n2.
 digraph palmprint_enrollment_flow {
-  graph [rankdir=TB, fontname="Microsoft YaHei", fontsize=18, label="注册：5个合格样本形成一组模板", labelloc=t, size="8.2,5.8", ratio="compress", dpi=160, pad="0.14", nodesep="0.5", ranksep="0.28", splines=polyline, bgcolor=white];
-  node [fontname="Microsoft YaHei", fontsize=16, margin="0.14,0.10", height="0.5", shape=box, style="rounded,filled", fillcolor="#F1F5F9", color="#607D8B"];
-  edge [fontname="Microsoft YaHei", fontsize=13, color="#546E7A", arrowsize="0.7"];
-  identity [label="建立注册会话\n填写身份与掌侧、选择模式", fillcolor="#EAF2FF"];
-  capture [label="采集一只手的画面\n人工核实掌心朝向", fillcolor="#FFF4E5"];
-  check [label="检测、ROI与质量检查\n注册未调用掌心／手背分类", fillcolor="#FFF4E5"];
-  count [label="已累计5个合格样本？\n不足5个则继续采集"];
-  self [label="自助模式\n满5张后自动提交", fillcolor="#EAF2FF"];
-  assisted [label="辅助模式\n人工审阅后确认提交", fillcolor="#EAF2FF"];
-  save [label="NPU编码5个ROI\n保存／更新模板", fillcolor="#EAF6EE"];
-  identity -> capture -> check;
-  check -> count [label="合格"];
-  check -> capture [label="不合格：调整后重采", constraint=false, color="#B65B57"];
-  count -> capture [label="不足5个", constraint=false];
-  count -> self [label="自助"];
-  count -> assisted [label="辅助"];
-  { rank=same; self; assisted; }
-  self -> save;
-  assisted -> save [label="确认"];
-  assisted -> capture [label="删除不合格样本后补采", constraint=false, color="#B65B57"];
+  graph [
+    layout=neato,
+    fontname="Noto Sans CJK SC",
+    size="6.3,5.7",
+    dpi=160,
+    pad=0.12,
+    splines=line,
+    bgcolor=white
+  ];
+  node [
+    fontname="Noto Sans CJK SC",
+    fontsize=16,
+    shape=box,
+    fixedsize=true,
+    width=2.48,
+    height=0.74,
+    margin="0.11,0.06",
+    style="rounded,filled",
+    fillcolor="#F4F6F8",
+    color="#586779",
+    fontcolor="#17212B"
+  ];
+  edge [
+    fontname="Noto Sans CJK SC",
+    color="#506174",
+    penwidth=1.15,
+    arrowsize=0.72,
+    headclip=false,
+    tailclip=false
+  ];
+
+  start    [pos="0,386!", label="选择掌侧和注册方式"];
+  capture  [pos="0,322!", label="采集手部画面\n人工核实掌面"];
+  check    [pos="0,258!", label="检查图像质量\n只计入合格样本"];
+  count    [pos="0,184!", label="满5张？", shape=diamond, width=1.54, height=0.64, style=filled, fillcolor="#FFF4E5"];
+  self     [pos="-100,101!", label="自助模式\n自动提交", width=2];
+  assisted [pos="100,101!", label="辅助模式\n审阅后确认", width=2];
+  save     [pos="0,15!", label="提取5张样本的特征\n保存掌纹模板", fillcolor="#EAF6EE"];
+
+  // Route the split and merge on shared horizontal lines.
+  node [shape=point, style=invis, width=0, height=0, label=""];
+  split        [pos="0,145!"];
+  self_in      [pos="-100,145!"];
+  assisted_in  [pos="100,145!"];
+  self_out     [pos="-100,58!"];
+  assisted_out [pos="100,58!"];
+  merge        [pos="0,58!"];
+  retry_top    [pos="224,322!"];
+  retry_mid    [pos="224,184!"];
+  retry_bottom [pos="224,101!"];
+
+  start:s -> capture:n;
+  capture:s -> check:n;
+  check:s -> count:n;
+  count:s -> split -> self_in [arrowhead=none];
+  split -> assisted_in [arrowhead=none];
+  self_in -> self:n;
+  assisted_in -> assisted:n;
+  self:s -> self_out -> merge [arrowhead=none];
+  assisted:s -> assisted_out -> merge [arrowhead=none];
+  merge -> save:n;
+
+  // Both kinds of retry use the same return lane on the right.
+  edge [color="#826337"];
+  count:e -> retry_mid -> retry_top [arrowhead=none];
+  assisted:e -> retry_bottom -> retry_mid [arrowhead=none];
+  retry_top -> capture:e;
+
+  node [shape=plaintext, style="", fixedsize=false, margin=0, fontsize=14, fontcolor="#405063"];
+  enough      [pos="18,153!", label="是"];
+  too_few     [pos="127,198!", label="不足5张", fontcolor="#684E28"];
+  resample    [pos="164,145!", label="剔除后补采", fontcolor="#684E28"];
 }

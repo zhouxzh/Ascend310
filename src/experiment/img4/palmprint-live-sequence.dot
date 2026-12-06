@@ -1,18 +1,51 @@
+// Render with neato -n2 to keep the three columns on a fixed grid.
 digraph palmprint_live_sequence {
-  graph [rankdir=TB, fontname="Microsoft YaHei", fontsize=18, label="实时分析：队列顺序与同帧一致性", labelloc=t, size="8.2,5.2", ratio="compress", dpi=160, pad="0.14", nodesep="0.55", ranksep="0.38", splines=polyline, bgcolor=white];
-  node [fontname="Microsoft YaHei", fontsize=16, margin="0.14,0.10", height="0.5", shape=box, style="rounded,filled", fillcolor="#F1F5F9", color="#607D8B"];
-  edge [fontname="Microsoft YaHei", fontsize=13, color="#546E7A", arrowsize="0.7"];
-  request [label="浏览器发出一次分析请求\n同一时刻仅一个请求在途", fillcolor="#EAF2FF"];
-  camera [label="V4L2摄像头\n持续采集原始帧", fillcolor="#FFF4E5"];
-  fifo [label="有界FIFO\n按采集顺序取下一帧"];
-  frame [label="本次处理的唯一RGB帧\n分配frame_id", fillcolor="#EAF6EE"];
-  analyze [label="检测 → 掌心判断 → ROI → 识别\n均来源于同一采集帧"];
-  response [label="返回同帧预览、检测框与判定\n携带frame_id", fillcolor="#EAF6EE"];
-  display [label="页面更新这一帧与对应结果\n响应完成后才发下一次请求", fillcolor="#EAF2FF"];
-  { rank=same; request; camera; }
-  camera -> fifo [label="入队"];
-  request -> frame [label="请求取帧"];
-  fifo -> frame [label="顺序出队"];
-  frame -> analyze -> response -> display;
-  frame -> response [label="同帧生成预览", constraint=false];
+  graph [
+    layout=neato,
+    fontname="Noto Sans CJK SC",
+    size="7.2,4.2",
+    dpi=160,
+    pad=0.11,
+    splines=line,
+    bgcolor=white
+  ];
+  node [
+    shape=box,
+    fixedsize=true,
+    width=2.52,
+    height=0.74,
+    margin="0.08,0.06",
+    fontname="Noto Sans CJK SC",
+    fontsize=16,
+    style="rounded,filled",
+    fillcolor="#F4F6F8",
+    color="#586779",
+    fontcolor="#17212B"
+  ];
+  edge [
+    fontname="Noto Sans CJK SC",
+    color="#506174",
+    penwidth=1.15,
+    arrowsize=0.72,
+    headclip=false,
+    tailclip=false
+  ];
+
+  request  [pos="-188,192!", width=2, label="浏览器\n发出分析请求", fillcolor="#EAF2FF"];
+  camera   [pos="188,192!", width=2, label="摄像头\n持续采集图像", fillcolor="#FFF4E5"];
+  queue    [pos="188,126!", width=2, label="先进先出队列\n按采集顺序排队", fillcolor="#FFF4E5"];
+  frame    [pos="0,126!", label="取出队首图像\n为这一帧编号"];
+  analyze  [pos="0,62!", label="用同一帧生成预览\n并完成检测和识别"];
+  response [pos="0,-2!", label="返回预览、框和判定\n附上同一帧编号", fillcolor="#EAF6EE"];
+  display  [pos="-188,-2!", width=2, label="页面更新结果\n再发下一次请求", fillcolor="#EAF2FF"];
+
+  request_turn [pos="-188,126!", shape=point, width=0, height=0, label="", style=invis];
+
+  request:s -> request_turn [arrowhead=none];
+  request_turn -> frame:w;
+  camera:s -> queue:n;
+  queue:w -> frame:e;
+  frame:s -> analyze:n;
+  analyze:s -> response:n;
+  response:w -> display:e;
 }
