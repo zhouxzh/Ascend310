@@ -11,7 +11,7 @@
 | 排查故障 | [测试问题台账](05-troubleshooting.md) | 问题状态、复现、修复和剩余边界 |
 | 注册与校准 | [注册、模板与校准](06-enrollment-and-calibration.md) | 左右掌登记、样本质量、模板兼容和阈值 |
 | 理解模型和数据 | [模型、数据与训练](07-models-data-and-training.md) | 当前模型清单、来源、任务合同和数据协议 |
-| 判断结果能说明什么 | [验证结果与当前限制](08-validation-and-results.md) | 已验证项、历史指标、未完成项和证据边界 |
+| 判断结果能说明什么 | [验证结果与当前限制](08-validation-and-results.md) | 多批次指标、板端报告位置和哈希、未完成项和证据边界 |
 | 准备发布 | [发布检查表](09-release-checklist.md) | 源码、模型、板端、人工验收和回滚门 |
 | 处理生物数据 | [数据安全与保留](10-data-security-and-retention.md) | 网络边界、明文存储、保留、删除和备份 |
 

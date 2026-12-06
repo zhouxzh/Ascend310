@@ -1,0 +1,43 @@
+{
+  "kind": "CCNet ONNX-derived Graphviz DOT figure",
+  "onnx": "samples/case4/models/onnx/palm_ccnet.onnx",
+  "onnx_sha256": "bfc5c6349239083a376a7f03d9f068ab2fddd3c6a09dad1fe5140779a1127012",
+  "source_verified_this_run": true,
+  "source_revision": "a20685bdc844e153227a0d7bf7b6bdb3d2da4ff6",
+  "source": "https://huggingface.co/kyereboatengcaleb/palm-ccnet-onnx",
+  "node_count": 527,
+  "parameter_helper_nodes": 9,
+  "batch_display": 1,
+  "original_batch": "dynamic n",
+  "human_review": "pending",
+  "stem": "ccnet-palm-encoder-architecture",
+  "renderer": "Graphviz DOT / neato -n2",
+  "pixels": [
+    1110,
+    972
+  ],
+  "layout": "three parallel two-level Gabor branches; horizontal embedding projection",
+  "validation": {
+    "midpoint_edges": 24,
+    "box_interior_collisions": 0,
+    "topology_matches_summary": true
+  },
+  "files": {
+    "dot": {
+      "path": "ccnet-palm-encoder-architecture.dot",
+      "sha256": "2c09e740c260bf88bdafae5752d97788b51fba552c231fabd934ebdfa570dadd"
+    },
+    "pdf": {
+      "path": "ccnet-palm-encoder-architecture.pdf",
+      "sha256": "d2b09cc7a4cb13d1a7118fb82f1ae8a8e0bbecf41754edf7f287e8e157ea9ba6"
+    },
+    "svg": {
+      "path": "ccnet-palm-encoder-architecture.svg",
+      "sha256": "566acb5b6f462fd040e258a81721f29dd7c398fdeb1811c32c848b1c372fe0e6"
+    },
+    "png": {
+      "path": "ccnet-palm-encoder-architecture.png",
+      "sha256": "fad8f03f71eb1e5aeff9f8507db7abcea5d6c920173f1a6e731a379d5556e02b"
+    }
+  }
+}

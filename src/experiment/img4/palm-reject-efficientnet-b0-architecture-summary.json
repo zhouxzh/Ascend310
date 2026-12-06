@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "model_id": "palm_reject_efficientnet_b0",
+  "family": "efficientnet_b0",
+  "task": "palm_reject_roi_classification",
+  "onnx": "samples/case4/models/onnx/palm-reject-efficientnet-b0.onnx",
+  "onnx_bytes": 16015107,
+  "onnx_sha256": "83a7d7115a068e572bdf294c15fbcb5531ed03d549c6c84e755031b112512bd1",
+  "node_count": 239,
+  "edge_count": 312,
+  "input": {
+    "name": "images",
+    "shape": [1, 3, 416, 416]
+  },
+  "output": {
+    "name": "logits",
+    "shape": [1, 2],
+    "labels": ["palm", "reject"]
+  },
+  "operator_counts": {
+    "Conv": 81,
+    "Mul": 65,
+    "Sigmoid": 65,
+    "ReduceMean": 16,
+    "Add": 9,
+    "Gemm": 1,
+    "Flatten": 1,
+    "GlobalAveragePool": 1
+  },
+  "stages": [
+    {
+      "name": "Stem",
+      "node_ids": [0, 2],
+      "operation": "3x3 Conv, stride 2",
+      "output_shape": [1, 32, 208, 208]
+    },
+    {
+      "name": "Stage 1",
+      "node_ids": [3, 13],
+      "operation": "MBConv1, k3, stride 1, repeat 1",
+      "se": true,
+      "output_shape": [1, 16, 208, 208]
+    },
+    {
+      "name": "Stage 2",
+      "node_ids": [14, 42],
+      "operation": "MBConv6, k3, stride 2, repeat 2",
+      "se": true,
+      "output_shape": [1, 24, 104, 104]
+    },
+    {
+      "name": "Stage 3",
+      "node_ids": [43, 71],
+      "operation": "MBConv6, k5, stride 2, repeat 2",
+      "se": true,
+      "output_shape": [1, 40, 52, 52]
+    },
+    {
+      "name": "Stage 4",
+      "node_ids": [72, 115],
+      "operation": "MBConv6, k3, stride 2, repeat 3",
+      "se": true,
+      "output_shape": [1, 80, 26, 26]
+    },
+    {
+      "name": "Stage 5",
+      "node_ids": [116, 159],
+      "operation": "MBConv6, k5, stride 1, repeat 3",
+      "se": true,
+      "output_shape": [1, 112, 26, 26]
+    },
+    {
+      "name": "Stage 6",
+      "node_ids": [160, 218],
+      "operation": "MBConv6, k5, stride 2, repeat 4",
+      "se": true,
+      "output_shape": [1, 192, 13, 13]
+    },
+    {
+      "name": "Stage 7",
+      "node_ids": [219, 232],
+      "operation": "MBConv6, k3, stride 1, repeat 1",
+      "se": true,
+      "output_shape": [1, 320, 13, 13]
+    },
+    {
+      "name": "Head",
+      "node_ids": [233, 238],
+      "operation": "1x1 Conv, global average pool, flatten, Gemm",
+      "output_shape": [1, 2]
+    }
+  ],
+  "external_postprocessing": [
+    "softmax over logits",
+    "palm probability compared with palm_gate_threshold"
+  ],
+  "figure": {
+    "dot": "palm-reject-efficientnet-b0-architecture.dot",
+    "svg": "palm-reject-efficientnet-b0-architecture.svg",
+    "png": "palm-reject-efficientnet-b0-architecture.png",
+    "pdf": "palm-reject-efficientnet-b0-architecture.pdf"
+  },
+  "evidence_scope": "Static ONNX node scopes, initializer shapes, convolution attributes, and inferred value_info shapes. External softmax and thresholding are not part of the ONNX graph."
+}

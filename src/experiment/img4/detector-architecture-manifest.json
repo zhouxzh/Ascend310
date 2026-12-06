@@ -1,0 +1,82 @@
+{
+  "kind": "ONNX-evidence-bound Graphviz DOT figures",
+  "human_review": "pending",
+  "models": {
+    "nanodet": {
+      "onnx": "samples/case4/models/onnx/nanodet-all-20261116/sweep/plus-m-320/plus-m-320.onnx",
+      "sha256": "914d21e91426389c56af028bb4858a7f33b534956da5960a843a2ab61eb625c1",
+      "source_verified_this_run": false,
+      "node_count": 309,
+      "edge_count": 348,
+      "module_count": 15,
+      "stem": "nanodet-plus-m-320-architecture",
+      "renderer": "Graphviz DOT / neato -n2",
+      "pixels": [
+        1094,
+        972
+      ],
+      "layout": "vertical backbone and neck; horizontal P3-P6 heads",
+      "validation": {
+        "midpoint_edges": 24,
+        "box_interior_collisions": 0,
+        "topology_matches_summary": true
+      },
+      "files": {
+        "dot": {
+          "path": "nanodet-plus-m-320-architecture.dot",
+          "sha256": "c5bcf6217fba6686be0a3100acbd3edccd2a66b74c4ebc731961046a8649f7bb"
+        },
+        "pdf": {
+          "path": "nanodet-plus-m-320-architecture.pdf",
+          "sha256": "4a58dfef31762af0526990efd4abf78653c0aae39a55f3631f4b66d5079dc231"
+        },
+        "svg": {
+          "path": "nanodet-plus-m-320-architecture.svg",
+          "sha256": "d9d46bb1aff45b192eefd9babb5eec44dbcaa83814d8c4cefa73a404c9da20dc"
+        },
+        "png": {
+          "path": "nanodet-plus-m-320-architecture.png",
+          "sha256": "314922446d52793d9f70226c21c3974f3fcbea1e959f801773a7927306344dc6"
+        }
+      }
+    },
+    "picodet": {
+      "onnx": "samples/case4/models/onnx/picodet-v001/picodet-xs-320-seed-42/picodet-320x320.onnx",
+      "sha256": "bb4b72ba38856db6f79a1e9a239057f55ef903c2128763c341fe9bd7df5026da",
+      "source_verified_this_run": false,
+      "node_count": 474,
+      "edge_count": 566,
+      "module_count": 16,
+      "stem": "picodet-xs-320-architecture",
+      "renderer": "Graphviz DOT / neato -n2",
+      "pixels": [
+        954,
+        972
+      ],
+      "layout": "vertical backbone and neck; horizontal P3-P6 heads",
+      "validation": {
+        "midpoint_edges": 22,
+        "box_interior_collisions": 0,
+        "topology_matches_summary": true
+      },
+      "files": {
+        "dot": {
+          "path": "picodet-xs-320-architecture.dot",
+          "sha256": "533228c324579cc6f440661b65d926bf26a9524284e6cdeeb2ecb785f1d1d294"
+        },
+        "pdf": {
+          "path": "picodet-xs-320-architecture.pdf",
+          "sha256": "6d9569b62a5fac4b401977ebc4ce81bb6b6c399414b9aa58ea3fe87cf990dfa0"
+        },
+        "svg": {
+          "path": "picodet-xs-320-architecture.svg",
+          "sha256": "5d18c48ddbc84047916ba007c53c4c293e1c4b31a2c8a35f35aba188ad8ac2cb"
+        },
+        "png": {
+          "path": "picodet-xs-320-architecture.png",
+          "sha256": "289899834785e4c7b8598ba51d1442abae440388d06cb0e412bc7554eade7ca2"
+        }
+      }
+    }
+  }
+}

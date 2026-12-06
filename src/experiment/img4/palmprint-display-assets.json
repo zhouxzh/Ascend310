@@ -1,0 +1,51 @@
+{
+  "kind": "Display-optimized derivatives for the VuePress case4 page",
+  "policy": "Original DOT, SVG, PDF and source PNG remain unchanged.",
+  "assets": {
+    "palmprint-system-overview.png": {
+      "source": "src/experiment/img4/palmprint-system-overview.png",
+      "source_pixels": [
+        1151,
+        439
+      ],
+      "source_sha256": "1cefe67b73c4c201854d0ea2b739284d302ae6d5e08b9f1eecb186d41df9ff34",
+      "display": "src/experiment/img4/palmprint-system-overview-display.png",
+      "display_pixels": [
+        900,
+        343
+      ],
+      "display_sha256": "bbc50af2eae11c12efe73b21f0f4d1b17cfcde571fccc5568067856cfb565182",
+      "operation": "Lanczos resize to width 900px for web/PDF display"
+    },
+    "palmprint-letterbox.png": {
+      "source": "src/experiment/img4/palmprint-letterbox.png",
+      "source_pixels": [
+        1360,
+        458
+      ],
+      "source_sha256": "eede3bcd3a9748908915d57ab6f15f1243f7f1ac42a16aed143fa2b388db2223",
+      "display": "src/experiment/img4/palmprint-letterbox-display.png",
+      "display_pixels": [
+        1000,
+        337
+      ],
+      "display_sha256": "c49acfccb948e139ef0b0cf81017ec3c0bc1319acce49800caaf9380c5f48775",
+      "operation": "Lanczos resize to width 1000px for web/PDF display"
+    },
+    "ccnet-palm-encoder-architecture.png": {
+      "source": "src/experiment/img4/ccnet-palm-encoder-architecture.png",
+      "source_pixels": [
+        1110,
+        972
+      ],
+      "source_sha256": "fad8f03f71eb1e5aeff9f8507db7abcea5d6c920173f1a6e731a379d5556e02b",
+      "display": "src/experiment/img4/ccnet-palm-encoder-architecture-display.png",
+      "display_pixels": [
+        780,
+        683
+      ],
+      "display_sha256": "a50ebd2381e6bd2ffdb7ded92659d599dad3ea730ef49d070204002c9c659a03",
+      "operation": "Lanczos resize to width 780px for web/PDF display"
+    }
+  }
+}

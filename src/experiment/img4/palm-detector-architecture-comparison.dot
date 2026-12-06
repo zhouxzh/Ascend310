@@ -4,7 +4,7 @@ digraph PalmDetectorArchitectureComparison {
     layout=neato,
     notranslate=true,
     overlap=true,
-    splines=true,
+    splines=line,
     size="12.0,8.4",
     dpi=90,
     pad="0.08",
@@ -72,7 +72,7 @@ digraph PalmDetectorArchitectureComparison {
   p_head [label="P3–P6四个检测头\n2704 / 676 / 169 / 49个位置\n每头：分类[1,N,1] + DFL[1,N,32]", pos="260,155!", width=5.4, height=1.10, fillcolor="#fff5e7", color="#a3732b"];
   p_out [label="八路独立输出\n分类×4 + DFL回归×4", pos="260,55!", width=4.8, height=0.68, fillcolor="#f3f4f6", color="#68717c"];
 
-  n_in [label="输入RGB\n[1,3,320,320]", pos="820,720!", width=4.2, height=0.68, fillcolor="#edf3fb", color="#426b9c"];
+  n_in [label="输入BGR\n[1,3,320,320]", pos="820,720!", width=4.2, height=0.68, fillcolor="#edf3fb", color="#426b9c"];
   n_stem [label="Stem\n24通道 · 160×160", pos="820,640!", width=4.8, height=0.70, fillcolor="#edf3fb", color="#426b9c"];
   n_s2 [label="Backbone stage2\n116通道 · 40×40", pos="820,565!", width=4.8, height=0.70, fillcolor="#edf3fb", color="#426b9c"];
   n_s3 [label="Backbone stage3\n232通道 · 20×20", pos="820,490!", width=4.8, height=0.70, fillcolor="#edf3fb", color="#426b9c"];

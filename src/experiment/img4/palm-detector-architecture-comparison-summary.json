@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "figure": {
+    "dot": "palm-detector-architecture-comparison.dot",
+    "svg": "palm-detector-architecture-comparison.svg",
+    "png": "palm-detector-architecture-comparison.png",
+    "pdf": "palm-detector-architecture-comparison.pdf"
+  },
+  "common_external_postprocessing": [
+    "DFL distance decoding",
+    "class-aware or class-agnostic NMS according to detector contract",
+    "retain the highest-scoring single palm box"
+  ],
+  "models": {
+    "picodet-m416": {
+      "model_id": "picodet-letterbox-picodet-m-416",
+      "onnx": "samples/case4/models/onnx/picodet-letterbox-picodet-m-416.onnx",
+      "onnx_bytes": 13968123,
+      "onnx_sha256": "e8d77228bf72a46034cf29a884bfe32720d0a716e2e6b06d9198bb791f5c5908",
+      "node_count": 538,
+      "edge_count": 646,
+      "input_shape": [1, 3, 416, 416],
+      "backbone_shapes": [
+        [1, 24, 208, 208],
+        [1, 96, 104, 104],
+        [1, 192, 52, 52],
+        [1, 384, 26, 26],
+        [1, 768, 13, 13]
+      ],
+      "neck_channels": 128,
+      "grid_positions": [2704, 676, 169, 49],
+      "output_shapes": [
+        [1, 2704, 1],
+        [1, 676, 1],
+        [1, 169, 1],
+        [1, 49, 1],
+        [1, 2704, 32],
+        [1, 676, 32],
+        [1, 169, 32],
+        [1, 49, 32]
+      ],
+      "output_layout": "four classification tensors and four DFL tensors"
+    },
+    "nanodet-m320-single-class": {
+      "model_id": "nanodet-plus-m-320-palm",
+      "onnx": "samples/case4/models/onnx/nanodet-letterbox-plus-m-320.onnx",
+      "onnx_bytes": 4730210,
+      "onnx_sha256": "9f8ff5b814e209939df56d6c9fbd0113064a1161125f9831f5cb040328c32c06",
+      "node_count": 311,
+      "edge_count": 352,
+      "input_shape": [1, 3, 320, 320],
+      "backbone_shapes": [
+        [1, 24, 160, 160],
+        [1, 116, 40, 40],
+        [1, 232, 20, 20],
+        [1, 464, 10, 10]
+      ],
+      "neck_channels": 96,
+      "grid_positions": [1600, 400, 100, 25],
+      "head_channels": 33,
+      "output_shape": [1, 2125, 33],
+      "output_layout": "one score channel plus 32 DFL channels per head"
+    }
+  },
+  "evidence_scope": "Static exact-model ONNX inputs, outputs, node counts, tensor shapes, convolution scopes, and output contracts. DFL decoding, NMS, and top-one limiting are application postprocessing."
+}

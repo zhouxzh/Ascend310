@@ -120,6 +120,8 @@ Tongji评测协议为`palmprint-verification-v2`：600掌身份、120校准/480�
 
 当前模型合同为输入float32 `[1,3,416,416]`、输出logits `[1,2]`，类别顺序`[palm,reject]`。离线test质量与C922摄像头实时质量是两个证据域，不能互相替代。
 
+历史评测中，ACE1本地v005 JPEG与HF导出的v005数据虽有相同`sample_id`，部分图像的RGB像素哈希仍不同。比较ONNX和OM时，应固定图像内容、预处理及每个模型的阈值。2026年11月26日20T配对报告登记的模型revision为`f6e1e709b266345d7f8b3860a741bac3b655ee91`，数据revision为`fbe64737c7894abf5ab94df7dc8967144713f96f`，配对程序commit为`0865f8c1ba9c78eee6948a58f00b6c0a342cbce2`，OM转换模式为`allow_fp32_to_fp16`。这些标识用于追溯历史测试。对应的任务质量与延迟见[验证结果](08-validation-and-results.md)。
+
 最终训练矩阵记录的代码commit为`90416edcf9efc5d22adc24cd541c54b32ccd217c`，三骨干均选择`lr=7e-4`、`weight_decay=5e-4`、`label_smoothing=0.10`，最多30轮且`patience=8`：
 
 | 骨干 | 最佳轮次 | 验证集选择指标 | `best.pt` SHA-256 |

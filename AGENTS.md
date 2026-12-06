@@ -348,13 +348,19 @@ Rules:
   The board does not need Node.js.
 - `app.py` remains the process entry point:
   `python app.py --host 0.0.0.0 --port 7860`.
-- The production API and React UI are NPU-only. Reject CPU, EDCC, and
-  non-admitted model requests at the API boundary. CPU and EDCC are offline
-  research baselines only.
-- `models/registry.json` contains only production-admitted runtime models.
-  `candidate_manifest.json` contains all model candidates and their audit
-  status. Do not promote a candidate merely because its checkpoint, ONNX, or OM
-  exists.
+- The teaching API and React UI execute NPU models only. CPU, EDCC, and origin
+  baselines stay in `palmprint_tools/offline/`; a model without a matching task
+  adapter must not be forced through an NPU route.
+- The whole workbench has one `test` teaching context. It is not a feature
+  switch and must not alter model availability, palm-gate execution, threshold
+  semantics, or result type.
+- `models/registry.json` is the runtime teaching catalog. A model is selectable
+  for a task when its adapter, input/output contract, files, SoC, and CANN are
+  compatible. Numerical, dataset, and performance outcomes are displayed
+  separately and do not act as selection whitelists.
+- `candidate_manifest.json` retains provenance, artifacts, task contracts,
+  validation results, and known issues. File or test-result status must never be
+  rewritten without evidence.
 - Use the NPU template namespace
   `<model_id>__npu__<precision>` exactly. Never add a CPU or legacy namespace
   fallback.
@@ -547,7 +553,7 @@ ABI: cpython-39-aarch64-linux-gnu
 - `Health: Alarm` on the established Ascend 310B4 / 8T board is a known board
   condition. Record it in diagnostics, but do not use it alone to block ATC,
   ACL smoke, performance measurement, accuracy evaluation, deployment, or
-  model admission.
+  runtime compatibility checks.
 - Investigate and report concrete failures instead: missing `acl`, failed ACL
   initialization, missing device, nonzero ATC result, missing OM, inference
   mismatch, exit code `139`, device reset, resource leak, camera failure, or
@@ -567,7 +573,7 @@ ABI: cpython-39-aarch64-linux-gnu
 | ATC cannot find an operator or exits nonzero | Save the per-model ATC log, input contract, CANN version, and exact command | Mark that precision path failed; do not create a fake OM or substitute a different model |
 | Camera preview is slow or wrong-sized | Check V4L2 format, actual frame headers, MJPG/FPS, buffer size, and serial request behavior | Prefer MJPG, validate actual dimensions, downscale only the preview, and release the device |
 | Frontend is stale or blank | Check `frontend/dist/index.html`, referenced assets, and `verify_frontend_assets.py --strict` | Rebuild locally, synchronize the bundle, then hard refresh the kiosk/browser |
-| API rejects a model | Inspect `/api/bootstrap`, `/api/candidates`, registry admission, and candidate reasons | Preserve NPU-only validation; fix metadata or complete the missing gate |
+| API rejects a model | Inspect `/api/bootstrap`, `/api/candidates`, the runtime registry, and reported reasons | Preserve NPU-only execution; fix task, contract, file, SoC, or CANN compatibility rather than adding a quality whitelist |
 | Unit test differs locally and on board | Identify missing local dependencies versus a behavior regression | Run the hardware-dependent test in the board conda environment and report both contexts |
 
 For a camera or NPU incident, retain command output, relevant API response,

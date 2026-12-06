@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "figures": {
+    "detector_comparison": {
+      "source_summary": "palm-detector-architecture-comparison-summary.json",
+      "input_models": [
+        {
+          "id": "picodet-letterbox-picodet-m-416",
+          "onnx_sha256": "e8d77228bf72a46034cf29a884bfe32720d0a716e2e6b06d9198bb791f5c5908"
+        },
+        {
+          "id": "nanodet-plus-m-320-palm",
+          "onnx_sha256": "9f8ff5b814e209939df56d6c9fbd0113064a1161125f9831f5cb040328c32c06"
+        }
+      ],
+      "files": {
+        "dot": {
+          "path": "palm-detector-architecture-comparison.dot",
+          "sha256": "84846540506ca377ac8cef4f0f19659f3f3115728664c71ef7f42e6aa8d1859a"
+        },
+        "svg": {
+          "path": "palm-detector-architecture-comparison.svg",
+          "sha256": "c7ff24832ab5a52e0d35fdef7c106c7f6eb9bd7a6f53802e706f9e0bedf38a12"
+        },
+        "png": {
+          "path": "palm-detector-architecture-comparison.png",
+          "sha256": "60df26572243a9c06033b67fb98c017cb0496728d85bdc1415258e9b1a264f1a",
+          "pixels": [814, 756]
+        },
+        "pdf": {
+          "path": "palm-detector-architecture-comparison.pdf",
+          "sha256": "ea4029d41658f0dc4118a19d193da9b4c5bfc2a3aae4316f83876b77ce011901"
+        }
+      },
+      "validation": {
+        "node_contracts_match_onnx": true,
+        "postprocessing_kept_outside_model": true,
+        "visual_review": "passed"
+      }
+    },
+    "efficientnet_b0_classifier": {
+      "source_summary": "palm-reject-efficientnet-b0-architecture-summary.json",
+      "input_model": {
+        "id": "palm_reject_efficientnet_b0",
+        "onnx_sha256": "83a7d7115a068e572bdf294c15fbcb5531ed03d549c6c84e755031b112512bd1"
+      },
+      "files": {
+        "dot": {
+          "path": "palm-reject-efficientnet-b0-architecture.dot",
+          "sha256": "6beb37251367b4394431a058a5ccc812beb895daaed3072482a01dde4c72701f"
+        },
+        "svg": {
+          "path": "palm-reject-efficientnet-b0-architecture.svg",
+          "sha256": "a475edcd9d232a659ca372d44d4b5baedadd3bc81b9db7f7b771071c632db249"
+        },
+        "png": {
+          "path": "palm-reject-efficientnet-b0-architecture.png",
+          "sha256": "099b33e34b22d8a270d8cfc69525b1c46115a2be6a46bb79d4743c2f2b1dbdec",
+          "pixels": [1295, 165]
+        },
+        "pdf": {
+          "path": "palm-reject-efficientnet-b0-architecture.pdf",
+          "sha256": "5227d14445fd7f5f563d522882d153a319ffa6b26e45769ab42d32a6d46d378c"
+        }
+      },
+      "validation": {
+        "node_contracts_match_onnx": true,
+        "softmax_and_threshold_kept_outside_model": true,
+        "visual_review": "passed"
+      }
+    }
+  }
+}

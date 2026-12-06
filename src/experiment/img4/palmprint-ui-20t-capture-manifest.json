@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "capture_set": "palmprint_ui_20t_textbook",
+  "captured_at": "2026-12-06T20:38:23+08:00",
+  "board": {
+    "address": "192.168.1.128",
+    "hostname": "orangepiaipro-20t",
+    "npu_model": "Ascend310B1",
+    "compute_tier": "20T",
+    "health": "Alarm",
+    "cann": "8.0.0",
+    "driver": "25.2.0",
+    "deployment_root": "/home/HwHiAiUser/Documents/Ascend310/deployments/case4/20t/debug",
+    "model_asset_root": "/home/HwHiAiUser/Documents/Ascend310/assets/case4/models/20t/case4-teaching-test-20261205"
+  },
+  "capture_environment": {
+    "browser": "Google Chrome headless via Puppeteer",
+    "effective_css_viewport": {
+      "width": 1200,
+      "height": 849
+    },
+    "device_scale_factor": 1.178,
+    "output_dimensions": {
+      "width": 1414,
+      "height": 1000
+    },
+    "aspect_ratio": "1.414:1",
+    "purpose": "A4 textbook and PDF layout"
+  },
+  "application": {
+    "frontend_entry": "http://192.168.1.128:7860/",
+    "app_py_sha256": "be5e26115978970e4dc9f94baf886ba12691b6ed6afdd86b19624cb9762e2578",
+    "api_server_sha256": "5386abd5686348bf1489b59a32e3e434977951f65924063c89bef939bc7a79f8",
+    "app_tsx_sha256": "ac673dd0c4fb8ad7f526ddcbe5ce021dea5f287b2b6c62249c2cdbb068563c14",
+    "styles_css_sha256": "43fed8afd3ffa9f1221c52ca27847f0b687fcb8479d56b24d6397c4ac11c9e56",
+    "dist_index_sha256": "7d268ba65a8abcf670e4ca90e672c33f0f537154ccb00b629b05a8e5cef6d32d",
+    "frontend_css_sha256": "3731efb6ef7647f0ba32ae3d2572a0b341fa0db2c0b31cab2f4ab04349233c41",
+    "frontend_js_sha256": "2ab4b641df6abf7cdf50a5ef0473a2dbe383b2c4c5e5276881fab919320b5546"
+  },
+  "privacy": {
+    "contains_real_palm_images": false,
+    "contains_person_images": false,
+    "camera_preview": "deterministic synthetic SVG silhouette with an explicit non-real-image label",
+    "camera_api_interception": [
+      "/api/cameras/*/open",
+      "/api/cameras/*/close",
+      "/api/cameras/*/frame",
+      "/api/cameras/*/detections",
+      "/api/cameras/*/live-analysis"
+    ],
+    "non_camera_api_source": "20T board service",
+    "template_database_modified": false,
+    "template_database_cleaned_after_capture": true,
+    "note": "Only camera endpoints were replaced in the capture browser to prevent real person images from entering the textbook. Bootstrap, model inventory, evaluation, and system-status data came from the running board service."
+  },
+  "board_smoke": {
+    "endpoint": "/api/recognitions",
+    "input": "synthetic_roi.pgm",
+    "http_status": 200,
+    "outcome": "no_templates",
+    "palm_gate_executed": false,
+    "model_ms": 32.77308,
+    "total_ms": 705.89357,
+    "evidence_boundary": "single API smoke request; not an accuracy, performance, or camera-quality result"
+  },
+  "captures": [
+    {
+      "file": "palmprint-ui-live-20t.png",
+      "page": "实时识别",
+      "state": "camera session ready with synthetic preview",
+      "bytes": 155747,
+      "width": 1414,
+      "height": 1000,
+      "sha256": "c02d55e4896a4f9874293e1cff91572ab9c00f535a23f1c89e88afe94816c927"
+    },
+    {
+      "file": "palmprint-ui-enrollment-20t.png",
+      "page": "掌纹注册",
+      "state": "new left-palm registration before capture",
+      "bytes": 199445,
+      "width": 1414,
+      "height": 1000,
+      "sha256": "546f387dff34e48ce05a34431bd45219805776b9f9f259af705dea9cb81b3eee"
+    },
+    {
+      "file": "palmprint-ui-evaluation-20t.png",
+      "page": "模型测试",
+      "state": "runtime model comparison and complete inventory",
+      "bytes": 192448,
+      "width": 1414,
+      "height": 1000,
+      "sha256": "f4e1aeb229e6e2d38aea1ca451bb321d18dacf331ac9240923c925a0eff3b147"
+    },
+    {
+      "file": "palmprint-ui-system-20t.png",
+      "page": "系统状态",
+      "state": "20T health, model, dataset, camera, and template summary",
+      "bytes": 254925,
+      "width": 1414,
+      "height": 1000,
+      "sha256": "7f4d8af005256babd6e45f9bdd845ddb9d3636b75170d8214c1d77b71681ae11"
+    }
+  ]
+}

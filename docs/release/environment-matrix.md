@@ -31,7 +31,7 @@ CANN、NPU driver、固件、ALSA/PulseAudio 和系统工具由开发板提供�
 | [案例 1](../../samples/case1/docs/03-board-acceptance.md) | 20T 健康检查、真实摄像头抓拍和 clockin API 通过 | 无真实授权人脸样本，不宣称身份识别准确率 |
 | [案例 2](../../samples/case2/docs/06-validation-and-troubleshooting.md) | 20T SSD OM 完成单视频检测与跟踪 | 单模型、单视频协议，不代表其余候选模型 |
 | [案例 3](../../samples/case3/docs/10-benchmark-results.md) | 20T 测试、Piano OM 和 WebUI API 通过 | 真实 MIDI、音频和触摸屏验收单列 |
-| [案例 4](../../samples/case4/docs/02-device-deployment-and-acceptance-report.md) | 20T CCNet OM ready，识别热路径有运行记录 | 空模板库，无真实掌纹 EER/Rank-1 |
+| [案例 4](../../samples/case4/docs/02-deployment-and-configuration.md) | 20T CCNet OM ready，识别热路径有运行记录 | 空模板库，无真实掌纹 EER/Rank-1 |
 | [案例 5](../../samples/case5/docs/README.md) | 20T 统一环境单元测试通过 | 真实采集、OM 和硬件稳定性单独验证 |
 | [案例 6](../../samples/case6/docs/05-validation-and-limitations.md) | CANN 7 与 CANN 8 组完成 ONNX、ATC、OM 和 NPU 分类 | 模型无训练分类头，不宣称场景精度；8T CANN 8 待复测 |
 | [案例 7](../../samples/case7/docs/07-validation-and-troubleshooting.md) | 20T 测试、三类 NPU embedding 和图文搜索通过 | 使用合成照片，无真实个人照片 |

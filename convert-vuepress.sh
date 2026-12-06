@@ -103,6 +103,10 @@ for chapter in {1..10}; do
         "../src/book"
 done
 
+# Pandoc may leave already-resolved chapter images outside the extracted media
+# tree. Keep every chapter image directory available under latex/chapters/.
+cp -a ../src/book/img* chapters/
+
 for case_number in {1..9}; do
     convert_markdown \
         "../src/experiment/case${case_number}.md" \
@@ -144,5 +148,11 @@ rm -f "$replace_temp"
 
 # 修复 Pandoc 生成无标题 longtable 时引入的错误代码
 find chapters cases appendices -name '*.tex' -type f -exec sed -i 's/\\def\\LTcaptype{none}//g' {} +
+
+# 章节文件从 latex/book.tex 的目录被 \input，图片路径必须相对 latex/ 根目录。
+find chapters -name '*.tex' -type f -exec sed -i -E 's#\]\{\.?/?img([0-9]+)/#]{chapters/img\1/#g' {} +
+
+# 为所有生成图片统一启用 here/top/bottom/page 浮动。
+find chapters cases appendices -name '*.tex' -type f -exec sed -i -E 's/^\\begin\{figure\}(\[[^]]+\])?$/\\begin{figure}[htbp]/' {} +
 
 latexmk -xelatex -interaction=nonstopmode -file-line-error -synctex=1 -halt-on-error book.tex

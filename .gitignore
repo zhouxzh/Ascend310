@@ -338,3 +338,7 @@ samples/case1/models/*
 samples/case1/data/*
 !samples/case1/reports/
 samples/case1/reports/*
+
+# Case 4 plotting intermediate superseded by palmprint-nanodet-box-accuracy.*.
+/src/experiment/img4/palmprint-nanodet-seed43-localization.pdf
+/src/experiment/img4/palmprint-nanodet-seed43-localization.png

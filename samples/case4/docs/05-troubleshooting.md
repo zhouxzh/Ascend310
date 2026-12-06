@@ -12,13 +12,24 @@
 
 | ID | 状态 | 当前结论与后续入口 |
 | --- | --- | --- |
+| `CASE4-ISS-20261008-01` | `open` | 20T历史PolyU-B批次中五个模型写出JSON后以139退出。只有IITD 460正常退出。 |
 | `CASE4-ISS-20261106-01` | `mitigated` | 可见光/红外已按硬件、光谱和物理摄像头隔离；多人员、跨光谱任务质量仍未验收。 |
+| `CASE4-ISS-20261115-01` | `open` | seed43双类别NanoDet的首个显著误差放大边界位于FPN首次Resize，独立图在另一块8T板复现。 |
 | `CASE4-ISS-20261123-01` | `open` | legacy NanoDet在20T上的mAP明显低于ONNX参考；相关OM不进入活动检测器。 |
 | `CASE4-ISS-20261130-02` | `mitigated` | EfficientNet-B0在C922原始RGB框上仍有低置信掌心假通过；严格门会同时造成左掌假拒绝。 |
 | `CASE4-ISS-20261130-03` | `open` | CCNet单人左右掌固定基线为`fail_2x2`，左掌同侧分数`0.57685`低于教学阈值`0.60`。 |
 | `CASE4-ISS-20261130-04` | `open` | 小基线指向EfficientNet-B0＋CompNet Tongji，但尚无当前人员的独立CompNet模板和校准。 |
 | `CASE4-ISS-20261130-11` | `open` | ACE1的16个NanoDet LetterBox ONNX在8T/20T均可ATC和ACL执行，但数值容差通过数为`0/16`。 |
 | `CASE4-ISS-20261130-12` | `blocked` | 全候选ONNX campaign受设备层事件和Tongji归档会话结构不符阻断，未形成标准身份指标。 |
+
+### `CASE4-ISS-20261008-01` PolyU-B评测写出指标后异常退出
+
+- 范围：2026年10月8日Ascend310B1 / 20T历史环境，PolyU-B 100个身份、480次查询，NPU混合精度。该批与8T评测独立。
+- 预期：评测写出指标并正常退出，运行和清理状态均可追溯。
+- 实际：IITD 460以0退出。CCNet及其余四个CompNet在写出JSON后以139退出，同期内核日志有`err_ret=-512`。
+- 判定层：进程与设备资源生命周期。现有报告确认退出失败，具体触发点和原因保持`unknown`。
+- 证据：6份PolyU JSON已与Git清理前的索引逐份核对哈希。退出码取自清理前Git中的10月8日评测记录。板端原件和指标见[验证结果](08-validation-and-results.md#20t历史候选子集)。
+- 回归边界：12月双板的合成ROI单次ACL通过覆盖加载、执行和释放。关闭本问题仍需在适配的PolyU-B协议中复测指标写出后的完整退出过程。
 
 ### `CASE4-ISS-20261106-01` 跨光谱隔离
 
@@ -29,11 +40,19 @@
 - 当前处理：发现结果增加模态、光谱和准入；模板与校准绑定物理ID、ROI和OM哈希；注册、摄像头和评测增加受控状态转换。
 - 回归：静态门、隔离环境和两档摄像头采集通过；真实身份质量、跨光谱模板隔离和长时间服务仍为`untested`。
 
+### `CASE4-ISS-20261115-01` Seed43双类别NanoDet的Resize偏差
+
+- 环境：两块独立Ascend310B4 / 8T、CANN 8.0.0、驱动25.2.0。模型为`35f71933a0629df4338673e1c9a3b0411e778fbc85c22b973cca33f69a267991`对应的双类别ONNX，FP32路径、三组固定输入，容差为`rtol=0.001, atol=0.001`。
+- 预期：同一`linear + half_pixel` Resize边界的ONNX与OM输出在容差内。
+- 实际：第一次Resize前后平均绝对误差分别为0.0000268和0.007111。第二台8T的独立Resize图0/3通过，MAE为0.0071108；模型可转换并执行。
+- 判定层：CANN数值一致性。已定位的现象是首次Resize后的误差放大，底层触发机制保持`unknown`。节点保精度与全图高精度设置未消除误差，未经整图等价验收的静态改写未进入部署。
+- 证据与复测边界见[分段定位与独立Resize复现](08-validation-and-results.md#fpn分段定位与独立resize复现)。2026年12月6日已在8T板核对探针原件。该条不覆盖后续单类别LetterBox模型或20T的执行语义。
+
 ### `CASE4-ISS-20261123-01` legacy NanoDet任务质量下降
 
 - 环境：Ascend310B1 / 20T，CANN 8.0.0、驱动25.2.0，单类别`coco-single-palm-v001` test 1542图/1543框。
 - 预期：同一预处理、DFL解码和NMS下，OM的COCO AP接近ONNX参考。
-- 实际：18个legacy NanoDet OM相对ONNX平均下降约`0.21`；代表模型mixed FP16 AP为`0.49125`，`force_fp32`为`0.49132`，排除单纯FP16量化作为主因。
+- 实际：18个legacy NanoDet OM相对ONNX平均下降约`0.210366`；代表模型mixed FP16 AP为`0.49125`，`force_fp32`为`0.49132`。单独改用FP32未恢复检测质量。
 - 根因状态：`hypothesis`，怀疑legacy FPN/Resize语义差异，尚未定位到单一算子。
 - 当前处理：该批模型不进入活动检测器，不把问题扩展到PicoDet、NanoDet Plus或所有310B。
 - 后续：固定ONNX中间边界和完整输出，按算子段定位数值首次显著偏离的位置。
