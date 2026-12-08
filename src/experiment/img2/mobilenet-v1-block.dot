@@ -1,0 +1,15 @@
+digraph Case2MobileNetV1 {
+    // 使用 neato -n2 保留独立结构图的节点位置和连线。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [fontname="Microsoft YaHei", fontsize=10.5, shape=box, fixedsize=true, margin=0, style=filled, color="#35516A", fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.56];
+
+    v1_in [pos="77,339!", label="输入 128 × 56 × 56", width=1.569, height=0.25, fillcolor="#EEF2F6"];
+    v1_0 [pos="77,303!", label="3×3 逐通道｜128 通道", width=1.625, height=0.306, fillcolor="#E5EFFA"];
+    v1_1 [pos="77,268!", label="1×1 逐点｜128→128", width=1.625, height=0.306, fillcolor="#DFF3EA"];
+    v1_note [pos="193,290!", label="卷积权重数\n标准：147456\n拆分后：17536", width=1.389, height=0.625, fillcolor="#F6F8FA", color="#B8C5D0"];
+    v1_out [pos="77,233!", label="输出 128 × 56 × 56", width=0, height=0, style="", shape=plaintext, fixedsize=false, fontsize=9.8];
+    v1_in -> v1_0 [pos="e,77,314 77,330 77,330 77,319.6 77,319.6"];
+    v1_0 -> v1_1 [pos="e,77,279 77,292 77,292 77,284.6 77,284.6"];
+    v1_1 -> v1_out [pos="e,77,240 77,257 77,257 77,245.6 77,245.6"];
+}

@@ -1,0 +1,21 @@
+digraph Case2MobileNetV2 {
+    // 使用 neato -n2 保留独立结构图的节点位置和连线。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [fontname="Microsoft YaHei", fontsize=10.5, shape=box, fixedsize=true, margin=0, style=filled, color="#35516A", fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.56];
+
+    v2_in [pos="331,339!", label="输入 24 × 56 × 56", width=1.569, height=0.25, fillcolor="#EEF2F6"];
+    v2_0 [pos="331,312!", label="1×1 扩张｜24→144", width=1.625, height=0.306, fillcolor="#E7EAFB"];
+    v2_1 [pos="331,281!", label="3×3 逐通道｜144 通道", width=1.625, height=0.306, fillcolor="#E5EFFA"];
+    v2_2 [pos="331,250!", label="1×1 线性投影｜144→24", width=1.625, height=0.306, fillcolor="#DFF3EA"];
+    v2_sum [pos="331,219!", label="＋", width=0.25, height=0.25, fillcolor="#FFF0CC", shape=circle];
+    v2_skip [pos="442,330!", label="恒等旁路", width=0, height=0, style="", shape=plaintext, fixedsize=false, fontsize=9.8];
+    v2_note [pos="443,286!", label="前两层用 ReLU6\n投影层无激活", width=1.333, height=0.486, fillcolor="#F6F8FA", color="#B8C5D0"];
+    v2_out [pos="331,196!", label="输出 24 × 56 × 56", width=0, height=0, style="", shape=plaintext, fixedsize=false, fontsize=9.8];
+    v2_in -> v2_0 [pos="e,331,323 331,330 331,330 331,327.41 331,327.41"];
+    v2_0 -> v2_1 [pos="e,331,292 331,301 331,301 331,297.6 331,297.6"];
+    v2_1 -> v2_2 [pos="e,331,261 331,270 331,270 331,266.6 331,266.6"];
+    v2_2 -> v2_sum [pos="e,331,228 331,239 331,239 331,233.6 331,233.6"];
+    v2_sum -> v2_out [pos="e,331,203 331,210 331,210 331,207 331,207"];
+    v2_in -> v2_sum [pos="e,340,219 387.5,339 387.5,339 497,339 497,339 497,339 497,219 497,219 497,219 345.6,219 345.6,219", style=dashed];
+}

@@ -1,0 +1,23 @@
+digraph Case2MobileNetV4 {
+    // 使用 neato -n2 保留独立结构图的节点位置和连线。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [fontname="Microsoft YaHei", fontsize=10.5, shape=box, fixedsize=true, margin=0, style=filled, color="#35516A", fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.56];
+
+    v4_in [pos="331,149!", label="输入 80 × 32 × 32", width=1.569, height=0.25, fillcolor="#EEF2F6"];
+    v4_0 [pos="331,122!", label="3×3 逐通道｜80 通道", width=1.625, height=0.306, fillcolor="#E5EFFA"];
+    v4_1 [pos="331,96!", label="1×1 扩张｜80→160", width=1.625, height=0.306, fillcolor="#E7EAFB"];
+    v4_2 [pos="331,70!", label="3×3 逐通道｜160 通道", width=1.625, height=0.306, fillcolor="#E5EFFA"];
+    v4_3 [pos="331,44!", label="1×1 线性投影｜160→80", width=1.625, height=0.306, fillcolor="#DFF3EA"];
+    v4_sum [pos="331,18!", label="＋", width=0.25, height=0.25, fillcolor="#FFF0CC", shape=circle];
+    v4_skip [pos="442,140!", label="恒等旁路", width=0, height=0, style="", shape=plaintext, fixedsize=false, fontsize=9.8];
+    v4_note [pos="443,96!", label="UIB 的两处 DW\n此块两处都启用", width=1.333, height=0.486, fillcolor="#F6F8FA", color="#B8C5D0"];
+    v4_out [pos="331,-6!", label="输出 80 × 32 × 32", width=0, height=0, style="", shape=plaintext, fixedsize=false, fontsize=9.8];
+    v4_in -> v4_0 [pos="e,331,133 331,140 331,140 331,137.41 331,137.41"];
+    v4_0 -> v4_1 [pos="e,331,107 331,111 331,111 331,109.52 331,109.52"];
+    v4_1 -> v4_2 [pos="e,331,81 331,85 331,85 331,83.52 331,83.52"];
+    v4_2 -> v4_3 [pos="e,331,55 331,59 331,59 331,57.52 331,57.52"];
+    v4_3 -> v4_sum [pos="e,331,27 331,33 331,33 331,30.78 331,30.78"];
+    v4_sum -> v4_out [pos="e,331,1 331,9 331,9 331,5 331,5"];
+    v4_in -> v4_sum [pos="e,340,18 387.5,149 387.5,149 497,149 497,149 497,149 497,18 497,18 497,18 345.6,18 345.6,18", style=dashed];
+}

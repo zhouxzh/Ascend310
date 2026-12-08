@@ -115,13 +115,15 @@ $$
 
 ### MobileNet v1 至 v4 的版本演进 {#src-experiment-case2-h8}
 
-图2对照了MobileNet v1至v4代表性模块的主分支。横向读每一行，看空间卷积在哪里做、通道在哪里增减。纵向对照时，留意残差连接、激活函数和注意力分别用在什么位置。
-
-![MobileNet v1至v4代表性模块对照](img2/mobilenet-block-comparison.png){#fig:case2-mobilenet-blocks width=100% .center}
+图2至图5各选取一个步幅为1的模块，张量尺寸按「通道数×高度×宽度」标注。图中的通道数和卷积核大小对应所选模块，同一版本的其他模块可采用不同配置。
 
 #### MobileNet v1 {#src-experiment-case2-h9}
 
 MobileNet v1的基本单元先对每个通道分别做`3×3`卷积，再用`1×1`逐点卷积混合各通道的信息。这两步之间没有先扩张通道的投影层。反复堆叠这种单元，可以减少相同输入、输出尺寸下的卷积参数和运算量。[MobileNet v1论文](https://arxiv.org/abs/1704.04861)
+
+![MobileNet v1的逐通道卷积、逐点卷积与权重数](img2/mobilenet-v1-block.png){#fig:case2-mobilenet-v1 width=100% .center style="max-width: min(100%, 460px)"}
+
+以图2为例，输入和输出均为128个通道。一个标准`3×3`卷积有`9×128×128=147456`个权重，拆成逐通道卷积和逐点卷积后有`9×128+128×128=17536`个权重。这一计算只统计卷积权重。比较整网在开发板上的速度时，还要测量实际推理时间。
 
 #### MobileNet v2 {#src-experiment-case2-h10}
 
@@ -136,22 +138,44 @@ MobileNet v2引入倒残差结构（inverted residual）和线性瓶颈（linear
 
 倒残差块在较宽的中间层处理特征。步幅为1且输入、输出通道数相同时，块的输入可以直接加到输出上。最后的投影层省去激活函数，以减少在低维特征上的信息损失，这就是线性瓶颈。[MobileNet v2论文](https://arxiv.org/abs/1801.04381)
 
+图3中，通道数从24扩张到144，再投影回24。虚线表示输入沿恒等旁路直接到达加法节点。
+
+![MobileNet v2的通道扩张、线性投影和恒等旁路](img2/mobilenet-v2-block.png){#fig:case2-mobilenet-v2 width=100% .center style="max-width: min(100%, 460px)"}
+
 #### MobileNet v3 {#src-experiment-case2-h11}
 
 MobileNet v3沿用倒残差块，在部分块的逐通道卷积与线性投影之间加入SE。SE先对每个通道做全局平均池化，再计算通道权重，最后用权重重新缩放特征。不同块可采用`3×3`或`5×5`核，以及ReLU或h-swish激活。Large和Small各自配置通道数、卷积核和SE的位置。结构搜索同时考虑精度和设备上的执行延迟。[MobileNet v3论文](https://arxiv.org/abs/1905.02244)
+
+图4选用v3-Large中一个采用`5×5`逐通道卷积的模块。SE生成的120个权重在「×」处乘回对应通道，随后把特征投影回40个通道，再与输入相加。
+
+![MobileNet v3-Large的SE分支、通道重标定与残差相加](img2/mobilenet-v3-block.png){#fig:case2-mobilenet-v3 width=100% .center style="max-width: min(100%, 460px)"}
 
 #### MobileNet v4 {#src-experiment-case2-h12}
 
 MobileNet v4把倒残差块扩展为通用倒瓶颈（UIB）。扩张层之前和之后都可以放逐通道卷积，具体用哪一处由块的配置决定。两处都启用时是额外逐通道卷积（ExtraDW）变体。Conv型号使用卷积模块，Hybrid型号还在部分位置加入Mobile MQA，即面向移动设备的多查询注意力。[MobileNet v4论文](https://arxiv.org/abs/2404.10518)
 
+图5取自Hybrid-M的ExtraDW配置。第一次`3×3`逐通道卷积处理80个通道，第二次处理扩张后的160个通道。
+
+![MobileNet v4-Hybrid-M的ExtraDW块与两处逐通道卷积](img2/mobilenet-v4-block.png){#fig:case2-mobilenet-v4 width=100% .center style="max-width: min(100%, 460px)"}
+
 ### MobileNet各版本的结构对照 {#src-experiment-case2-h13}
 
-| 版本 | 阅读网络结构时看什么 |
-| --- | --- |
-| v1 | 标准卷积怎样拆成逐通道卷积和逐点卷积 |
-| v2 | 通道在哪里扩张和压缩，残差连接接在哪两处 |
-| v3 | 哪些模块使用SE和h-swish，设计时怎样考虑设备延迟 |
-| v4 | 扩张前后分别放不放逐通道卷积，Hybrid在哪里加入注意力 |
+表1对照图2至图5中的四个模块。「—」表示所选模块省去了这一步。卷积核大小和是否使用SE取决于具体模块。
+
+**表 1　MobileNet v1至v4典型模块的结构对比**
+{style="text-align: center"}
+
+| 所选模块 | 前置逐通道卷积 | 通道扩张 | 扩张后逐通道卷积 | 通道注意力 | 末端处理 |
+| --- | --- | --- | --- | --- | --- |
+| v1 | `3×3` | — | — | — | `1×1`逐点卷积 |
+| v2 | — | `1×1` | `3×3` | — | 线性投影＋残差 |
+| v3-Large | — | `1×1` | `5×5` | SE | 线性投影＋残差 |
+| v4 ExtraDW | `3×3` | `1×1` | `3×3` | — | 线性投影＋残差 |
+
+- **v1把空间卷积和通道混合拆成两步。** `3×3`逐通道卷积分别处理各通道，随后的`1×1`卷积才把各通道的信息混合起来。图2中的权重数因此从147456降到17536。
+- **v2先扩张通道，再做空间卷积。** 图3将24个通道扩张到144，在宽通道上做`3×3`卷积，再线性投影回24个通道。输入和输出尺寸相同，才能直接做残差相加。
+- **v3在倒残差块中加入可选的SE。** 图4中，SE根据当前特征生成120个权重，再逐通道缩放特征。表里的`5×5`和SE对应这个v3-Large模块，其他模块也可使用`3×3`卷积或省略SE。
+- **v4允许在扩张前后分别配置逐通道卷积。** 图5的ExtraDW在两处都放了`3×3`卷积。两张特征图的空间尺寸同为`32×32`，扩张后的卷积处理160个通道，运算量是扩张前80通道时的两倍。
 
 ### 怎样比较MobileNet和ResNet骨干 {#src-experiment-case2-h14}
 
@@ -172,7 +196,7 @@ SSD在一次前向计算中得到类别分数和位置偏移。读检测头代�
 
 ### 样例默认的MobileNetV3-Large与SSDLite320 {#case2-ssdlite320-architecture}
 
-两个入口脚本默认选择`mobilenetv3_large_100`。图3依据样例的`ssd320_mobilenetv3_large_100.onnx`绘制，尺寸写作「通道数×高度×宽度」。主干提供`112×20×20`和`960×10×10`两张特征图，后者继续经过四个下采样块，得到边长分别为5、3、2、1的特征图。每一级都有位置回归和类别预测两个检测头，每个头先做`3×3`逐通道卷积，再用`1×1`逐点卷积生成预测值。[SSDLite检测头参考实现](https://github.com/pytorch/vision/blob/main/torchvision/models/detection/ssdlite.py)
+两个入口脚本默认选择`mobilenetv3_large_100`。图6依据样例的`ssd320_mobilenetv3_large_100.onnx`绘制，尺寸写作「通道数×高度×宽度」。主干提供`112×20×20`和`960×10×10`两张特征图，后者继续经过四个下采样块，得到边长分别为5、3、2、1的特征图。每一级都有位置回归和类别预测两个检测头，每个头先做`3×3`逐通道卷积，再用`1×1`逐点卷积生成预测值。[SSDLite检测头参考实现](https://github.com/pytorch/vision/blob/main/torchvision/models/detection/ssdlite.py)
 
 ![默认SSDLite320模型的主干、六级特征图与双检测头](img2/ssdlite320-architecture.png){#fig:case2-ssdlite320 width=100% .center}
 
@@ -776,7 +800,7 @@ def update(self, z):
 
 ### DeepSORT.update 如何体现多目标跟踪主线 {#src-experiment-case2-h48}
 
-图4从当前帧的检测框画到轨迹输出。IoU匹配后，如果轨迹和检测框两边都有剩余，程序会按中心距离再匹配一次。接着，程序更新匹配的轨迹、为剩余检测框新建轨迹，并删除超期轨迹。只有本帧更新过、且累计匹配次数达到`min_hits`的轨迹才会绘制在画面上。
+图7从当前帧的检测框画到轨迹输出。IoU匹配后，如果轨迹和检测框两边都有剩余，程序会按中心距离再匹配一次。接着，程序更新匹配的轨迹、为剩余检测框新建轨迹，并删除超期轨迹。只有本帧更新过、且累计匹配次数达到`min_hits`的轨迹才会绘制在画面上。
 
 ![单帧轨迹预测、数据关联与更新流程](img2/主线图.png){#fig:ssd_main_line width=100% .center}
 
@@ -1452,6 +1476,6 @@ python scripts/tracking_app.py --device npu --source 0 --track-center-distance-t
 * 用统一检测后端把 CPU 与 Ascend NPU 推理过程封装起来。
 * 用简化版 DeepSORT 完成轨迹预测、数据关联与轨迹维护。
 
-对照图1和图4可以检查轨迹中断的原因。先看当前帧有没有检出目标，再看检测框能否与预测轨迹匹配，最后检查轨迹是否达到显示条件。
+对照图1和图7可以检查轨迹中断的原因。先看当前帧有没有检出目标，再看检测框能否与预测轨迹匹配，最后检查轨迹是否达到显示条件。
 
 对于昇腾 310B 教程而言，这个案例的价值正在于此。它既保留了真实部署场景中需要考虑的实时性与工程组织问题，又把目标跟踪最核心的算法逻辑清楚地呈现出来，适合作为后续学习更复杂视觉任务的基础章节。
