@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "case4",
+  "description": "掌纹识别：手掌检测网络与掌纹特征编码器",
+  "models": {
+    "nanodet": {
+      "description": "NanoDet-Plus-m 320；已确认布局，按模型SHA绑定节点分区",
+      "entrypoint": "onnx_publication.py",
+      "arguments": ["--family", "nanodet"]
+    },
+    "picodet": {
+      "description": "PicoDet-XS 320；四路分类与四路DFL独立输出",
+      "entrypoint": "onnx_publication.py",
+      "arguments": ["--family", "picodet"]
+    },
+    "ccnet": {
+      "description": "CCNet；三路双级Gabor分支与2048维特征输出",
+      "entrypoint": "ccnet_dot_layout.py",
+      "arguments": []
+    }
+  }
+}

@@ -1,0 +1,44 @@
+digraph flow_textbook {
+  graph [
+    rankdir=TB,
+    fontname="Noto Sans CJK SC",
+    fontsize=16,
+    size="7.2,4.2",
+    ratio="compress",
+    dpi=160,
+    pad="0.08",
+    nodesep="0.24",
+    ranksep="0.38",
+    splines="ortho",
+    bgcolor="transparent"
+  ];
+  node [
+    fontname="Noto Sans CJK SC",
+    fontsize=16,
+    margin="0.14,0.10",
+    shape=box,
+    style="rounded,filled",
+    fillcolor="#E5EFFA",
+    color="#607D8B"
+  ];
+  edge [
+    fontname="Noto Sans CJK SC",
+    fontsize=13,
+    color="#546E7A",
+    arrowsize="0.7"
+  ];
+
+  start [label="开始", shape=ellipse, fillcolor="#EEF2F6"];
+  probe [label="检查CANN、ACL与设备"];
+  preflight [label="环境可用？", shape=diamond, fillcolor="#FFF0CC"];
+  contract [label="核对模型输入输出"];
+  run [label="执行一次推理"];
+  done [label="记录推理结果", fillcolor="#DFF3EA"];
+  blocked [label="报告错误并停止", fillcolor="#FBE7E4"];
+
+  start -> probe -> preflight;
+  { rank=same; preflight; blocked; }
+  preflight -> blocked [xlabel="否"];
+  preflight -> contract [xlabel="是"];
+  contract -> run -> done;
+}

@@ -1,11 +1,10 @@
 # 仓库开发工具
 
-这个目录存放与教材配套、但独立于书稿构建的 Ascend 310B 调试插件。写作插件已
-迁移到外部 [`dsh-writing-suite`](https://github.com/zhouxzh/dsh-writing-suite)，
-本仓库只保留项目级 skill 快照，不再维护第二份写作插件源码。
+这个目录存放与教材配套的Ascend 310B调试插件和ChatGPT/Codex写作插件。
+DSH写作套件由[`dsh-writing-suite`](https://github.com/zhouxzh/dsh-writing-suite)维护。
 
 ChatGPT/Codex 本地插件清单位于 `.agents/plugins/marketplace.json`：
-`ascend310b-debug` 使用本目录中的只读调试实现。
+[`chatgpt-writing-suite`](chatgpt-plugin-writing-suite/README.md)提供教材与论文审校、图表规范和DOT绘图。
 
 | 插件 | 可见名称 | 用途 | 源码与安装说明 | 审核记录 |
 | --- | --- | --- | --- | --- |

@@ -23,9 +23,10 @@ documentation, generated material, or board assets.
 | `tools/dsh-plugin-ascend310b-debug/` | DSH plugin for Ascend 310B board diagnosis and controlled execution | Node ESM source; machine-local helpers stay outside this repository |
 | `tmp/` | The only repository-local temporary working directory | Tracked `README.md`; generated contents ignored |
 
-The writing tools live in the separate `dsh-writing-suite` repository. This
-repository keeps project-level skill snapshots under `.dsh/skills/` but does not
-vendor the writing plugin source.
+The DSH writing suite is maintained in the separate `dsh-writing-suite`
+repository. The ChatGPT/Codex port is bundled under
+`tools/chatgpt-plugin-writing-suite/`. Project-level DSH skill snapshots live
+under `.dsh/skills/`.
 
 ## Root docs contract
 
