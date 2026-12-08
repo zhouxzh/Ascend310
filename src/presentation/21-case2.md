@@ -306,6 +306,31 @@ detection_app和tracking_app共享检测前半段。跟踪验证必须包含检�
 
 <!-- _class: center -->
 
+## 用同一段视频比较检测框与轨迹ID
+
+在板端样例根目录，使用同一段含短时遮挡的视频。
+
+```bash
+python scripts/detection_app.py --device npu --source clip.mp4 \
+  --no-display --save detection.mp4
+python scripts/tracking_app.py --device npu --source clip.mp4 \
+  --no-display --save tracking.mp4
+```
+
+预期分别得到检测框和带ID的跟踪视频。记录遮挡前后的ID；发生断轨或换号时，记下帧位置。
+
+正文记录的8T和20T均生成了离线输出视频。本轮未验证检测和跟踪精度，也未使用真实摄像头输入。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case2.html#src-experiment-case2-h62">实验设计</a> · <a href="https://310b.cn/experiment/case2.html#src-experiment-case2-board-evidence">板端实测记录</a></div>
+
+<!--
+输出应写在板端案例工作目录中。课件中的窗口截图属于另一份记录。
+-->
+
+---
+
+<!-- _class: center -->
+
 ## 参数实验一次只改一个变量
 
 | 实验 | 只改变 | 观察 |

@@ -232,14 +232,14 @@ FAISS是派生缓存，SQLite与受管文件才是可恢复的组合。模型变
 
 <!-- _class: screenshot -->
 
-## 当前静态前端：空库且后端未连接
+## 静态前端截图中后端未连接
 
-![案例7静态相册搜索页（8T，1920×1080，空库）](screenshots/cases/case7-album-search-1920x1080.png)
+![案例7静态相册搜索页（8T，1920×1080，后端未连接）](screenshots/cases/case7-album-search-1920x1080.png)
 
 <div class="source">截图：<code>case7-album-search-1920x1080.png</code>；来源：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/capture-manifest.json"><code>capture-manifest.json</code></a></div>
 
 <!--
-画面只加载了案例7的web/index.html静态前端。顶部服务异常，天气接口404，主区域没有照片，NPU状态是排队准备中。不能把空库解释成检索结果。
+画面只加载了静态前端。顶部显示服务异常，天气接口返回404。这张截图无法确认数据库中的照片数量。
 -->
 
 ---
@@ -270,22 +270,21 @@ FAISS是派生缓存，SQLite与受管文件才是可恢复的组合。模型变
 
 <!-- _class: center -->
 
-## 空库截图不包含照片或检索结果
+## 板端空索引需要用接口确认
 
-| 画面元素 | 实际含义 |
+| 正文实测项 | 8T与20T各自记录 |
 |---|---|
-| 大块黑色主区域 | 没有可显示照片 |
-| 服务异常 | 静态页面未连上后端 |
-| 天气404 | 天气端点不可用 |
-| NPU排队准备中 | 仅前端状态文字 |
-| 下一张/搜索 | 只能检查控件与布局 |
+| `/api/health` | `status=ready`，`backend=npu` |
+| PyACL与模型 | PyACL可用，各有3个已准入模型 |
+| `/api/index/stats` | 各自返回0张照片 |
+| 页面与电子纸 | 页面加载成功，电子纸为`dry-run` |
 
-因此截图不能证明上传、索引、搜索、照片选择或设备拉图成功。
+这轮通过服务就绪、模型注册和页面渲染检查。照片上传、NPU索引、搜索、真实刷屏与PhotoFrame拉图均未执行。
 
-<div class="source">证据边界：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/capture-manifest.json"><code>case7-album-search</code> evidenceBoundary</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case7.html#src-experiment-case7-board-evidence">板端实测记录</a></div>
 
 <!--
-这是案例7最重要的证据边界页。空页面不是搜索零命中，而是没有后端数据源；不能写任何检索成功或准确率。
+先让学生指出哪条响应能证明索引为零，再判断本轮是否观察到过查询结果。两块板的记录应分别保存。
 -->
 
 ---
@@ -350,7 +349,24 @@ E6 dry-run只证明旋转、裁剪、量化和192000字节帧协议，不证明�
 
 <!-- _class: center -->
 
-## 服务接口与验收顺序
+## 从一张测试照片走到一次查询
+
+1. 检查`/api/health`就绪，记录`/api/index/stats`初值。
+2. 在「上传」选择一张未入库的匿名测试照片，记录`job_id`。轮询`/api/jobs/<job_id>`，预期进入`completed`。
+3. 再查索引计数，预期增加1。用一句描述在「智能搜索」查询，记录模型与实际返回的照片。
+4. 如任务为`failed`或计数未增加，先核对任务详情、去重与索引状态。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case7.html#上传任务状态机">上传任务状态机</a> · <a href="https://310b.cn/experiment/case7.html#测试、性能与验收方法">验收方法</a>；操作：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case7/README.md">样例README</a></div>
+
+<!--
+一次查询只记录检索链路和实际结果。检索质量按正文的COCO-CN协议独立测量，设备拉图和真实电子纸刷新也各有检查点。
+-->
+
+---
+
+<!-- _class: center -->
+
+## 检索、显示与设备各有检查点
 
 | 检查 | 通过条件 |
 |---|---|
@@ -406,5 +422,5 @@ E6 dry-run只证明旋转、裁剪、量化和192000字节帧协议，不证明�
 <div class="source">作业：<a href="https://310b.cn/experiment/case7.html#测试、性能与验收方法"><code>src/experiment/case7.md</code> §测试</a>；实现：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case7/README.md"><code>samples/case7</code></a></div>
 
 <!--
-最终要求学生逐层勾选。空库截图不能填“搜索”或“设备”两栏，后端未连接时也不能填任何NPU证据。
+请学生凭任务状态和索引计数填写实际完成项，再用返回照片、设备HTTP响应及实体画面分别核对后续结果。
 -->

@@ -124,9 +124,9 @@ bash scripts/verify/release-8t-preflight.sh  # 8T
 
 ---
 
-## 服务入口与一次最小调用
+## 按算力档启动文字对话服务
 
-20T 分别启动三个进程；8T 使用一个前台 launcher：
+在板端项目根目录执行。20T三条命令各用一个终端；8T用一个前台启动脚本。
 
 ```bash
 # 20T
@@ -137,14 +137,40 @@ bash scripts/run/start-ui.sh
 bash scripts/run/run-release-8t.sh
 ```
 
-公开模型名固定为 `ascend-edge-chat`，OpenAI 兼容入口仍是 `/v1/models` 和 `/v1/chat/completions`。8T 内部模型固定为 Qwen2.5 static-KV，用户可选 64/80，默认 64；20T 默认 128、发布 profile 上限 256。
+8T固定Qwen2.5静态KV，默认64，最高80 token。20T默认128，服务全局上限256；Qwen2-1.5B教学配置最高192。
 
 网关只允许 greedy 解码、单请求串行和受限输出预算；后端不可用时 fail-closed，不自动切 CPU 或云端。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case9.html"><code>src/experiment/case9.md</code></a> · 启动服务与接口</div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case9.html#启动服务">启动服务</a> · <a href="https://310b.cn/experiment/case9.html#_20t-长输出边界实测示例">20T长输出实测</a></div>
 
 <!--
 授课提示：提醒 Bearer 密钥只在服务器端；示例命令不要写入截图或 git。
+-->
+
+---
+
+## 向网关发送同一个问题，读取JSON和SSE
+
+在板端另开终端，使用实际配置的网关密钥。依次发送非流式和流式请求。
+
+```bash
+for stream in false true; do
+  curl -sS -N http://127.0.0.1:7861/v1/chat/completions \
+    -H "Authorization: Bearer $ASCEND_EDGE_CHAT_GATEWAY_API_KEY" \
+    -H 'Content-Type: application/json' -d @- <<JSON
+{"model":"ascend-edge-chat","stream":$stream,
+ "messages":[{"role":"user","content":"请用一句中文介绍你自己。"}],
+ "temperature":0,"top_p":1,"max_tokens":32}
+JSON
+done
+```
+
+预期JSON返回正文与结束原因；SSE逐段返回文本，最后收到`data: [DONE]`。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case9.html#调用-openai-兼容接口">调用OpenAI兼容接口</a></div>
+
+<!--
+先用带相同鉴权头的GET /v1/models核对公开模型名。记录两次请求的结束原因和实际文本，课堂上只展示已脱敏的输出。
 -->
 
 ---
@@ -156,13 +182,13 @@ bash scripts/run/run-release-8t.sh
 | `/v1/models` | 只暴露 `ascend-edge-chat` |
 | 错误 Bearer | 401，不泄露上游细节 |
 | 未知模型 | 拒绝 |
-| JSON completion | 非空文本、合法 finish reason |
-| SSE completion | start、delta、terminal、完整文本 |
+| JSON | 非空`choices[0].message.content`与合法`finish_reason` |
+| SSE | 拼接`delta.content`，确认结束原因和`[DONE]` |
 | 长度门 | `stop` 或明确 `length`，不能静默丢弃 |
 
 网页、网关和 worker 都要能独立定位；端口 200 只说明有进程在监听，不说明模型已经生成。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case9.html"><code>src/experiment/case9.md</code></a> · 验收方法</div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case9.html#验收方法">验收方法</a></div>
 
 <!--
 授课提示：把“HTTP 200”和“数值/文本验收”明确分开。
@@ -174,7 +200,7 @@ bash scripts/run/run-release-8t.sh
 
 # 03
 
-## 20T 实测与质量边界
+## 双板实测与质量边界
 
 ---
 
@@ -236,6 +262,8 @@ completion_tokens <= 1024 - prompt_tokens
 | 20T MindSpore | 128 / 256 | 171+853=1024 token 完整执行；853 约 8 分钟 |
 
 8T 固定 KV 窗口使显存近似恒定。240 秒 ACL watchdog 是 fail-closed 工程策略，不是硬件标定；80 token 已耗时约 225 秒。实验上限不能直接当作产品上限。
+
+20T的Qwen2-1.5B在256 token试验中失去worker终态，修正ChatML后已验证64、128和192档，当前配置上限为192。
 
 <div class="source">教材：<a href="https://310b.cn/experiment/case9.html"><code>src/experiment/case9.md</code></a> · 长度、文本完整性与中文语义质量</div>
 

@@ -127,6 +127,28 @@ RTL 检测张量的 55 个值由 4 个框参数和 51 个评分组成，但训�
 
 <!-- _class: visual -->
 
+## 先在PulseView看到真实CAL方波
+
+1. 在已激活`ascend`的板端样例目录运行USB诊断，确认设备已识别且当前用户可访问。若显示`writable=False`，先检查udev权限。
+2. 将CH1探头接到6022BE的低压`CAL`输出。在PulseView选择Hantek 6022BE、1 MHz和10 k samples。
+3. 预期看到CAL方波。看到后退出PulseView和`sigrok-cli`，释放USB设备，再打开仪表盘。
+
+```bash
+python -m time_frequency_dashboard.acquisition.usb_diagnostics
+```
+
+保留USB标识、访问状态和方波截图，用来核对设备、驱动和探头。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case5.html#src-experiment-case5-usb-diagnostics">USB诊断</a> · <a href="https://310b.cn/experiment/case5.html#src-experiment-case5-pulseview-baseline">PulseView基线</a></div>
+
+<!--
+如果其他程序已退出但设备仍处于fx2lafw固件状态，按正文拔插设备后再启动sigrok会话。此时还没有运行OM。
+-->
+
+---
+
+<!-- _class: visual -->
+
 ## Hantek 先形成连续、可信的窗口
 
 <div class="split"><figure><img src="../experiment/img5/case5-hantek-acquisition-flow.png" alt="Hantek桥接帧到固定分析窗口"><figcaption>从连续帧形成固定窗口</figcaption></figure><div><ul><li><code>BridgeFrameV1</code> 记录序号、主机时间、采样率和双通道样本。</li><li>序号、时间或采样率不连续时丢弃未完成窗口。</li><li>分析队列容量为 2，满时丢弃最旧任务并记录。</li><li>原始帧、索引、分析结果和摘要分别落盘。</li></ul></div></div>
@@ -153,9 +175,35 @@ ONNX生成、ATC成功和OM发布是三个门。只有真实OM加载并返回有
 
 ---
 
+## 在板端启动Hantek仪表盘
+
+在板端案例项目根目录执行。先完成USB和PulseView基线，并释放采集设备。
+
+```bash
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+source /usr/local/miniconda3/etc/profile.d/conda.sh
+conda activate ascend
+export PYTHONNOUSERSITE=1
+python -c "import numpy, onnx, onnxruntime, aclruntime"
+bash scripts/build_sigrok_capture_bridge.sh
+python -m time_frequency_dashboard.model.prepare_models
+python -m time_frequency_dashboard.model.verify_npu_model
+bash scripts/run_dashboard.sh --sigrok-bridge build/sigrok_capture_bridge
+```
+
+<div class="source">命令来源：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case5/README.md"><code>samples/case5/README.md</code></a>；教材：<a href="https://310b.cn/experiment/case5.html#src-experiment-case5-run-dashboard">启动仪表盘并读懂结果</a></div>
+
+预期看到CH1 CAL波形、`NPU (Ascend 310B)`和频谱。记录丢帧、延迟及会话路径；若显示`NPU unavailable`，检查OM验证输出。
+
+<!--
+频谱是相对1 V²的未校准功率。用会话中的原始窗口核对结果，CH2幅相标定另行验证。
+-->
+
+---
+
 <!-- _class: screenshot -->
 
-## 历史 Hantek 界面：仅作既有 UI 证据
+## 历史8T实测中的CAL波形和NPU状态
 
 ![Hantek历史仪表盘脱敏派生图](screenshots/cases/historical/case5-hantek-dashboard-1920x1010.png)
 
@@ -164,7 +212,7 @@ ONNX生成、ATC成功和OM发布是三个门。只有真实OM加载并返回有
 <div class="source">派生图：<code>case5-hantek-dashboard-1920x1010.png</code>；125078 bytes；SHA-256：<code>1b072d0d40e4b6839ad9335cf933f4e6d3368a16ca317ed5d6dfc8a157509d88</code>；来源清单：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/historical-derivations.json"><code>historical-derivations.json</code></a>；原图不直链</div>
 
 <!--
-这张图来自历史UI验收记录，只证明当时页面布局、CH1 CAL波形和NPU DFT状态。不得写成当前8T部署或本轮验收。
+这张图对应历史8T实机记录的CH1 CAL波形与NPU DFT状态。正文后续双板检查未执行Hantek、RTL-SDR、libsigrok、FFTW或OM实机链路。
 -->
 
 ---
@@ -342,28 +390,24 @@ ATC成功只证明可编译，accepted还要覆盖来源、数值和窗口预算
 
 ---
 
-## 最小运行入口
+<!-- _class: center -->
+
+## RTL-SDR先跑一次真实输入的短实验
+
+在板端案例目录将`MANIFEST`设为已准入的清单路径。以下示例使用已连接的天线。
 
 ```bash
-cd ~/Documents/case5
-source /usr/local/Ascend/ascend-toolkit/set_env.sh
-source /usr/local/miniconda3/etc/profile.d/conda.sh
-conda activate ascend
-export PYTHONNOUSERSITE=1
-python -c "import numpy, onnx, onnxruntime, aclruntime"
-python -m time_frequency_dashboard.acquisition.usb_diagnostics
-bash scripts/build_sigrok_capture_bridge.sh
-python -m time_frequency_dashboard.model.prepare_models
-python -m time_frequency_dashboard.model.verify_npu_model
-bash scripts/run_dashboard.sh --sigrok-bridge build/sigrok_capture_bridge
+bash scripts/run_rtl_sdr_npu_inference.sh --source rtl \
+  --manifest "$MANIFEST" --center-frequency 100000000 \
+  --gain-db 40.2 --rf-input-context antenna_connected --duration-seconds 10
 ```
 
-<div class="source">命令来源：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case5/README.md"><code>samples/case5/README.md</code></a>；启动脚本：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case5/scripts/run_dashboard.sh"><code>scripts/run_dashboard.sh</code></a>、<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case5/scripts/run_rtl_sdr_npu_inference.sh"><code>run_rtl_sdr_npu_inference.sh</code></a></div>
+预期计划20个窗口，共10.240秒。核对JSONL中的NPU后端、生产与完成批次数一致、零丢批，最大处理耗时不超过512毫秒。
 
-RTL-SDR 入口需显式给出已准入 manifest、真实 RF 输入状态和运行时长；不要在未验证时省略这些字段。
+<div class="source">教材：<a href="https://310b.cn/experiment/case5.html#src-experiment-case5-run-rtl">真实窗口实验</a> · <a href="https://310b.cn/experiment/case5.html#src-experiment-case5-rtl-qc">复核运行证据</a></div>
 
 <!--
-这些命令必须在板端已有CANN与`ascend`环境执行。命令页只给入口，实际运行仍要按USB、模型哈希和RF输入状态逐项检查。
+短运行用于检查真实采集、预处理、OM和兼容解码是否连通。连续运行验收另需至少600秒。单类检测模型的框数不能直接作为真实时频事件数量。
 -->
 
 ---

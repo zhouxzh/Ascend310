@@ -184,7 +184,7 @@ footer: "案例 1：智能考勤机"
 
 摄像头 BGR 帧要完成缩放、归一化和 NCHW 转换。输出维度、dtype 和后处理必须与真实 OM 描述一致。
 
-<div class="source">样例：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case1/docs/01-model-contract.md"><code>samples/case1/docs/01-model-contract.md</code></a>；教材：<a href="https://310b.cn/experiment/case1.html#模型与张量合同"><code>src/experiment/case1.md</code>「模型与张量合同」</a></div>
+<div class="source">样例：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case1/docs/01-model-contract.md"><code>samples/case1/docs/01-model-contract.md</code></a>；教材：<a href="https://310b.cn/experiment/case1.html#模型与张量要求"><code>src/experiment/case1.md</code>「模型与张量要求」</a></div>
 
 <!--
 模型文件名不能证明网络来源或输出语义。必须同时检查ONNX、OM描述和板端数值，布局或归一化改变后要重跑合同检查。
@@ -312,6 +312,30 @@ FastAPI使用ASGI不代表硬件调用应并发化。OpenCV、PyACL和sqlite3都
 
 <!-- _class: center -->
 
+## 用合成图完成注册和手动打卡
+
+服务启动后，在板端另开终端，准备一张可被检测的合成测试脸。
+
+```bash
+BASE_URL=http://127.0.0.1:5000
+curl "$BASE_URL/api/health"
+curl -F 'name=example' -F 'image=@synthetic-face.jpg' "$BASE_URL/api/users"
+curl -F 'image=@synthetic-face.jpg' "$BASE_URL/api/clockin"
+curl "$BASE_URL/api/attendance"
+```
+
+预期注册返回测试用户，打卡返回匹配结果，当天记录可查。如果未匹配，先检查检测框、模型就绪和相似度，再核对记录。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#api-合同示例">用命令试一次注册和打卡</a></div>
+
+<!--
+合成图仍需通过检测和特征检查。先用命令看见完整请求链，再检查网页如何呈现同一条记录。
+-->
+
+---
+
+<!-- _class: center -->
+
 ## 验收必须逐级进行
 
 | 层级 | 通过条件 |
@@ -325,7 +349,9 @@ FastAPI使用ASGI不代表硬件调用应并发化。OpenCV、PyACL和sqlite3都
 
 任何一层没有证据，都必须标为 `untested` 或 `blocked`。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#实验步骤与证据记录"><code>src/experiment/case1.md</code>「实验步骤与证据记录」</a>；样例：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case1/docs/03-board-acceptance.md"><code>board acceptance</code></a></div>
+正文记录中，8T与20T均读到视频帧、加载两个OM。20T该轮有用户匹配日志，8T该轮没有；两块板均未测识别准确率。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#实验步骤与证据记录">运行检查</a> · <a href="https://310b.cn/experiment/case1.html#src-experiment-case1-board-evidence">板端实测记录</a>；<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case1/docs/03-board-acceptance.md">工程验收</a></div>
 
 <!--
 当前截图只覆盖静态前端加载的一小部分UI层，不能填写模型、ACL、API、识别率或性能证据。

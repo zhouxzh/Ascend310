@@ -334,7 +334,23 @@ MIDI-DDSP和DDSP-VST经历TFLite→ONNX→OM；Piano-DDSP是PyTorch→ONNX→OM�
 
 <!-- _class: center -->
 
-## 证据必须覆盖四层，而不是一张截图
+## 从状态检查到一次触控发声
+
+1. 服务启动后打开演奏页面。在板端检查`http://127.0.0.1:8765/api/v1/status`，确认会话及实体音频输出已选定。
+2. 调低输出音量，触屏按一个键。观察卷帘是否出现并结束一次音符事件。
+3. 确认所选扬声器有声音，记录非静音PCM、欠载与削波。无声时先核对输出设备、静音和会话。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case3.html#src-experiment-case3-deploy">页面与状态接口</a> · <a href="https://310b.cn/experiment/case3.html#src-experiment-case3-acceptance-order">功能验收顺序</a></div>
+
+<!--
+一次单音只验证触控、会话和发声链路。实体MIDI、整曲渲染和DDSP-VST双工需各自验证。
+-->
+
+---
+
+<!-- _class: center -->
+
+## 界面、模型和音频分别验收
 
 | 证据层 | 需要证明 |
 |---|---|
@@ -343,9 +359,9 @@ MIDI-DDSP和DDSP-VST经历TFLite→ONNX→OM；Piano-DDSP是PyTorch→ONNX→OM�
 | 模型 | 连续状态数值、OM加载与输入输出 |
 | 音频 | 非静音PCM、设备路由、欠载、削波和听感 |
 
-本课1张本轮截图与6张历史派生图只覆盖第一层。实时延迟、音频质量和模型一致性仍要独立记录。
+正文双板记录通过页面和状态接口检查。该轮缺少音频依赖及设备，未验证MIDI输入、实体音频输入输出和真实DDSP/VST推理。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case3.html#src-experiment-case3-reproduction"><code>src/experiment/case3.md</code> §10</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case3.html#src-experiment-case3-board-evidence">板端实测记录</a> · <a href="https://310b.cn/experiment/case3.html#src-experiment-case3-measured-results">长稳评价方法</a></div>
 
 <!--
 四个证据层不能互相替代。尤其HTTP 200或页面动画不能证明OM推理和实体音频输出。

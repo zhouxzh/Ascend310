@@ -48,7 +48,7 @@ footer: "案例 4：掌纹识别"
 
 - 画出检测、掌心判断、ROI、特征和模板比较的职责边界
 - 读取PicoDet、掌心分类器和CCNet的输入输出合同
-- 用合成图跑通无手分支
+- 用摄像头观察手掌进出画面时的检测框和本帧状态
 - 人工选择左右掌完成匿名注册
 - 按资产、ACL、数值、任务质量和性能分别解释证据
 
@@ -56,6 +56,25 @@ footer: "案例 4：掌纹识别"
 
 <!--
 学习成果必须能落到命令输出、JSON字段、失败分层和一次可解释的实验结果。
+-->
+
+---
+
+<!-- _class: center -->
+
+## 先观察手掌进出画面
+
+1. 打开「实时识别」，选择板端摄像头。沿用默认模型和阈值，开启「执行掌心判断」。
+2. 让画面里没有手。预期没有检测框，通常显示「等待手部区域进入画面」。
+3. 将掌心朝向镜头，观察手部框与本帧状态。始终无框时，调整位置和光照。
+4. 将手移出画面，确认检测框随画面更新而消失。
+
+记录有手和无手时的检测框与判定阶段。出现框后，继续核对掌心判断和ROI检查。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-minimal-loop">用摄像头完成第一次检测</a></div>
+
+<!--
+拍摄前取得同意。让学生先预测三次画面的变化。若尚无可用模板，出现手部框也无法匹配身份。
 -->
 
 ---
@@ -169,7 +188,7 @@ CCNet：2048维embedding，cosine比较
 
 <!-- _class: center -->
 
-## 先跑通一个无手最小闭环
+## 用合成图复核无手接口分支
 
 ```bash
 curl --fail -X POST "$BASE_URL/api/recognitions" \
@@ -186,7 +205,7 @@ curl --fail -X POST "$BASE_URL/api/recognitions" \
 
 预期：`detection_count=0`、`hands=[]`，掌心分类和CCNet不会运行。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-minimal-loop">先运行一次图像检测</a></div>
+<div class="source">接口实现：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case4/palmprint_workbench/api/server.py"><code>palmprint_workbench/api/server.py</code></a></div>
 
 <!--
 先验证上传、解码和无手分支，再扩大实验。HTTP 200本身不等于NPU推理成功。
@@ -218,9 +237,11 @@ curl --fail -X POST "$BASE_URL/api/recognitions" \
 2. 保持画面中只有一只掌心，采集恰好5张合格样本。
 3. 完成第一只手后，可选择登记同一人的另一只掌。
 4. 左右掌分别生成`人员编号:left`和`人员编号:right`模板。
-5. 用未参与登记的新图像检查匹配和拒绝。
+5. 分别用新采集的左掌、右掌和手背查询。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-enrollment">注册两只掌而不混合模板</a></div>
+对掌心记录候选掌侧、相似度和身份阈值；对手背记录是否在特征提取前被拦截。相似度低于阈值时，记录「未匹配」。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case4.html#src-experiment-case4-enrollment">登记左右掌</a> · <a href="https://310b.cn/experiment/case4.html#src-experiment-case4-independent-queries">记录每次查询</a></div>
 
 <!--
 当前单类别检测器不输出左右手标签。注册阶段也不运行识别页的掌心分类器，因此操作者必须核实掌面与左右标签。

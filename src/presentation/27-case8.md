@@ -257,7 +257,7 @@ CPU 编码是显式对照，不是自动降级。验收 CANN VENC 时，必须�
 | 检查 | 正确做法 |
 |---|---|
 | 用户组 | 将运行用户加入 `video`，重新登录 |
-| 设备 | `/dev/video0` 用于采集，避免 metadata 节点 |
+| 设备 | 选择能实际读帧的USB视频节点，避开metadata节点 |
 | 格式 | 优先 MJPG，并读取实际 FourCC |
 | 分辨率 | 先请求，再以日志/接口返回值确认 |
 | 帧测试 | 处理有限帧并确认设备释放 |
@@ -318,19 +318,20 @@ Orange Pi 的记录必须连同系统日期、驱动、固件和 CANN 一起读�
 
 ## 板端最小验证顺序
 
+在板端样例根目录激活`ascend`并加载CANN。将`CAMERA`设为已确认能读帧的节点。
+
 ```bash
-source /usr/local/miniconda3/etc/profile.d/conda.sh
-conda activate ascend
-export PYTHONNOUSERSITE=1
-source /usr/local/Ascend/ascend-toolkit/set_env.sh
-python scripts/infer_om_camera.py --benchmark-runs 20 --warmup-runs 5 --print-model-info
-python scripts/infer_om_camera.py --source /dev/video0 --max-frames 60 --no-window
-python scripts/webrtc_om_app.py
+CAMERA=/dev/video2  # 正文8T记录示例，20T该轮为/dev/video0
+python scripts/infer_om_camera.py --benchmark-runs 20 \
+  --warmup-runs 5 --print-model-info
+python scripts/infer_om_camera.py --source "$CAMERA" \
+  --max-frames 60 --no-window
+python scripts/webrtc_om_app.py --source "$CAMERA"
 ```
 
 <div class="source">命令：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case8/docs/04-deployment-and-testing.md"><code>docs/04-deployment-and-testing.md</code></a>；样例：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case8/README.md"><code>samples/case8/README.md</code></a></div>
 
-先验证 OM，再接摄像头，最后启动 WebRTC；每步保存输出和失败层。
+依次记录OM规格与基准耗时、实际MJPG/FourCC与帧率、有限帧推理结果。浏览器端验收需通过`/offer`并持续收到由CANN VENC编码的H.264帧。
 
 <!--
 命令顺序就是证据顺序。OM benchmark 失败时不要启动 WebRTC；摄像头失败时不要用 CPU 编码结果掩盖；HTTP 健康不能代替 Offer/Answer。
@@ -340,10 +341,31 @@ python scripts/webrtc_om_app.py
 
 <!-- _class: center -->
 
+## 正文双板实测停在读帧和页面检查
+
+| 项目 | 8T | 20T |
+|---|---|---|
+| `/health`、`/models` | 200，4个OM可见 | 200，4个OM可见 |
+| USB实际输入 | `/dev/video2`，读到3帧 | `/dev/video0`，读到3帧 |
+| 帧形状 | 480×640×3 | 480×640×3 |
+| 编码配置、Peer | `cpu-libx264`，未建立 | `cpu-libx264`，未建立 |
+
+本轮通过服务、模型清单、USB读帧和页面检查。手势推理、Peer建立和硬件VENC仍未验证。
+
+<div class="source">教材：<a href="https://310b.cn/experiment/case8.html#src-experiment-case8-board-evidence">板端实测记录</a></div>
+
+<!--
+编码配置表示所选后端。Peer未建立时，两块板都没有本轮持续视频推流证据。
+-->
+
+---
+
+<!-- _class: center -->
+
 ## 故障按层停止
 
 1. 页面资源或 Peer 异常：检查 HTML、JS、CSS、`/offer`、SDP、ICE 和浏览器日志。
-2. 摄像头失败：检查用户组、`/dev/video0`、MJPG 和实际 FourCC。
+2. 摄像头失败：检查用户组、实际设备节点、MJPG和FourCC。
 3. OM 失败：检查 ACL、模型路径、OM 描述和输入字节数。
 4. VENC 失败：保存 `507018`、IOMMU/VENC 日志并停止，不自动切 CPU。
 5. `Health: Alarm`：记录设备状态，但不能单独判定功能通过或失败。
