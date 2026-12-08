@@ -13,6 +13,8 @@ editLink: false
 <!-- BEGIN GENERATED PRESENTATION INDEX -->
 ### 理论章节课件
 
+**表1　理论章节课件放映目录**
+
 | 单元 | 状态 | 放映版 |
 |---|---|---|
 | 第1章：昇腾310B边缘计算基础 | 可用 | [打开放映版](https://310b.cn/presentation/10-chapter1.html) |
@@ -28,6 +30,8 @@ editLink: false
 
 ### 案例课件
 
+**表2　案例课件放映目录**
+
 | 单元 | 状态 | 放映版 |
 |---|---|---|
 | 案例 1：智能考勤机 | 可用 | [打开放映版](https://310b.cn/presentation/20-case1.html) |
@@ -41,6 +45,8 @@ editLink: false
 | 案例 9：智能聊天机器人 | 可用 | [打开放映版](https://310b.cn/presentation/28-case9.html) |
 
 ### 附录课件
+
+**表3　附录课件放映目录**
 
 | 单元 | 状态 | 放映版 |
 |---|---|---|

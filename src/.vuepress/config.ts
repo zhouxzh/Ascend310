@@ -59,7 +59,7 @@ export default defineUserConfig({
     md.use(markdownItAttrs);
     md.core.ruler.push("numbered_tables", (state) => {
       const file = state.env.filePathRelative ?? "";
-      if (!/^(?:(?:book\/chapter|experiment\/case|appendix\/appendix)\d+|(?:book|experiment|appendix)\/README)\.md$/u.test(file.replaceAll("\\", "/"))) return;
+      if (!/^(?:(?:book\/chapter|experiment\/case|appendix\/appendix)\d+|(?:book|experiment|appendix|presentation)\/README)\.md$/u.test(file.replaceAll("\\", "/"))) return;
 
       let number = 0;
       for (let index = 0; index < state.tokens.length; index++) {

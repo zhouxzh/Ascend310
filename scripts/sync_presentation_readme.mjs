@@ -23,7 +23,7 @@ const statusLabel = {
   legacy: "旧版归档",
 };
 
-function renderSection(section) {
+function renderSection(section, index) {
   const entries = presentationCatalog
     .filter((entry) => entry.section === section.id)
     .sort((left, right) => left.order - right.order);
@@ -34,6 +34,8 @@ function renderSection(section) {
     )
     .join("\n");
   return `### ${section.title}
+
+**表${index + 1}　${section.title}放映目录**
 
 | 单元 | 状态 | 放映版 |
 |---|---|---|
