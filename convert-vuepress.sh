@@ -67,6 +67,7 @@ convert_markdown() {
         "$input" \
         --top-level-division=chapter \
         --lua-filter=local-md-links.lua \
+        --lua-filter=textbook-captions.lua \
         "${filter_args[@]}" \
         --syntax-highlighting=idiomatic \
         -t latex \
@@ -116,6 +117,8 @@ for case_number in {1..9}; do
         "case-heading.lua"
 done
 
+cp -a ../src/experiment/img* cases/
+
 appendix_count=0
 : > appendices/includes.tex
 while IFS= read -r -d '' appendix_path; do
@@ -127,6 +130,7 @@ while IFS= read -r -d '' appendix_path; do
         --top-level-division=chapter \
         --lua-filter=appendix-heading.lua \
         --lua-filter=local-md-links.lua \
+        --lua-filter=textbook-captions.lua \
         --syntax-highlighting=idiomatic \
         -t latex \
         --extract-media=appendices/ \
@@ -134,6 +138,8 @@ while IFS= read -r -d '' appendix_path; do
     printf '\\input{appendices/%s.tex}\n' "$appendix_name" >> appendices/includes.tex
     appendix_count=$((appendix_count + 1))
 done < <(find ../src/appendix -maxdepth 1 -type f -name 'appendix[0-9]*.md' -print0 | sort -z -V)
+
+cp -a ../src/appendix/img* appendices/
 
 if [[ "$appendix_count" -eq 0 ]]; then
     printf 'error: no numbered appendices found in src/appendix.\n' >&2

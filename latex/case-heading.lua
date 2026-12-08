@@ -1,5 +1,10 @@
 -- Remove simple ordinal prefixes that would duplicate LaTeX section numbers.
 function Header(header)
+  if header.identifier:match('^src%-experiment%-case3%-ui%-') then
+    -- Keep each UI screenshot and its table on dedicated pages in print.
+    return { pandoc.RawBlock('latex', '\\clearpage'), header }
+  end
+
   local first = header.content[1]
   if not first or first.t ~= 'Str' then
     return nil

@@ -285,6 +285,10 @@ stateful v2 把原始图拆成八个可独立转换和批处理的组件：
 
 DDSP-VST Effect 参考[上游 DDSP-VST 实现][ref-ddsp-vst]。其计算过程分为 Feature 与 Control 两级：Feature 模型从滑动音频窗口估计基频和响度表征，Control 模型结合循环状态生成谐波、噪声与幅度控制量。两级模型的分离使音频特征提取与乐器音色建模能够采用不同的状态更新方式。
 
+```{=latex}
+\Needspace{.42\textheight}
+```
+
 ![DDSP-VST的Feature与Control网络、GRU回路及音频DSP](./img3/case3-ddsp-vst-architecture-textbook.png){#fig:case3-ddsp-vst-architecture width=540px .center}
 
 *图7　DDSP-VST 的 Feature 和 Control 网络。*
@@ -553,6 +557,10 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 | 状态条 | 输入门已关闭/打开 | 明确当前是否输出 | 静音环境显示关闭 | 有音高点但门关闭时不会送入合成输出 |
 
 ### DDSP-VST 效果 {#src-experiment-case3-ui-vst-effects}
+
+```{=latex}
+\Needspace{.50\textheight}
+```
 
 ![DDSP-VST 效果页面](./img3/case3-ui-ddsp-vst-effects.png)
 

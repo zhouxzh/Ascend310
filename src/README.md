@@ -20,6 +20,12 @@ actions:
   - text: 附录
     link: ./appendix/README.md
 
+  - text: 下载整本教材 PDF
+    link: https://github.com/zhouxzh/Ascend310/releases/download/textbook-pdf-2026-12-08/ascend310-textbook.pdf
+
+  - text: 下载分册 PDF 压缩包
+    link: https://github.com/zhouxzh/Ascend310/releases/download/textbook-pdf-2026-12-08/chapter-pdfs.zip
+
 highlights:
   - header: 课程特色
     # image: /assets/image/fpga-feature.svg

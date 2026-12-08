@@ -8,6 +8,8 @@
 
 作者：周贤中（zhouxzh@gdut.edu.cn）
 
+[下载整本教材 PDF](https://github.com/zhouxzh/Ascend310/releases/download/textbook-pdf-2026-12-08/ascend310-textbook.pdf) · [下载分册 PDF 压缩包](https://github.com/zhouxzh/Ascend310/releases/download/textbook-pdf-2026-12-08/chapter-pdfs.zip)
+
 ## 先回答“我该看哪里”
 
 | 目标 | 入口 |

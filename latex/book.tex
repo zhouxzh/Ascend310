@@ -21,6 +21,9 @@
 \usepackage[protrusion=true,expansion=false]{microtype}
 % \usepackage{xeCJK} % 中日韩文字支持
 \usepackage[font=small,labelfont=bf,labelsep=quad]{caption}
+\captionsetup[table]{position=top,justification=centering}
+\renewcommand{\thefigure}{\arabic{figure}}
+\renewcommand{\thetable}{\arabic{table}}
 
 % 设置默认字体为无衬线体（思源黑体）
 % 中文/英文字体配对：正文用思源宋体（Noto Serif CJK SC）+ Noto Serif，标题用思源黑体（Noto Sans CJK SC）+ Noto Sans，等宽用 Noto Sans Mono CJK SC
@@ -85,6 +88,7 @@
 % 图形和颜色
 \usepackage{graphicx}
 \usepackage{float}
+\usepackage{needspace}
 \usepackage{xcolor}
 \definecolor{mainblue}{RGB}{0, 90, 156}
 
