@@ -14,6 +14,8 @@
 
 ### 与已有案例的关系 {#src-experiment-case6-h2}
 
+**表1　视觉感知案例与已有案例的对照**
+
 | 案例 | 领域 | NPU 任务 | 方法特点 |
 |------|------|----------|----------|
 | 案例2 | 目标检测 + 跟踪 | SSD 检测 | 纯深度学习 |
@@ -37,32 +39,17 @@
 无需任何机器人硬件。车道线检测和场景分类都是纯视觉任务，在 310B +
 摄像头组合上即可完整运行。
 
-硬件架构如图所示：
+图1画出了图像输入、CPU与NPU的分工，以及Gradio页面显示的两类结果。
 
-```mermaid
-flowchart LR
-    subgraph INPUT["输入"]
-        CAM["USB 摄像头\n或测试图片"]
-    end
+![整车视觉感知系统的输入、处理与输出](img6/case6-perception-architecture.png){#fig:case6-perception-architecture width=540px .center}
 
-    subgraph COMPUTE["计算平台"]
-        CPU["CPU\n· 车道线检测 (OpenCV)\n· 图像预处理"]
-        NPU["昇腾 310B NPU\n· ResNet18 场景分类\n· OM 离线模型"]
-    end
-
-    subgraph OUTPUT["输出"]
-        UI["Gradio Web 界面\n· 车道线叠加显示\n· 场景标签 + 驾驶建议"]
-    end
-
-    CAM -->|"图像帧"| CPU
-    CPU -->|"车道线结果"| UI
-    CPU -->|"预处理张量"| NPU
-    NPU -->|"场景分类结果"| UI
-```
+*图1　智能小车视觉感知系统。*
 
 ### 软件环境 {#src-experiment-case6-h5}
 
 #### 操作系统与框架 {#src-experiment-case6-h6}
+
+**表2　智能小车的操作系统和框架**
 
 | 层级 | 软件 | 版本 | 用途 |
 |------|------|------|------|
@@ -91,6 +78,8 @@ python3 prepare_models.py --onnx-only
 
 #### Python 依赖说明 {#src-experiment-case6-h8}
 
+**表3　智能小车Python依赖**
+
 | 包 | 用途 | 必需？ |
 |:---|:---|:---|
 | `gradio` | Web 界面框架 | 是 |
@@ -110,6 +99,8 @@ Hough 直线变换——比深度学习更直接有效。
 
 #### 为什么不用深度学习做车道线检测 {#src-experiment-case6-h10}
 
+**表4　车道线检测方法比较**
+
 | 方法 | 优势 | 劣势 |
 |------|------|------|
 | **经典 CV (Canny + Hough)** | 无需训练数据、速度快、可解释、参数可调 | 对复杂场景（阴影、弯道）敏感 |
@@ -120,17 +111,9 @@ Hough 直线变换——比深度学习更直接有效。
 
 #### 检测流水线 {#src-experiment-case6-h11}
 
-```mermaid
-flowchart TD
-    INPUT["输入图像\nBGR (H, W, 3)"] --> GRAY["cv2.cvtColor\nBGR -> Grayscale"]
-    GRAY --> BLUR["cv2.GaussianBlur\n降噪 (5×5)"]
-    BLUR --> CANNY["cv2.Canny\n边缘检测\n阈值 50/150"]
-    CANNY --> ROI["ROI Mask\n保留画面下部 40%\n(道路区域)"]
-    ROI --> HOUGH["cv2.HoughLinesP\n概率 Hough 变换\n提取线段"]
-    HOUGH --> FILTER["斜率过滤\n|slope| >= 0.4\n分离左右车道"]
-    FILTER --> FIT["加权线性回归\n拟合完整车道线"]
-    FIT --> DRAW["cv2.addWeighted\n叠加到原图"]
-```
+![OpenCV车道线检测和叠加流程](img6/case6-lane-detection.png){#fig:case6-lane-detection width=540px .center}
+
+*图2　OpenCV车道线检测流程。*
 
 每一步的实现都在 [lane_detector.py](https://github.com/zhouxzh/Ascend310/blob/main/samples/case6/lane_detector.py) 的
 `LaneDetector` 类中。关键步骤说明：
@@ -161,6 +144,8 @@ flowchart TD
 
 本项目使用 ResNet18 对 5 种典型驾驶场景进行分类：
 
+**表5　驾驶场景类别与建议**
+
 | # | 场景 | 特征 | 驾驶建议 |
 |---|------|------|----------|
 | 0 | 高速公路 | 多车道、护栏、路牌 | 保持车道，注意车速 |
@@ -170,6 +155,8 @@ flowchart TD
 | 4 | 隧道 | 昏暗、墙壁、灯光 | 开启车灯 |
 
 #### 为什么选择 ResNet18 {#src-experiment-case6-h13}
+
+**表6　驾驶场景分类候选模型**
 
 | 模型 | 参数量 | 310B 推理 | 适用性 |
 |------|--------|-----------|--------|
@@ -188,47 +175,17 @@ flowchart TD
 
 #### 场景分类流程 {#src-experiment-case6-h14}
 
-```mermaid
-flowchart TD
-    INPUT["输入图像\nBGR (H, W, 3)"] --> RESIZE["cv2.resize\n-> 224×224"]
-    RESIZE --> RGB["cv2.cvtColor\nBGR -> RGB"]
-    RGB --> NORM["归一化\npixel/255 -> (pixel-mean)/std\nImageNet 统计值"]
-    NORM --> TENSOR["-> NCHW (1, 3, 224, 224)"]
-    TENSOR --> CHECK{"NPU 可用?"}
+![ResNet18场景分类的预处理、后端选择及输出](img6/case6-scene-classification.png){#fig:case6-scene-classification width=540px .center}
 
-    CHECK -->|"是 OM 模型"| NPU_INFER["NPU 推理\nacl.mdl.execute()"]
-    CHECK -->|"否 回退"| CPU_INFER["CPU 推理\ntorch model()"]
+*图3　ResNet18场景分类流程。*
 
-    NPU_INFER --> SOFTMAX["Softmax -> 概率分布"]
-    CPU_INFER --> SOFTMAX
-
-    SOFTMAX --> OUTPUT["输出\n场景类别 + 置信度 + 驾驶建议"]
-```
-
-预处理步骤与案例7、案例8完全一致：缩放、色彩转换、ImageNet 归一化、
-维度重排。
+预处理先缩放并把BGR转为RGB，再将像素值除以255，按ImageNet各通道的均值和标准差计算`(pixel−mean)/std`，最后重排为NCHW。分类使用初始化时选定的后端。OM缺失、ACL不可用或NPU初始化失败时，程序使用PyTorch。
 
 ### 模型转换与昇腾部署 {#src-experiment-case6-h15}
 
-```mermaid
-flowchart TD
-    subgraph EXPORT["1. ONNX 导出（开发机 / 昇腾设备）"]
-        TORCH["torchvision\nresnet18(IMAGENET1K_V1)\nmodel.fc = Linear(512, 5)"]
-        ONNX["resnet18_scene.onnx\n输入 (1, 3, 224, 224)\n输出 (1, 5)"]
-    end
+![ResNet18从ONNX导出到OM推理部署](img6/case6-onnx-om-deployment.png){#fig:case6-onnx-om-deployment width=540px .center}
 
-    subgraph CONVERT["2. ATC 转换（昇腾设备）"]
-        OM["resnet18_scene.om\nAscend 离线模型 ~45MB"]
-    end
-
-    subgraph DEPLOY["3. 推理部署"]
-        APP["app.py -> SceneClassifier\n-> AscendModel.execute()"]
-    end
-
-    TORCH -->|"torch.onnx.export()\nopset=11"| ONNX
-    ONNX -->|"atc --framework=5\n--soc_version=Ascend310B4"| OM
-    OM -->|"acl.mdl.execute()"| APP
-```
+*图4　ResNet18从ONNX到OM的部署流程。*
 
 #### 步骤 1：导出 ONNX {#src-experiment-case6-h16}
 
@@ -275,28 +232,9 @@ CPU 回退模式下，`SceneClassifier` 会自动检测 `.pth` 文件，加载�
 
 ### Web 界面 {#src-experiment-case6-h19}
 
-```mermaid
-flowchart TD
-    subgraph UI["Gradio Blocks 界面"]
-        TAB1[" 道路感知 (Tab 1)"]
-        TAB2[" 系统信息 (Tab 2)"]
-    end
+![Gradio两个页签与道路感知的处理流程](img6/case6-gradio-interface.png){#fig:case6-gradio-interface width=540px .center}
 
-    subgraph TAB1_DETAIL["感知 Tab"]
-        UPLOAD["gr.Image\n上传道路图像"] --> PERCEIVE["perceive()"]
-        PERCEIVE --> LANE["LaneDetector.detect()\n车道线检测 (CPU)"]
-        PERCEIVE --> SCENE["SceneClassifier.classify()\n场景分类 (NPU/CPU)"]
-        LANE --> OVERLAY["车道线叠加图"]
-        SCENE --> REPORT["Markdown 感知报告\n场景 + 置信度 + 驾驶建议"]
-    end
-
-    subgraph TAB2_DETAIL["信息 Tab"]
-        SYS["系统信息\n模型状态 / 后端 / 参数"]
-    end
-
-    TAB1 --> TAB1_DETAIL
-    TAB2 --> TAB2_DETAIL
-```
+*图5　Gradio页面与道路感知处理。*
 
 #### 两个页签 {#src-experiment-case6-h20}
 
@@ -340,6 +278,8 @@ def get_classifier():
 
 #### 调整车道线参数 {#src-experiment-case6-h25}
 
+**表7　车道线检测参数及调整效果**
+
 | 参数 | 默认值 | 调高效果 | 调低效果 |
 |------|--------|----------|----------|
 | `CANNY_LOW/HIGH` | 50 / 150 | 减少边缘噪点 | 检测更多边缘 |
@@ -349,6 +289,8 @@ def get_classifier():
 | `ROI_TOP` | 0.6 | ROI 更小（忽略远处） | ROI 更大（包含远处） |
 
 #### 故障排除 {#src-experiment-case6-h26}
+
+**表8　智能小车常见故障排查**
 
 | 问题 | 可能原因 | 解决方法 |
 |------|---------|---------|
@@ -397,24 +339,9 @@ case6/
 
 模块间的调用关系：
 
-```mermaid
-flowchart TB
-    APP["app.py\nGradio 界面入口"] --> LD["lane_detector.py\nLaneDetector\n· detect()\n· draw_overlay()"]
-    APP --> SC["scene_classifier.py\nSceneClassifier\n· classify()\n· preprocess()"]
-    APP --> CFG["config.py\n· SCENE_CLASSES\n· IMAGE_SIZE\n· 车道线参数"]
+![智能小车程序的模块调用与板端运行库](img6/case6-module-calls.png){#fig:case6-module-calls width=540px .center}
 
-    SC --> AR["AscendResource\nacl.init / device / context"]
-    SC --> AM["AscendModel\nacl.mdl.execute()"]
-    SC --> TORCH["torchvision\nresnet18(IMAGENET1K_V1)"]
-
-    LD --> CV["cv2\nCanny / Hough / GaussianBlur"]
-
-    PREP["prepare_models.py\n模型转换"] --> TORCH
-    PREP --> CFG
-
-    AR --> ACL["acl (CANN)"]
-    AM --> ACL
-```
+*图6　程序模块调用关系。*
 
 与之前案例的继承关系：
 
@@ -431,6 +358,8 @@ flowchart TB
 
 本节记录 8T 与 20T 两块开发板上的启动与页面结果。完整验收记录见 [`samples/case6/docs/05-validation-and-limitations.md`](https://github.com/zhouxzh/Ascend310/blob/main/samples/case6/docs/05-validation-and-limitations.md)。
 
+**表9　8T与20T小车板的运行环境**
+
 | 项目 | 8T | 20T |
 | --- | --- | --- |
 | SoC | `Ascend310B4` | `Ascend310B1` |
@@ -438,6 +367,8 @@ flowchart TB
 | 驱动 | 25.2.0 | 25.2.0 |
 | Python | 3.9.2 | 3.9.2 |
 | Health | Alarm（已知状态，不作为失败判据） | Alarm（同上） |
+
+**表10　8T与20T道路感知验收结果**
 
 | 项目 | 8T | 20T |
 | --- | --- | --- |
@@ -451,11 +382,17 @@ flowchart TB
 
 ![8T 版智能小车 Gradio 页面](img6/case6-board-8t-ui.png)
 
+*图7　8T 版智能小车 Gradio 页面*
+
 ![20T 版智能小车 Gradio 页面](img6/case6-board-20t-ui.png)
+
+*图8　20T 版智能小车 Gradio 页面*
 
 ## 效果演示 {#src-experiment-case6-h30}
 
 ### 预期效果 {#src-experiment-case6-h31}
+
+**表11　智能小车功能验收预期**
 
 | 功能 | 预期表现 | 备注 |
 |------|---------|------|
@@ -465,6 +402,8 @@ flowchart TB
 | 车道线检测范围 | 画面下部 40% 区域 | ROI 参数可调 |
 
 ### 性能指标 {#src-experiment-case6-h32}
+
+**表12　NPU与CPU路径的道路感知性能**
 
 | 指标 | NPU (Ascend 310B) | CPU (PyTorch) |
 |------|-------------------|---------------|

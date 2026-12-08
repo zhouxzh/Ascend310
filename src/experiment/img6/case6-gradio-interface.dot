@@ -1,0 +1,27 @@
+digraph case6gradiointerface {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    app [pos="62,244!", label="Gradio Blocks", width=1.5, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    road [pos="190,244!", label="道路感知页签", width=1.5, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    upload [pos="318,244!", label="gr.Image\n上传道路图像", width=1.5, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    perceive [pos="446,244!", label="perceive()", width=1.5, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    info [pos="62,178!", label="系统信息页签", width=1.5, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    sys [pos="190,178!", label="模型状态、后端与参数", width=1.54, height=0.5, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    lane [pos="446,178!", label="LaneDetector.detect()\nCPU 检测车道线", width=1.6, height=0.56, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    overlay [pos="318,178!", label="返回车道线叠加图", width=1.54, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    scene [pos="446,110!", label="classify()\nNPU / CPU 场景分类", width=1.6, height=0.56, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    report [pos="318,110!", label="Markdown 感知报告\n类别、置信度、建议", width=1.56, height=0.58, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+
+    app -> road [pos="e,136,244 116,244 116,244 129.6,244 129.6,244"];
+    road -> upload [pos="e,264,244 244,244 244,244 257.6,244 257.6,244"];
+    upload -> perceive [pos="e,392,244 372,244 372,244 385.6,244 385.6,244"];
+    perceive -> lane [pos="e,446,198 446,226 446,226 446,204.4 446,204.4"];
+    lane -> scene [pos="e,446,130 446,158 446,158 446,136.4 446,136.4"];
+    app -> info [pos="e,62,196 62,226 62,226 62,202.4 62,202.4"];
+    info -> sys [pos="e,134.5,178 116,178 116,178 128.1,178 128.1,178"];
+    lane -> overlay [pos="e,373.5,178 388.5,178 388.5,178 379.9,178 379.9,178"];
+    scene -> report [pos="e,374,110 388.5,110 388.5,110 380.4,110 380.4,110"];
+}

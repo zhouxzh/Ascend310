@@ -21,6 +21,8 @@ lang: zh-cn
 
 本章统一记录以下指标：
 
+**表1　性能指标及其含义**
+
 | 指标 | 含义 | 适合回答的问题 |
 |---|---|---|
 | 平均耗时 | 多次运行的平均阶段耗时 | 系统总体是否变快 |
@@ -38,6 +40,8 @@ lang: zh-cn
 ## 第 8 章样例目录 {#src-book-chapter8-h2}
 
 本章代码位于 `samples/chapter8/`：
+
+**表2　性能分析样例文件与用途**
 
 | 文件 | 作用 |
 |---|---|
@@ -107,6 +111,8 @@ bash tools/profile_with_msprof.sh --name baseline -- \
 ```
 
 采集后重点观察：
+
+**表3　msprof视图与观测重点**
 
 | 视图 | 观察点 | 常见结论 |
 |---|---|---|
@@ -183,6 +189,8 @@ acl.rt.memcpy(host_out, output_size, output_ptr, output_size, ACL_MEMCPY_DEVICE_
 
 基线需要记录以下阶段：
 
+**表4　同步推理基线的计时阶段**
+
 | 阶段 | 含义 |
 |---|---|
 | `preprocess` | RGB 输入转换为 NCHW float32 |
@@ -231,6 +239,8 @@ python3 03_cpu_preprocess_benchmark.py --runs 100 --resolution 1920x1080
 如果想观察更稳定的统计结果，可以在确认本机内存充足后把 `--runs` 增加到 500 或 1000。
 
 脚本比较两种方式：
+
+**表5　CPU预处理方式比较**
 
 | 方式 | 特点 |
 |---|---|
@@ -335,6 +345,8 @@ python3 05_pipeline_queue_demo.py --frames 100
 
 本节记录作者在一台 Ascend 310B 设备上得到的实测数据。读者自己的板端温度、CANN 版本、设备健康状态和后台进程不同，绝对数值会有差异；更重要的是复现实验方法和观察相对趋势。
 
+**表6　板端性能实验条件**
+
 | 项目 | 内容 |
 |---|---|
 | 测试主机 | `313`，作者内部测试主机编号 |
@@ -348,6 +360,9 @@ python3 05_pipeline_queue_demo.py --frames 100
 以下表格由 `samples/chapter8/tools/summarize_metrics.py` 汇总远端 JSON 指标生成。由于测试时设备状态为 `Alarm`，数据更适合作为章节教学样例和相对趋势参考；正式项目验收应在设备健康状态正常、无其他进程干扰时重新跑完整评测。
 
 <!-- CHAPTER7_REMOTE_RESULTS_START -->
+
+**表7　各推理变体的耗时与帧率**
+
 | 案例 | 变体 | 平均耗时(ms) | p95(ms) | FPS |
 | --- | --- | --- | --- | --- |
 | ResNet18 同步推理 | `naive_alloc_each_frame` | 4.5088 | 4.712 | 221.791 |
@@ -365,6 +380,8 @@ python3 05_pipeline_queue_demo.py --frames 100
 | Queue Pipeline | `simulate_queue_pipeline` | 8.1233 | 157.4201 | 123.1021 |
 
 样本数、加速比与每个变体的说明见下表。
+
+**表8　各案例的实测加速比**
 
 | 案例 | 样本数 | 加速比 | 说明 |
 | --- | --- | --- | --- |
@@ -437,6 +454,8 @@ bash tools/profile_with_msprof.sh --name baseline-remote-latest -- \
 ```
 
 ## 调优 Checklist {#src-book-chapter8-h16}
+
+**表9　性能问题与调优措施**
 
 | 现象 | 优先检查 | 常见优化 |
 |---|---|---|

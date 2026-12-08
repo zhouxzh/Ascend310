@@ -6,6 +6,8 @@
 
 本章采用“核心实验加扩展实验”的组织方式，而不是要求读者一次完成全部硬件操作。Hantek 路线是核心实验，读者先学习第 3、4 节，再完成第 6 至 8 节；RTL-SDR 路线是扩展实验，在此前基础上学习第 5 节和第 9、10 节。涉及 CANN、ATC、ACL、OM、USB 和 RTL-SDR 的命令只能在真实 310B 开发板上验证，本地开发机只承担代码和数值参考检查。
 
+**表1　Hantek与RTL-SDR实验路线**
+
 | 路线 | 教学定位 | 可以确认的结论 |
 | --- | --- | --- |
 | Hantek 固定 DFT | 核心实验 | `CAL` 连通、两通道数据帧合同、固定窗口、真实 OM 频谱和会话追溯 |
@@ -29,6 +31,8 @@
 
 教学实验中的结论必须与证据相称。当前 Hantek 记录证明了 CH1 的 `CAL` 方波连通与固定 DFT OM 界面；Little Bee 的真实 CH2 接入、幅相标定和双通道测量验收仍待完成。RTL-SDR 记录证明了接天线条件下的连续采集、时频预处理与 NPU 推理流水线；无标签真实 IQ 不能推出调制识别准确率。
 
+**表2　数据采集结论与所需证据**
+
 | 结论类型 | 本章允许的证据 | 本章不能据此声称的结论 |
 | --- | --- | --- |
 | 采集连通 | `CAL` 波形、USB 诊断、原始帧或 CU8 归档 | 幅度、带宽、相位或频率校准 |
@@ -41,6 +45,8 @@
 ## 实验器材、接线与安全 {#src-experiment-case5-hardware}
 
 ### Hantek 采集与扩展测量 {#src-experiment-case5-hantek-bom}
+
+**表3　Hantek采集器材及用途**
 
 | 器材 | 本案例中的用途 |
 | --- | --- |
@@ -57,15 +63,15 @@
 
 这张图把两条硬件路线放在同一页中，目的是先把接线关系和证据边界分开：左侧的 `CAL -> CH1` 是最小连通检查；Little Bee 只允许接入已确认隔离且适合该探头的单根绝缘导线，并由 CH2 接收；右侧的中心频率、增益和 PPM 只是 RTL-SDR 的运行配置。
 
-![Hantek 采集与 RTL-SDR 连接和安全边界](./img5/case5-hardware-connections.png)
+![Hantek 采集与 RTL-SDR 连接和安全边界](./img5/case5-hardware-connections-textbook.png){#fig:case5-hardware-connections width=540px .center}
 
-*图 5-1 两条实验路线的硬件连接与安全边界。这是教学结构图，不是实机验收照片；它特别标出 6022BE 的共地、非隔离输入，以及 `CAL`、接收配置分别能够和不能够证明什么。图源见 `img5/case5-hardware-connections.dot`。*
+*图1　两条实验路线的硬件连接与安全边界。这是教学结构图，不是实机验收照片；它特别标出 6022BE 的共地、非隔离输入，以及 `CAL`、接收配置分别能够和不能够证明什么。图源见 `img5/case5-hardware-connections-textbook.dot`。*
 
 下图来自探头接触 6022BE `CAL` 标准测试输出。它证明 PulseView、sigrok 驱动、USB 和 CH1 探头能够获得真实方波，但不能证明幅值准确、带宽达标、CH1/CH2 同步或 NPU 已经通过验收。
 
 ![Hantek 6022BE 在 PulseView 中采集 CAL 方波](./img5/hantek6022be_pulseview_calibration.png)
 
-*图 5-2 `CAL` 连通时的 PulseView 界面示例；CH2 当时没有作为已标定电流通道使用。该图只说明最小采集基线，不能替代会话记录或计量标定。*
+*图2　`CAL` 连通时的 PulseView 界面示例；CH2 当时没有作为已标定电流通道使用。该图只说明最小采集基线，不能替代会话记录或计量标定。*
 
 ### RTL-SDR 实验 {#src-experiment-case5-rtl-bom}
 
@@ -124,9 +130,9 @@ Hantek 主线固定为由驱动读回并与 OM 合同一致的 $f_s=1\,000\,000\
 
 这张图把公式变成一个可操作的设计关系：在采样率固定时，窗口点数同时决定等待时间和频率 bin 的间隔；把点数翻倍不会免费增加信息，而是把每次分析所需的样本和时间一并翻倍。
 
-![采样率、窗口长度、时间跨度和频率分辨率的关系](./img5/case5-sampling-window-resolution.png)
+![采样率、窗口长度、时间跨度和频率分辨率的关系](./img5/case5-sampling-window-resolution.png){#fig:case5-sampling-window-resolution width=540px .center}
 
-*图 5-3 采样窗口的尺度取舍。Hantek 当前合同把 $f_s=1$ MS/s 和 $N=10\,000$ 固定为 10 ms 与 100 Hz；改变任一量都要求重新审查窗口预算和模型合同。图源见 `img5/case5-sampling-window-resolution.dot`。*
+*图3　采样窗口的尺度取舍。Hantek 当前合同把 $f_s=1$ MS/s 和 $N=10\,000$ 固定为 10 ms 与 100 Hz；改变任一量都要求重新审查窗口预算和模型合同。图源见 `img5/case5-sampling-window-resolution.dot`。*
 
 ### 为什么要去直流和加窗 {#src-experiment-case5-window-function}
 
@@ -166,25 +172,25 @@ $$
 
 这张对照图解决“为什么两类谱图的横轴范围不同”的问题。单边或双边显示首先由信号表示决定，不是 CPU 与 NPU 的性能选择；Hantek 与 RTL-SDR 的窗函数也分别由各自的模型合同锁定。
 
-![实值波形的单边频谱与复数 IQ 的双边频谱对照](./img5/case5-real-vs-iq-spectrum.png)
+![实值波形的单边频谱与复数 IQ 的双边频谱对照](./img5/case5-real-vs-iq-spectrum.png){#fig:case5-real-vs-iq-spectrum width=540px .center}
 
-*图 5-4 实值与复数 IQ 的频谱表示。实值信号的负频率由共轭对称性决定；复数 IQ 保留中心频率两侧的独立频移。图源见 `img5/case5-real-vs-iq-spectrum.dot`。*
+*图4　实值与复数 IQ 的频谱表示。实值信号的负频率由共轭对称性决定；复数 IQ 保留中心频率两侧的独立频移。图源见 `img5/case5-real-vs-iq-spectrum.dot`。*
 
 这张图解决“像素与物理量怎样对应”的问题。它把一个模型图像还原为连续 IQ、时间行和频率 bin；图中的箭头是数据变换，不是神经网络层。
 
-![RTL-SDR IQ 到 1024 乘 1024 时频图和物理坐标的映射](./img5/case5-iq-to-spectrogram-mapping.png){width=520px}
+![RTL-SDR IQ 到 1024 乘 1024 时频图和物理坐标的映射](./img5/case5-iq-to-spectrogram-mapping-textbook.png){#fig:case5-iq-to-spectrogram-mapping width=540px .center}
 
-*图 5-5 IQ 到时频图的映射。2.048 MS/s 下，1024 点的一行覆盖 0.5 ms，频率 bin 间隔为 2 kHz；纵轴经过 `fftshift` 和上下翻转，图像顶端对应中心频率上方约 $f_s/2$。这是当前实现的名义频率坐标，尚不构成射频频率标定。图源见 `img5/case5-iq-to-spectrogram-mapping.dot`。*
+*图5　IQ 到时频图的映射。2.048 MS/s 下，1024 点的一行覆盖 0.5 ms，频率 bin 间隔为 2 kHz；纵轴经过 `fftshift` 和上下翻转，图像顶端对应中心频率上方约 $f_s/2$。这是当前实现的名义频率坐标，尚不构成射频频率标定。图源见 `img5/case5-iq-to-spectrogram-mapping-textbook.dot`。*
 
 ## 双主线系统架构 {#src-experiment-case5-architecture}
 
 ### 先划清两种 OM 的计算边界 {#src-experiment-case5-data-flow}
 
-这张图解决“同样部署为 OM 是否就同样属于人工智能”的问题。两条主线都把固定形状张量交给 Ascend 310B，但 Hantek 的图只实现预先写死的 DFT 投影；RTL-SDR 的图才包含由训练确定的卷积、特征融合和检测参数。
+图6左侧是Hantek的固定DFT，右侧是RTL-SDR的YOLO11s检测。顺着任一列往下看，可以找到原始输入、CPU预处理、NPU上的OM运算和输出张量。固定DFT的系数由公式确定，YOLO11s的权重来自训练。
 
-![Case 5 固定 DFT 与 YOLO11s 的计算边界](./img5/case5-computation-boundary.png){width=380px}
+![固定DFT与YOLO11s的输入、CPU预处理、NPU运算及输出对照](./img5/case5-computation-boundary.png){width=500px .center}
 
-*图 5-6 两种 NPU 任务的计算边界。固定 DFT 是确定性数值分析，不含训练得到的可学习参数；YOLO11s 是学习模型。两条路径都要求 OM 真正运行：初始化不可用时显式报告 `NPU unavailable`，运行期错误显式失败且不以 CPU 结果替代。图源见 `img5/case5-computation-boundary.dot`。*
+*图6　固定DFT与YOLO11s的计算流程。OM成功运行后，程序才显示NPU结果。初始化不可用时报告`NPU unavailable`，运行中出现推理错误时报告失败。*
 
 NPU 是执行位置，不是算法类别。把固定 DFT 编译为 ONNX/OM 的目的，是练习静态张量合同、数值校验和后端追溯；它并不使 DFT 变成神经网络。相反，YOLO11s 的卷积权重和检测头参数来自上游训练过程，即使在部署阶段它们同样固定，也必须单独评价其任务语义、数据分布和精度证据。
 
@@ -193,6 +199,8 @@ Hantek 路径首先把具体驱动返回值转换为公共 `BridgeFrameV1`。从
 RTL-SDR 路径不复用双通道电压帧，因为它面对的是复数 IQ 和第三方模型合同。它使用 `CapturedIqBatch` 保留批次序号、原始样本偏移、主机接收时间和分阶段耗时，再由 `RtlSdrService` 统一服务 CLI 和 Qt 工作区。
 
 ### 三种模型合同不能混用 {#src-experiment-case5-model-contracts}
+
+**表4　三条信号处理路径的输入和输出**
 
 | 路径 | 输入 | 核心 NPU 任务 | 输出与用途 |
 | --- | --- | --- | --- |
@@ -233,7 +241,7 @@ T_{\mathrm{row}}=\frac{N}{f_s}=0.5\ \mathrm{ms},\qquad
 T_{\mathrm{image}}=1024T_{\mathrm{row}}=0.512\ \mathrm{s}.
 $$
 
-图 5-5 中，检测框的横坐标是该 0.512 s 批次内的时间比例；纵坐标则因图像坐标向下增长而反向映射到频率。对于像素框 $(x_0,y_0,x_1,y_1)$，界面使用
+图5 中，检测框的横坐标是该 0.512 s 批次内的时间比例；纵坐标则因图像坐标向下增长而反向映射到频率。对于像素框 $(x_0,y_0,x_1,y_1)$，界面使用
 
 $$
 t_i=\frac{x_i}{1024}T_{\mathrm{image}},\qquad
@@ -247,6 +255,8 @@ $$
 本章选用经审查的 `gr-spectrumdetect` 候选作为部署对象。部署端不引入 PyTorch，只接收审查后的静态 ONNX、OM 和 manifest；来源版本、工件哈希、输入名和准入记录保存在本章的配套资料中。这里关注的是可复查的证据类型，而不是某一次构建的工件编号。
 
 这里存在一项必须说明的训练语义限制：上游 README 与训练 YAML 将该权重描述为宽带射频能量区域检测，并采用 `single_cls=True`。Ultralytics 的这一路径会将训练数据的类别数收束为 1，验证时也按单一预测类别处理。虽然同一权重的网络合同仍保留 51 个评分通道，部署代码也为它们提供标签名称，但这些软件映射没有获得该 checkpoint 的 51 类监督语义。本章因此采用下表的证据表述。
+
+**表5　模型测量结果能支持的结论**
 
 | 论断 | 本章证据状态 | 可以得出的结论 |
 | --- | --- | --- |
@@ -263,9 +273,9 @@ $$
 
 这张图解决“`[1,55,21504]` 从哪里来”的问题。它是按输入输出合同和上游 YOLO11s 架构整理的教学拓扑，而不是由图像生成模型猜测的网络示意。候选模型的可执行合同见 [`candidate_catalog.py`](https://github.com/zhouxzh/Ascend310/blob/main/samples/case5/time_frequency_dashboard/model/candidate_catalog.py)，工件准入与数值复核过程见[配套资料 07](https://github.com/zhouxzh/Ascend310/blob/main/samples/case5/docs/07_ascend310b_heterogeneous_signal_processing.md)。
 
-![TorchSig YOLO11s 时频目标检测网络结构](./img5/case5-yolo11s-architecture.png)
+![TorchSig YOLO11s 时频目标检测网络结构](./img5/case5-yolo11s-architecture-textbook.png){#fig:case5-yolo11s-architecture width=540px .center}
 
-*图 5-7 当前 TorchSig YOLO11s 部署图的教学化结构。输入是 CPU 预处理后的时频图；Backbone 提取多尺度特征，FPN/PAN Neck 融合尺度，Detect Head 在 P3、P4、P5 上输出候选。图在 `output0` 处结束；阈值与 NMS 的 CPU 确定性后处理由图 5-8 单独说明。它不是逐节点的可执行 ONNX 报告，也不构成模型准确率证据。图源见 `img5/case5-yolo11s-architecture.dot`。*
+*图7　当前 TorchSig YOLO11s 部署图的教学化结构。输入是 CPU 预处理后的时频图；Backbone 提取多尺度特征，FPN/PAN Neck 融合尺度，Detect Head 在 P3、P4、P5 上输出候选。图在 `output0` 处结束；阈值与 NMS 的 CPU 确定性后处理由图8 单独说明。它不是逐节点的可执行 ONNX 报告，也不构成模型准确率证据。图源见 `img5/case5-yolo11s-architecture-textbook.dot`。*
 
 固定 DFT 的投影矩阵由公式预先确定；卷积网络的核 $W$ 和偏置 $b$ 则由训练数据优化。抽象地说，一个卷积层在位置 $(i,j)$ 为输出通道 $c_o$ 计算
 
@@ -275,7 +285,7 @@ $$
 
 在时频图中，$i$ 和 $j$ 对应时间、频率的局部邻域。训练后的卷积核会响应某些局部纹理、边缘、带状区域或它们的组合；它并没有直接“读到调制名称”。这也是为什么模型输出必须结合训练标签和独立实验解释。
 
-可以从输入到输出分五步阅读图 5-7：
+可以从输入到输出分五步阅读图7：
 
 1. **Stem 与 Backbone。** 两个步长为 2 的卷积先把 $1024\times1024$ 图像压缩到 $512\times512$、$256\times256$；随后 `C3k2` 块提取局部模式。P3、P4、P5 的代表性特征图分别为 `[1,256,128,128]`、`[1,256,64,64]` 和 `[1,512,32,32]`。
 2. **深层上下文。** P5 上的 `SPPF` 扩展感受野，`C2PSA` 在深层特征上引入注意力式上下文建模。它们处理的是频谱图形态，不是直接从 IQ 中估计相位或绝对功率。
@@ -284,6 +294,8 @@ $$
 5. **DFL 框解码。** DFL 用离散分布的期望解码连续框参数。当前导出合同的回归分支为 $4\times16=64$ 个离散值，即 `reg_max=16`；它随后与 51 个评分通道拼接，形成已解码的 $4+51=55$ 个输出值，而不是原始的 115 个头部值。前述固定数值来自当前导出合同，DFL 的一般原理见文献 [^5]；对当前单类监督 checkpoint，这些通道不能被解释为经过训练的 51 类语义。
 
 下表把图中的模块名称与它们在本实验里可观察的职责对应起来。它解释结构，并不把模块名当作性能结论。
+
+**表6　YOLO11s各模块的作用**
 
 | 模块 | 在张量上的作用 | 对时频图任务的意义 |
 | --- | --- | --- |
@@ -308,9 +320,9 @@ $$
 
 这张图解决“神经网络输出后还发生了什么”的问题。ONNX 没有嵌入 NMS；OM 输出先在 CPU 上完成确定性的解码和抑制，才成为界面叠加框和 JSONL 记录。
 
-![YOLO11 输出张量到时频检测事件的解码流程](./img5/case5-yolo-detection-decode-flow.png){width=520px}
+![YOLO11 输出张量到时频检测事件的解码流程](./img5/case5-yolo-detection-decode-flow-textbook.png){#fig:case5-yolo-detection-decode-flow width=540px .center}
 
-*图 5-8 当前 OM 兼容解码流程。`output0 [1,55,21504]` 转置为候选行后，前四列按 `xywh` 解释；现有实现从后 51 列取最大评分和通道索引，并按该索引分组做 IoU 0.70 的 NMS，最多保留 300 个框。该索引只是张量布局的兼容信息，不是调制类别标签；因此本图只说明输出解码和流水线连通，不能说明候选区域的类别、数量、召回率或误报率。图源见 `img5/case5-yolo-detection-decode-flow.dot`。*
+*图8　当前 OM 解码流程。`output0 [1,55,21504]` 转置为候选行后，前四列按`xywh`解释，后51列中取最大评分和通道索引。默认保留置信度至少为0.25、宽高均为正的候选，再按通道分组做IoU阈值为0.70的NMS，最多保留300个框。通道索引用于兼容张量布局，单类训练权重的识别能力需要另行评估。*
 
 这一段 CPU 后处理不构成 CPU 推理回退：卷积、特征融合和头部计算已经由 OM 完成，CPU 只执行框坐标换算、阈值筛选、NMS 和物理坐标映射。当前实现保留按评分通道分组的兼容逻辑，但它不能被表述为语义正确的 class-aware NMS；单类部署的正式后处理应改用单一候选得分和 class-agnostic NMS。在该源代码完成相应修订前，本章只把当前输出用于验证张量合同、数值有限性和流水线连通。若初始化时 OM 无法加载，实时入口显示或记录 `NPU unavailable`；若已运行的 OM 返回 NaN、Inf 或不满足 manifest 的形状，RTL 服务会终止本次运行并写入失败记录。两种失败都不会用另一个 CPU 检测器伪造 NPU 成功。
 
@@ -331,7 +343,7 @@ python -m time_frequency_dashboard.acquisition.usb_diagnostics
 
 ### 用 PulseView 建立最小真实基线 {#src-experiment-case5-pulseview-baseline}
 
-首次接线时，将 CH1 探头接到 6022BE 的 `CAL` 输出，用 PulseView 选择 Hantek 6022BE、1 MHz 和 10 k samples，观察类似图 5-2 的方波。这个步骤把问题限制在设备、驱动和探头三项，不涉及 Case 5 的 Python、OM 或界面。
+首次接线时，将 CH1 探头接到 6022BE 的 `CAL` 输出，用 PulseView 选择 Hantek 6022BE、1 MHz 和 10 k samples，观察类似图2 的方波。这个步骤把问题限制在设备、驱动和探头三项，不涉及 Case 5 的 Python、OM 或界面。
 
 确认方波后关闭 PulseView。PulseView、`sigrok-cli` 和仪表盘都需要独占同一台 6022BE。如果设备仍显示为 `1d50:608e` 的 `fx2lafw` 固件状态，关闭占用程序后物理拔插设备，再启动下一次 sigrok session。
 
@@ -366,7 +378,7 @@ class BridgeFrame:
 
 ### 从连续帧组成固定分析窗口 {#src-experiment-case5-window-assembly}
 
-采集回调的块大小不应成为模型输入形状。`WindowAssembler` 将连续帧拼成 10,000 点窗口；一旦发现序号跳变、主机时间倒退或采样率变化，就清空未完成窗口，从下一帧重新开始：
+采集回调每次收到的样本数可能不同。`WindowAssembler`把连续帧拼成每通道10,000点的窗口。序号跳过、主机时间倒退或采样率变化时，程序清空未完成窗口，从当前有效帧重新拼接：
 
 ```python
 if self._last_sequence is not None and frame.sequence != self._last_sequence + 1:
@@ -394,11 +406,11 @@ self.latest_statistics = (
 
 这里的 CH2 换算只是配置驱动的显示变换，不是对 Little Bee 的本机标定。在核心 `CAL` 实验中，CH2 仍保留在两通道帧和固定形状张量中，但不据其数值作出电流测量结论。固定窗口形成后，每个通道再减去自身均值。CPU 只做单位换算、窗口整理和去直流，不计算供 Hantek 界面使用的 FFT 频谱。
 
-这张图把“帧缺口为什么必须丢掉半个窗口”和“队列为什么丢弃旧分析任务”放在同一条流程上。它对应的是运行时数据完整性规则，而不是一次性的 USB 连接检查。
+图9区分两种丢弃。帧无法接续时，拼窗器舍弃已有的未满窗口。分析来不及时，队列舍弃最旧的分析任务并保留新窗口。圆形接点A表示继续读帧，分析线程从队列取窗口执行OM。
 
-![Hantek 桥接帧到固定分析窗口的流程](./img5/case5-hantek-acquisition-flow.png){width=380px}
+![Hantek采集帧校验、连续性检查、拼窗与提交分析的流程](./img5/case5-hantek-acquisition-textbook.png){#fig:case5-hantek-acquisition width=540px .center}
 
-*图 5-9 Hantek 实时窗口形成流程。任何帧序号、主机时间或采样率连续性错误都会重置未完成窗口；形成 `[1,2,10000]` 后才进入容量为 2 的最新任务队列。队列满时丢弃旧分析任务并计数，不能把跨越缺口的样本拼成正常频谱。图源见 `img5/case5-hantek-acquisition-flow.dot`。*
+*图9　Hantek采集与分析窗口形成流程。帧校验失败或序号重复、倒退时报告错误。有效帧累计到每通道10,000点后，程序逐通道去直流，形成`[1,2,10000]`并提交分析。*
 
 ### 扩展任务：Little Bee B1 的接入准备 {#src-experiment-case5-little-bee}
 
@@ -433,11 +445,11 @@ nodes = [
 
 输入是 `[1,2,10000]`，输出是 `[1,2,201,1]`。权重、频率轴、窗口类型、采样率和输入输出形状同时写入 JSON 元数据。部署程序不依赖 PyTorch、`torch_npu` 或 `torch.onnx`。
 
-这张图解决“生成 ONNX 后为什么还不能直接宣布 NPU 可用”的问题。ATC 只完成格式转换；真实 OM 的加载、数值与有限值检查才决定仪表盘能否发布频谱。
+图10（a）先在板端用ATC生成OM，再把同一个测试窗口分别交给ONNX和OM，检查输出形状、有限值和误差。接点A表示将已验证的OM交给图10（b）中的`AscendOmRunner`加载。运行时，仪表盘每次只接收形状为`[1,2,201,1]`且全部为有限值的线性功率。
 
-![Hantek 固定 DFT 从 ONNX 到 OM 发布的流程](./img5/case5-hantek-om-flow.png){width=380px}
+![Hantek固定DFT的ONNX转OM、数值验证与运行时发布流程](./img5/case5-hantek-om-textbook.png){#fig:case5-hantek-om width=540px .center}
 
-*图 5-10 固定 DFT 的板端验证与发布流程。只有真实 OM 输出形状正确、全为有限值并满足数值门限时，频谱和瀑布才接收线性功率；失败路径明确显示 `NPU unavailable`，没有 CPU FFT 回退。图源见 `img5/case5-hantek-om-flow.dot`。*
+*图10　Hantek固定DFT的板端转换、验证与运行。初始化失败或OM推理报错时显示`NPU unavailable`。运行时发现输出形状有误时，报告形状错误并停止更新频谱和瀑布。开启会话记录时，有效的线性功率也写入`analysis.jsonl`。*
 
 ### 在开发板生成并验证 OM {#src-experiment-case5-prepare-hantek-om}
 
@@ -467,15 +479,15 @@ cd ~/Documents/case5
 bash scripts/run_dashboard.sh --sigrok-bridge build/sigrok_capture_bridge
 ```
 
-连接 Hantek 后，顶部后端区域应显示 `NPU (Ascend 310B)`，而不是 `NPU unavailable`。图 5-11 是 2026-08-15 在 `ascend8t` 的 HDMI `1920x1080` 输出上取得的实机记录：CH1 探头接 6022BE 的低压 `CAL`，采样合同为 1 MS/s、10,000 点窗口。它解决的是“真实采集、OM 和触摸界面是否同时工作”的问题，不是电流标定或射频性能验收。
+连接 Hantek 后，顶部后端区域应显示 `NPU (Ascend 310B)`，而不是 `NPU unavailable`。图11和图12 是 2026-08-15 在 `ascend8t` 的 HDMI `1920x1080` 输出上取得的实机记录：CH1 探头接 6022BE 的低压 `CAL`，采样合同为 1 MS/s、10,000 点窗口。它解决的是“真实采集、OM 和触摸界面是否同时工作”的问题，不是电流标定或射频性能验收。
 
 ![Hantek CAL 方波在 Case 5 仪表盘中的实时显示](./img5/case5-hantek-dashboard-1920x1080.png)
 
-*图 5-11a Hantek 波形工作区，完整显示区为 1920x1080。绿色状态块证明本次频谱后端为真实 `NPU (Ascend 310B)`；底部给出帧、USB 块、丢弃计数、延迟和会话目录。波形来自 CH1 的 `CAL`，不代表 Little Bee 的 CH2 幅相已标定。*
+*图11　Hantek 波形工作区，完整显示区为 1920x1080。绿色状态块证明本次频谱后端为真实 `NPU (Ascend 310B)`；底部给出帧、USB 块、丢弃计数、延迟和会话目录。波形来自 CH1 的 `CAL`，不代表 Little Bee 的 CH2 幅相已标定。*
 
 ![Hantek CAL 方波的 NPU DFT 频谱与瀑布](./img5/case5-hantek-spectrum-1920x1080.png)
 
-*图 5-11b 同一会话的频谱与瀑布页。上图和瀑布均由固定 DFT OM 的功率输出绘制，右侧色标显示的是相对 1 V² 的未校准 dB，不是 dBV、dBFS 或 dBm。图中的离散谱线说明方波谐波结构，不能单独用于估计探头带宽或精确幅值。*
+*图12　同一会话的频谱与瀑布页。上图和瀑布均由固定 DFT OM 的功率输出绘制，右侧色标显示的是相对 1 V² 的未校准 dB，不是 dBV、dBFS 或 dBm。图中的离散谱线说明方波谐波结构，不能单独用于估计探头带宽或精确幅值。*
 
 界面可以按从上到下、从左到右的顺序阅读：
 
@@ -501,6 +513,8 @@ RTL-SDR 的状态语义应单独阅读：初始化或 OM 合同预检失败时�
 
 每次开始 Hantek 采集时，程序都会在 `data/hantek_sessions/` 下创建一个新的 UTC 时间目录，不覆盖旧证据。
 
+**表7　采集会话目录文件与用途**
+
 | 文件 | 作用 |
 | --- | --- |
 | `manifest.json` | 保存配置、模型元数据、原始帧格式和时间基准 |
@@ -525,9 +539,9 @@ RTL-SDR 的状态语义应单独阅读：初始化或 OM 合同预检失败时�
 
 这张图解决“一个漂亮的频谱图怎样被独立复核”的问题。它从结果记录反向回到原始帧，再让配置与会话完整性证据参与判断。
 
-![Hantek 分析结果到原始证据的追溯流程](./img5/case5-session-trace-flow.png){width=340px}
+![Hantek 分析结果到原始证据的追溯流程](./img5/case5-session-trace-flow.png){#fig:case5-session-trace-flow width=540px .center}
 
-*图 5-12 单条 Hantek 分析结果的追溯路径。`analysis.jsonl` 给出窗口范围和 OM 结果，`raw_index.jsonl` 定位原始块；`manifest.json` 约束采样率、探头和模型，`summary.json` 报告会话完整性。缺少任一环节时，不能声称该窗口完全可复核。图源见 `img5/case5-session-trace-flow.dot`。*
+*图13　单条 Hantek 分析结果的追溯路径。`analysis.jsonl` 给出窗口范围和 OM 结果，`raw_index.jsonl` 定位原始块；`manifest.json` 约束采样率、探头和模型，`summary.json` 报告会话完整性。缺少任一环节时，不能声称该窗口完全可复核。图源见 `img5/case5-session-trace-flow.dot`。*
 
 ### 当前仍未完成的部分 {#src-experiment-case5-hantek-limitations}
 
@@ -593,9 +607,9 @@ bash scripts/run_rtl_sdr_npu_demo.sh \
 
 这张图解决“时频图和检测框分别在哪里计算”的问题。CPU 的 FFTW 只构造 manifest 规定的模型输入；神经网络检测必须来自 OM。
 
-![RTL-SDR 实时服务从 CU8 到 OM 检测与 JSONL 的流程](./img5/case5-rtl-service-flow.png)
+![RTL-SDR 实时服务从 CU8 到 OM 检测与 JSONL 的流程](./img5/case5-rtl-service-flow-textbook.png){#fig:case5-rtl-service-flow width=540px .center}
 
-*图 5-13a RTL-SDR 实时服务流程。原始 CU8 先归档并绑定 SHA256；输入队列积压时丢弃最旧待推理批次；FFTW 生成时频图后由 OM 执行检测。初始化失败时入口拒绝 NPU 运行；执行期输出异常则以失败记录终止本次 run，二者都不会改用 CPU 检测器。图源见 `img5/case5-rtl-service-flow.dot`。*
+*图14　RTL-SDR 实时服务流程。原始 CU8 先归档并绑定 SHA256；输入队列积压时丢弃最旧待推理批次；FFTW 生成时频图后由 OM 执行检测。初始化失败时入口拒绝 NPU 运行；执行期输出异常则以失败记录终止本次 run，二者都不会改用 CPU 检测器。图源见 `img5/case5-rtl-service-flow-textbook.dot`。*
 
 ### 谁计算时频图，谁完成检测 {#src-experiment-case5-rtl-cpu-npu-boundary}
 
@@ -605,15 +619,15 @@ bash scripts/run_rtl_sdr_npu_demo.sh \
 
 对于 raw-IQ 分类模型，CPU 只按 manifest 进行去直流和归一化，NPU 返回类别 logits，界面再显示 Top-K。两类模型共用服务，但输入形状和后处理不能混用。
 
-图 5-13b 和图 5-13c 是 2026-08-15 在 `ascend8t` 的 HDMI `1920x1080` 输出上获得的一次真实短运行。运行选择已准入的 `torchsig-yolo11s-v1.1.0-b1` OM，记录中心频率 100 MHz、采样率 2.048 MS/s、手动增益 40.2 dB、`antenna_connected` 和 10 s 请求。服务将请求扩展为 20 个完整窗口；本次完成 20/20 批、推理队列丢批为 0，并对同一 CU8/JSONL 的只读 QC 报告端到端 P95 为 902.59 ms。该记录证明数据流与后端，不构成天线、频率轴、信号类别或检测准确率的计量结论。
+图15 和图16 是 2026-08-15 在 `ascend8t` 的 HDMI `1920x1080` 输出上获得的一次真实短运行。运行选择已准入的 `torchsig-yolo11s-v1.1.0-b1` OM，记录中心频率 100 MHz、采样率 2.048 MS/s、手动增益 40.2 dB、`antenna_connected` 和 10 s 请求。服务将请求扩展为 20 个完整窗口；本次完成 20/20 批、推理队列丢批为 0，并对同一 CU8/JSONL 的只读 QC 报告端到端 P95 为 902.59 ms。该记录证明数据流与后端，不构成天线、频率轴、信号类别或检测准确率的计量结论。
 
 ![RTL-SDR 真实 I/Q 与星座工作区](./img5/case5-sdr-iq-1920x1080.png)
 
-*图 5-13b RTL-SDR I/Q 与星座页，完整显示区为 1920x1080。中间两图是已归档 CU8 解码后的未校准 I/Q 和显示用星座，右侧表是 OM 输出经确定性解码后的最近候选。顶部绿色块明确给出 `NPU (Ascend 310B)`；表中省略的长时间和频率值可由悬浮提示读取。*
+*图15　RTL-SDR I/Q 与星座页，完整显示区为 1920x1080。中间两图是已归档 CU8 解码后的未校准 I/Q 和显示用星座，右侧表是 OM 输出经确定性解码后的最近候选。顶部绿色块明确给出 `NPU (Ascend 310B)`；表中省略的长时间和频率值可由悬浮提示读取。*
 
 ![RTL-SDR 真实时频检测工作区](./img5/case5-sdr-detection-1920x1080.png)
 
-*图 5-13c RTL-SDR 时频检测页。灰度图是 CPU FFTW/Blackman 预处理后实际送入 OM 的 `[1,3,1024,1024]` 图像；绿色框来自 OM 神经网络输出的 CPU 确定性解码。为保证触摸屏可读性，界面保留全部框和结果表，但只标注一组不重叠的高置信度框。`bpsk` 是当前单类 checkpoint 的部署映射文字，不能解释为已验证的 BPSK 识别或 51 类调制识别。名义 RF 轴尚未校准。*
+*图16　RTL-SDR 时频检测页。灰度图是 CPU FFTW/Blackman 预处理后实际送入 OM 的 `[1,3,1024,1024]` 图像；绿色框来自 OM 神经网络输出的 CPU 确定性解码。为保证触摸屏可读性，界面保留全部框和结果表，但只标注一组不重叠的高置信度框。`bpsk` 是当前单类 checkpoint 的部署映射文字，不能解释为已验证的 BPSK 识别或 51 类调制识别。名义 RF 轴尚未校准。*
 
 ## 模型准入与真实板端运行 {#src-experiment-case5-rtl-admission}
 
@@ -634,9 +648,9 @@ Case 5 用版本化 manifest 保存这些答案。正式入口只展示同时满
 
 这张图区分“离线准入”与“在线连续运行证据”。前者证明一个固定模型合同可部署，后者才说明在明确输入状态下的完整流水线没有超过窗口预算。
 
-![模型准入与连续流水线证据的流程](./img5/case5-model-admission-flow.png){width=480px}
+![模型准入与连续流水线证据的流程](./img5/case5-model-admission-flow.png){#fig:case5-model-admission-flow width=540px .center}
 
-*图 5-14 模型准入与证据附着流程。来源、哈希、数值比较和窗口预算共同决定 `accepted`；真实运行的 CU8、JSONL 和只读 QC 形成新的 sibling manifest 证据，而不是改写原始 manifest。图源见 `img5/case5-model-admission-flow.dot`。*
+*图17　模型准入与证据附着流程。来源、哈希、数值比较和窗口预算共同决定 `accepted`；真实运行的 CU8、JSONL 和只读 QC 形成新的 sibling manifest 证据，而不是改写原始 manifest。图源见 `img5/case5-model-admission-flow.dot`。*
 
 ### 从模型原理到板端候选 {#src-experiment-case5-yolo-model}
 
@@ -702,7 +716,9 @@ python -m time_frequency_dashboard.model.attach_pipeline_realtime_evidence \
 
 ### Hantek 采集吞吐说明了什么 {#src-experiment-case5-hantek-throughput}
 
-表 5-1 给出一次板端采集回调测量的结果。它只统计主机从 `libsigrok 0.5.2` 收到的模拟样本，不包含 Qt 绘制、会话存储或 NPU 推理；完整试验条件见[配套资料 01](https://github.com/zhouxzh/Ascend310/blob/main/samples/case5/docs/01_hantek6022be.md)。
+表8给出一次板端采集回调测量的结果。它只统计主机从 `libsigrok 0.5.2` 收到的模拟样本，不包含 Qt 绘制、会话存储或 NPU 推理；完整试验条件见[配套资料 01](https://github.com/zhouxzh/Ascend310/blob/main/samples/case5/docs/01_hantek6022be.md)。
+
+**表8　Hantek单通道与双通道有效采样率**
 
 | 请求采样率 | 单通道有效速率 | 双通道每通道有效速率 |
 | ---: | ---: | ---: |
@@ -715,7 +731,9 @@ python -m time_frequency_dashboard.model.attach_pipeline_realtime_evidence \
 
 ### RTL-SDR 连续流水线 {#src-experiment-case5-rtl-soak}
 
-表 5-2 摘录一次已接天线的连续板端运行：中心频率 100 MHz、采样率 2.048 MS/s、固定请求增益 40.2 dB、模型窗口 512 ms。除非另有说明，时延均从主机获得完整 IQ 批次后开始计时；“NPU 调用边界”包括张量准备、主机到设备传输、OM 执行、设备到主机传输和输出复制，不是射频首个样本到界面显示的端到端时延。完整环境与原始记录见[配套资料 07](https://github.com/zhouxzh/Ascend310/blob/main/samples/case5/docs/07_ascend310b_heterogeneous_signal_processing.md)。
+表9摘录一次已接天线的连续板端运行：中心频率 100 MHz、采样率 2.048 MS/s、固定请求增益 40.2 dB、模型窗口 512 ms。除非另有说明，时延均从主机获得完整 IQ 批次后开始计时；“NPU 调用边界”包括张量准备、主机到设备传输、OM 执行、设备到主机传输和输出复制，不是射频首个样本到界面显示的端到端时延。完整环境与原始记录见[配套资料 07](https://github.com/zhouxzh/Ascend310/blob/main/samples/case5/docs/07_ascend310b_heterogeneous_signal_processing.md)。
+
+**表9　RTL-SDR连续采集与推理实测**
 
 | 指标（一次板端记录） | 结果 |
 | --- | ---: |
@@ -732,6 +750,8 @@ python -m time_frequency_dashboard.model.attach_pipeline_realtime_evidence \
 ### NPU 并不天然快于最佳 CPU 算法 {#src-experiment-case5-cpu-npu-comparison}
 
 旧固定复数 DFT 教学路径使用同一份真实 CU8，对 1024 点、batch 16 的不同实现进行了 50 次预热和 300 次重复测量。计时从主机输入数组可用开始，到主机可读取输出为止；初始化时间不计入，OM 数据包含主机与设备之间的数据传输：
+
+**表10　不同信号处理实现的时延**
 
 | 实现 | P50 | P95 | 计算含义 |
 | --- | ---: | ---: | --- |
@@ -817,6 +837,8 @@ Hantek 与 RTL-SDR 在仪表盘中互斥。切换前必须先停止当前来源�
 
 ### 常见故障 {#src-experiment-case5-troubleshooting}
 
+**表11　数据采集常见故障排查**
+
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | `Resource busy` / `LIBUSB_ERROR_BUSY` | PulseView、`sigrok-cli` 或旧仪表盘仍占用 6022BE | 关闭占用程序；必要时物理拔插 |
@@ -882,6 +904,8 @@ Case 5 的两条实验链面对不同物理信号，却使用了相同的工程�
 
 本节记录 8T 与 20T 两块开发板上的纯 Python 回归结果。完整验收记录见 [`samples/case5/docs/README.md`](https://github.com/zhouxzh/Ascend310/blob/main/samples/case5/docs/README.md)。前端为 PySide6/PyQtGraph 触摸仪表盘，不是浏览器页面，本轮没有保存 UI 截图。
 
+**表12　8T与20T采集板的运行环境**
+
 | 项目 | 8T | 20T |
 | --- | --- | --- |
 | SoC | `Ascend310B4` | `Ascend310B1` |
@@ -889,6 +913,8 @@ Case 5 的两条实验链面对不同物理信号，却使用了相同的工程�
 | 驱动 | 25.2.0 | 25.2.0 |
 | Python | 3.9.2 | 3.9.2 |
 | Health | Alarm（已知状态，不作为失败判据） | Alarm（同上） |
+
+**表13　8T与20T采集服务验收结果**
 
 | 项目 | 8T | 20T |
 | --- | --- | --- |

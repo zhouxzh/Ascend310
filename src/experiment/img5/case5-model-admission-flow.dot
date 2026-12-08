@@ -1,37 +1,36 @@
-digraph Case5ModelAdmissionFlow {
-  graph [
-    rankdir=TB,
-    bgcolor="white",
-    pad="0.22",
-    nodesep="0.30",
-    ranksep="0.48",
-    splines=polyline,
-    fontname="Microsoft YaHei",
-    dpi=150
-  ];
-  node [shape=box, style="rounded,filled", fontname="Microsoft YaHei", fontsize=11,
-        color="#374151", fontcolor="#111827", fillcolor="#f8fafc", margin="0.14,0.09"];
-  edge [fontname="Microsoft YaHei", fontsize=9, color="#475569", arrowsize=0.75];
+digraph case5modeladmissionflow {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
 
-  candidate [shape=oval, label="固定来源的权重、ONNX 与 OM\n写入 candidate manifest", fillcolor="#dbeafe", color="#0072B2"];
-  npu_check [label="板端 NPU 准入验证\n来源/哈希/输入合同 + 数值比较 + NPU P95", fillcolor="#dcfce7", color="#009E73"];
-  gate [shape=diamond, label="数值通过且 P95\n满足固定窗口预算？", fillcolor="#fff7ed", color="#E69F00"];
-  accepted [shape=note, label="accepted manifest\n只证明模型数值一致与 NPU 窗口预算\n不等于主机全流水线通过", fillcolor="#f3e8ff", color="#CC79A7"];
-  rejected [label="rejected / candidate\n不进入实时入口", fillcolor="#fee2e2", color="#D55E00"];
-  run [label="独立真实 RTL-SDR 运行\n产生 inference.jsonl 与原始 CU8", fillcolor="#dbeafe", color="#0072B2"];
-  qc [label="只读复核并绑定模型合同\n重算哈希、批次、丢批与流水线时延", fillcolor="#fef3c7", color="#E69F00"];
-  evidence_gate [shape=diamond, label="短时窗口检查通过？\n完整交付、零丢批、时延不超窗口", fillcolor="#fff7ed", color="#E69F00"];
-  sibling [shape=note, label="新的 pipeline-verified sibling manifest\n附短时证据；不覆盖 accepted", fillcolor="#dcfce7", color="#009E73"];
-  limited [label="保留 accepted 原件\n不得声称流水线实时已验证", fillcolor="#fef3c7", color="#E69F00"];
+    candidate [pos="62,247!", label="固定权重、ONNX、OM\n记录来源和候选清单", width=1.61, height=0.54, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    check [pos="191,247!", label="板上核对哈希和输入\n校验数值和 NPU P95", width=1.61, height=0.54, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    gate [pos="320,247!", label="数值和 P95 通过？", width=1.78, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
+    accepted [pos="449,247!", label="保存 accepted\n模型数值与窗口预算通过", width=1.61, height=0.54, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    link [pos="524,247!", label="A", width=0.28, height=0.28, shape=circle, fillcolor="#EEF2F6", color="#54697C"];
+    rejected [pos="320,191!", label="维持候选或标记拒绝\n停止进入实时入口", width=1.5, height=0.5, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
+    next [pos="-13,103!", label="A", width=0.28, height=0.28, shape=circle, fillcolor="#EEF2F6", color="#54697C"];
+    run [pos="62,103!", label="独立运行真实 RTL-SDR\n保存 CU8 与推理日志", width=1.61, height=0.54, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    qc [pos="191,103!", label="重算哈希、核对批次\n检查丢批和全流程耗时", width=1.61, height=0.54, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    joint [pos="320,103!", label="短时流水线通过？", width=1.78, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
+    sibling [pos="449,103!", label="另写 pipeline-verified\n附证据并保留 accepted", width=1.61, height=0.54, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    limited [pos="320,47!", label="保留 accepted\n短时流水线尚待验证", width=1.5, height=0.5, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
+    t1 [pos="252,281!", label="（a）模型准入", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    t2 [pos="252,143!", label="（b）独立验证连续流水线", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    y1 [pos="384,258!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    n1 [pos="333,215!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    y2 [pos="384,114!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    n2 [pos="333,71!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
 
-  { rank=same; rejected; accepted; }
-  { rank=same; sibling; limited; }
-
-  candidate -> npu_check -> gate;
-  gate -> accepted [label="是"];
-  gate -> rejected [label="否", style=dashed, color="#D55E00", fontcolor="#D55E00"];
-  accepted -> run [label="独立证据步骤"];
-  run -> qc -> evidence_gate;
-  evidence_gate -> sibling [label="是"];
-  evidence_gate -> limited [label="否", style=dashed, color="#E69F00", fontcolor="#E69F00"];
+    candidate -> check [pos="e,133,247 120,247 120,247 126.6,247 126.6,247"];
+    check -> gate [pos="e,256,247 249,247 249,247 251.59,247 251.59,247"];
+    gate -> accepted [pos="e,391,247 384,247 384,247 386.59,247 386.59,247"];
+    accepted -> link [pos="e,514,247 507,247 507,247 509.59,247 509.59,247"];
+    gate -> rejected [pos="e,320,209 320,226.5 320,226.5 320,215.4 320,215.4"];
+    next -> run [pos="e,4,103 -3,103 -3,103 -0.41,103 -0.41,103"];
+    run -> qc [pos="e,133,103 120,103 120,103 126.6,103 126.6,103"];
+    qc -> joint [pos="e,256,103 249,103 249,103 251.59,103 251.59,103"];
+    joint -> sibling [pos="e,391,103 384,103 384,103 386.59,103 386.59,103"];
+    joint -> limited [pos="e,320,65 320,82.5 320,82.5 320,71.4 320,71.4"];
 }

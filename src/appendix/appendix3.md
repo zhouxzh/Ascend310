@@ -708,6 +708,8 @@ python -m py_compile 脚本路径.py
 
 ### 常见错误与坑 {#src-appendix-appendix3-pitfalls}
 
+**表1　Python常见错误与处理方法**
+
 | 现象 | 可能原因 | 处理方式 |
 | --- | --- | --- |
 | 读取缺失字段报 `KeyError` | 模型清单字段不一致 | 先审计字段，再用 `get()` |

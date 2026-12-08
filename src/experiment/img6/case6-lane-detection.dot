@@ -1,0 +1,25 @@
+digraph case6lanedetection {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    image [pos="52,220!", label="输入 BGR\n(H, W, 3)", width=1.21, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    gray [pos="153,220!", label="cvtColor\n转换为灰度", width=1.21, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    blur [pos="254,220!", label="GaussianBlur\n5×5 降噪", width=1.21, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    canny [pos="355,220!", label="Canny 边缘检测\n阈值 50 / 150", width=1.21, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    roi [pos="456,220!", label="ROI 掩膜\n保留画面下部 40%", width=1.31, height=0.58, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    hough [pos="456,144!", label="HoughLinesP\n提取候选线段", width=1.31, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    filter [pos="355,144!", label="|斜率| ≥ 0.4\n按正负分左右", width=1.21, height=0.5, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    fit [pos="254,144!", label="按线段长度加权\n拟合左右车道", width=1.21, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    draw [pos="153,144!", label="addWeighted\n叠加到原图", width=1.21, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+
+    image -> gray [pos="e,109.5,220 95.5,220 95.5,220 103.1,220 103.1,220"];
+    gray -> blur [pos="e,210.5,220 196.5,220 196.5,220 204.1,220 204.1,220"];
+    blur -> canny [pos="e,311.5,220 297.5,220 297.5,220 305.1,220 305.1,220"];
+    canny -> roi [pos="e,409,220 398.5,220 398.5,220 402.6,220 402.6,220"];
+    roi -> hough [pos="e,456,162 456,199 456,199 456,168.4 456,168.4"];
+    hough -> filter [pos="e,398.5,144 409,144 409,144 404.9,144 404.9,144"];
+    filter -> fit [pos="e,297.5,144 311.5,144 311.5,144 303.9,144 303.9,144"];
+    fit -> draw [pos="e,196.5,144 210.5,144 210.5,144 202.9,144 202.9,144"];
+}

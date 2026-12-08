@@ -61,17 +61,27 @@ flowchart LR
     api --> faiss
 ```
 
-### PDF 版结构图
+*图1　智能相册系统架构*
 
-下面两张图由 Graphviz DOT 源文件生成。Markdown 中保留 Mermaid 版本便于在线阅读，PNG 版本用于 VuePress/Pandoc 电子书排版；修改结构时先改 DOT，再重新生成 PNG。
+### 网络结构与请求处理
 
-![局域网相册服务器网络结构图](./img7/network-architecture.png){#fig:network_architecture width=92% .center}
+手机、触摸屏和PhotoPainter通过FastAPI访问相册服务。智能选图器读取SQLite中的照片信息和显示版本，使用NPU模型做语义排序，并定时刷新天气。按需渲染器为触摸屏和PhotoPainter生成JPEG，为微雪E6保留按需渲染路径。
 
-*图 7-1 网络结构：手机、触摸屏和 PhotoPainter 通过 FastAPI 访问 SQLite/FAISS、Ascend 310B NPU、按需渲染器和天气服务。图源：`img7/network-architecture.dot`。*
+![局域网相册客户端、FastAPI、索引及NPU的连接关系](./img7/network-architecture-textbook.png){#fig:network_architecture width=540px .center}
 
-![程序完整流程图](./img7/program-flow.png){#fig:program_flow width=78% .center}
+*图2　智能相册的网络结构。*
 
-*图 7-2 程序流程：服务启动完成 CANN、模型 hash 和索引恢复后，分别处理上传、语义搜索、显示控制以及 ESP32/PhotoPainter 的 ETag 拉图请求。图源：`img7/program-flow.dot`。*
+![服务启动、模型与索引检查以及请求分流](./img7/program-flow-textbook-start.png){#fig:program_flow width=540px .center}
+
+*图3　服务启动与请求分流。服务恢复SQLite、FAISS和显示状态后，在`7860`端口接收请求。*
+
+![上传入库、图像编码和语义搜索](./img7/program-flow-textbook-library.png){#fig:program_flow_library width=540px .center}
+
+*图4　上传与搜索。上传时校验SHA-256并按文件内容去重，搜索时使用与编码模型对应的FAISS索引。*
+
+![显示控制与设备按ETag请求图片](./img7/program-flow-textbook-display.png){#fig:program_flow_display width=540px .center}
+
+*图5　显示控制与设备拉图。ETag未变化时返回`304`，发生变化时才渲染并返回新内容。*
 
 ### 数据流
 
@@ -92,6 +102,8 @@ flowchart TB
     result --> render[尺寸、EXIF、叠加和 JPEG/E6 渲染]
     render --> output[触摸屏、手机、ESP32 或 E6]
 ```
+
+*图6　相册数据处理流程*
 
 ### 服务启动与请求时序
 
@@ -122,7 +134,11 @@ sequenceDiagram
     api-->>client: JSON、JPEG 或 304
 ```
 
+*图7　NPU 服务启动时序*
+
 ## 硬件与软件基础
+
+**表1　智能相册软硬件组成与职责**
 
 | 层 | 组件 | 在本案例中的职责 |
 | --- | --- | --- |
@@ -157,6 +173,8 @@ Case7 不把三个模型的数值直接相加：不同训练数据、投影层�
 
 Case7 保留这条数据流，但替换了不适合 310B 服务器的组件：
 
+**表2　智能相册与参考实现的差异**
+
 | 参考项目做法 | Case7 实现 | 取舍原因 |
 | --- | --- | --- |
 | OpenAI CLIP 常驻 PyTorch | 已准入 MobileCLIP/Chinese-CLIP OM，经 PyACL 串行执行 | NPU 是生产推理边界，CPU 不作 fallback |
@@ -189,6 +207,8 @@ flowchart LR
     text_vector --> similarity
 ```
 
+*图8　MobileCLIP 编码结构*
+
 ### Chinese-CLIP RN50
 
 Chinese-CLIP RN50 面向中文语义，图像输入固定为 `1x3x224x224`，文本输入固定为 `1x52`，输出 embedding 为 1024 维。文本 tokenizer 使用 BERT 风格的 `vocab.txt`、`[CLS]`、`[SEP]`、`[PAD]` 和 `[UNK]` 合同；tokenizer 的物理行读取规则必须和固定上游实现一致。
@@ -208,6 +228,8 @@ flowchart LR
     text_vector --> similarity
 ```
 
+*图9　Chinese-CLIP 编码结构*
+
 ### ResNet50 经典相似图
 
 ResNet50 输出 2048 维视觉特征，用于兼容传统“以图搜相似图”模式。它没有文本编码器，也不提供中文/英文语义能力。它必须使用独立 FAISS 文件，不能和任意 CLIP embedding 混合。
@@ -222,6 +244,8 @@ flowchart LR
     feature --> vector[2048 维 L2 归一化]
     vector --> search[ResNet50 独立 FAISS 检索]
 ```
+
+*图10　ResNet50 相似图结构*
 
 ### 自动路由
 
@@ -276,6 +300,8 @@ embedding。现有诊断报告在 `network.4` 的加法节点记录余弦 `0.999
 
 选择性精度扫描按从小到大的白名单逐级验证：
 
+**表3　MobileCLIP不同精度配置的实测**
+
 | 候选 | FP32 保留范围 | 本次结果 |
 | --- | --- | --- |
 | `C0` | 空白名单 | 通过并推广为生产 OM |
@@ -315,6 +341,8 @@ flowchart TB
     class reject reject_style
     class admit admit_style
 ```
+
+*图11　选择性精度准入流程*
 
 每个候选需要 32 张按 `image_id` 固定的 COCO-CN 图片和种子 `310` 至 `313` 生成的 4 张确定性
 uint8 BGR 合成图；合成图也必须经过生产的 `NpuEmbeddingBackend.preprocess_image`，而不是直接把
@@ -504,6 +532,8 @@ profile 的固定硬件补偿也会进入 JPEG variant/ETag，但不旋转 JPEG 
 
 ## 工程代码导读
 
+**表4　智能相册工程模块与职责**
+
 | 模块 | 职责 |
 | --- | --- |
 | `app.py` | FastAPI 入口、上传、搜索、配置、显示和设备 API |
@@ -547,6 +577,8 @@ API 成功或 ACL 数值通过不能替代真实电子纸刷新结论。
 
 本节记录 8T 与 20T 两块开发板上的服务与页面结果。完整验收结论见 [`samples/case7/docs/07-validation-and-troubleshooting.md`](https://github.com/zhouxzh/Ascend310/blob/main/samples/case7/docs/07-validation-and-troubleshooting.md)。
 
+**表5　8T与20T相册板的运行环境**
+
 | 项目 | 8T | 20T |
 | --- | --- | --- |
 | SoC | `Ascend310B4` | `Ascend310B1` |
@@ -554,6 +586,8 @@ API 成功或 ACL 数值通过不能替代真实电子纸刷新结论。
 | 驱动 | 25.2.0 | 25.2.0 |
 | Python | 3.9.2 | 3.9.2 |
 | Health | Alarm（已知状态，不作为失败判据） | Alarm（同上） |
+
+**表6　8T与20T相册服务验收结果**
 
 | 项目 | 8T | 20T |
 | --- | --- | --- |
@@ -569,7 +603,11 @@ API 成功或 ACL 数值通过不能替代真实电子纸刷新结论。
 
 ![8T 版智能相册页面](img7/case7-board-8t-ui.png)
 
+*图12　8T 版智能相册页面*
+
 ![20T 版智能相册页面](img7/case7-board-20t-ui.png)
+
+*图13　20T 版智能相册页面*
 
 ## 参考资料 {#src-experiment-case7-references}
 

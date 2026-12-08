@@ -1,37 +1,15 @@
-digraph EfficientNetB0PalmReject {
-  graph [
-    rankdir=LR,
-    fontname="Noto Sans CJK SC",
-    size="7.2,4.2",
-    dpi=180,
-    pad=0.08,
-    ranksep=0.26,
-    splines=line,
-    bgcolor=white
-  ];
-  node [
-    shape=box,
-    style="rounded,filled",
-    fontname="Noto Sans CJK SC",
-    fontsize=16,
-    margin="0.12,0.11",
-    height=0.72,
-    color="#566370",
-    fillcolor="#f4f6f8",
-    fontcolor="#17212b",
-    penwidth=1.0
-  ];
-  edge [
-    fontname="Noto Sans CJK SC",
-    color="#45515d",
-    arrowsize=0.7,
-    penwidth=1.15
-  ];
+digraph palmrejectefficientnetb0architecture {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
 
-  input    [label="手部区域\n416×416像素", fillcolor=white];
-  backbone [label="网络主干\n卷积与7组MBConv"];
-  head     [label="分类头\n卷积、池化、全连接"];
-  output   [label="输出分数\n掌心／拒绝", fillcolor=white];
+    input [pos="62,140!", label="手部区域\n416×416 像素", width=1.5, height=0.65, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    network [pos="190,140!", label="EfficientNet-B0 主干\n卷积与 7 组 MBConv", width=1.56, height=0.65, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    head [pos="318,140!", label="分类头\n卷积、池化、全连接", width=1.5, height=0.65, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    out [pos="446,140!", label="输出两类分数\n掌心／拒绝", width=1.5, height=0.65, shape=box, fillcolor="#DFF3EA", color="#40745F"];
 
-  input -> backbone -> head -> output;
+    input -> network [pos="e,134,140 116,140 116,140 127.6,140 127.6,140"];
+    network -> head [pos="e,264,140 246,140 246,140 257.6,140 257.6,140"];
+    head -> out [pos="e,392,140 372,140 372,140 385.6,140 385.6,140"];
 }

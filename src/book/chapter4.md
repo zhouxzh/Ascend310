@@ -34,6 +34,8 @@ PyACL的程序逻辑架构图如下图所示：
 
 ![PyACL逻辑架构图](img4/logic_arch.png){#fig:pyacl_logic width=70% .center}
 
+*图1　PyACL逻辑架构*
+
 根据 PyACL 的程序逻辑架构图，整个工作流程呈现出清晰的自顶向下的分层结构，每一层都承载着特定的职能，共同协作完成从 Python 代码到硬件指令的转换。
 
 最顶层是 **应用层（Application Layer）**，即开发者编写的应用程序入口（如 `main.py`）。在此层，开发者专注于处理顶层业务逻辑，例如视频流读取或图像预处理，并通过 Python 语法调用 PyACL 提供的功能接口。紧接着是 **PyACL 桥接层**，它位于应用层与 C++ 库之间，充当了一个轻量级的封装层。其核心职能是利用 CPython 机制，将上层的 Python 函数调用“翻译”为底层 C 语言的 AscendCL 接口调用。这种设计巧妙地屏蔽了底层 C++ 指针操作与内存管理的复杂性，让开发者在享受 Python 语法便捷性的同时，依然能够直接操控底层的系统资源。
@@ -51,6 +53,8 @@ PyACL的程序逻辑架构图如下图所示：
 理解这三者之间的关系，是掌握 PyACL 资源管理的关键。它们呈现出一种严格的层级归属关系：**Device 包含 Context，而 Context 又包含 Stream**，他们之间的关系图如下图所示：
 
 ![Device、Context、Stream之间的关系](img4/device_context_stream.png){fig:device_context_stream width=70% .center}
+
+*图2　Device、Context与Stream的层级关系*
 
 一个 Context 必须且只能属于一个特定的 Device，但一个 Device 下可以并存多个 Context。Context 与 Stream 的关系则侧重于生命周期的绑定，每个 Context 都会自动包含一个默认 Stream，用户也可以显式创建多个 Stream，但 Stream 必须依附于创建它的 Context 而存在。如果 Context 被销毁，其下属的 Stream 也就无法再被使用。因此，资源释放必须遵循“先释放 Stream，再释放 Context，最后释放 Device”的逆序原则。
 
@@ -139,6 +143,8 @@ python -c "import acl; print(f'Found {acl.rt.get_device_count()[0]} Ascend devic
 
 ![PyACL接口调用流程图](img4/interface.png){fig:pyacl_interface width=100% .center}
 
+*图3　PyACL接口调用顺序*
+
 根据上图展示的 PyACL 接口调用流程，我们可以将开发过程清晰地划分为三个主要阶段：**系统初始化**、**核心功能执行**以及**资源释放**。
 
 1.  **系统初始化与资源申请（公共基础）**
@@ -162,6 +168,8 @@ PyACL 的资源管理构建在 **Device**、**Context** 与 **Stream** 三个核
 开发应用时，应用程序中必须包含运行管理资源申请的代码逻辑，您需要按照Device、Stream的顺序依次申请。其中，创建Stream的方式分为隐式创建和显式创建，其适用场景有所不同，运行资源的申请与释放的流程如下图所示：
 
 ![资源申请与释放流程图](img4/stream.png){fig:pyacl_stream width=100% .center}
+
+*图4　PyACL运行资源的申请与释放*
 
 上图展示了 PyACL 资源管理的完整生命周期流程。整个流程严格遵循“先申请后释放，谁申请谁释放”的原则，主要包含以下几个关键步骤：
 
@@ -224,6 +232,8 @@ ret = acl.finalize()
 由于昇腾 AI 处理器拥有独立的存储单元，应用开发涉及 **Host**（CPU 侧）与 **Device**（NPU 侧）两部分内存。开发者通常面临频繁的数据交互需求：通过 `acl.rt.malloc` 申请 Device 侧内存用于 NPU 计算，或通过 `acl.rt.malloc_host` 申请 Host 内存。数据的流动则依靠 `acl.rt.memcpy` 完成，通过定义传输方向，将采集到的源数据搬运到 NPU 计算单元，或将计算出的结果拉回 Host 进行后处理。内存数据的流动方向一共有四种：Host 到 Host、Host 到 Device、Device 到 Host 以及 Device 到 Device，分别对应 `ACL_MEMCPY_HOST_TO_HOST`、`ACL_MEMCPY_HOST_TO_DEVICE`、`ACL_MEMCPY_DEVICE_TO_HOST` 和 `ACL_MEMCPY_DEVICE_TO_DEVICE`。具体的流程图如下图所示：
 
 ![资源申请与释放流程图](img4/memory.png){fig:pyacl_memory width=100% .center}
+
+*图5　PyACL内存申请与数据拷贝流程*
 
 数据在 Host（CPU）与 Device（NPU）之间的拷贝主要有四种常见路径：Host 到 Host、Host 到 Device、Device 到 Host 以及 Device 到 Device，分别对应四个常量：`ACL_MEMCPY_HOST_TO_HOST`、`ACL_MEMCPY_HOST_TO_DEVICE`、`ACL_MEMCPY_DEVICE_TO_HOST` 和 `ACL_MEMCPY_DEVICE_TO_DEVICE`。
 
@@ -400,6 +410,8 @@ PyACL 提供了四种不同粒度的同步等待机制，以适应从简单的�
 
 下表详细对比了昇腾 310B 与树莓派 5、RK3588 以及 NVIDIA Jetson Orin Nano 在 CPU 规格上的差异：
 
+**表1　常见计算平台的处理器与CPU规格**
+
 | 平台名称 | 核心处理器 (SoC) | CPU 架构 | 核心配置 | 主频 (典型) | CPU 算力估算 (UnixBench) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **昇腾 310B** | Ascend 310B | ARM Cortex-A55 | **4 核 (纯小核)** | 1.0 GHz ~ 1.6 GHz | ~ 400 - 600 分 |
@@ -512,6 +524,8 @@ for image in images:
 整个模型推理应用的构建过程可以宏观地分为 **“主流程开发”** 与 **“应用运行逻辑”** 两个层面，如下图所示：
 
 ![模型推理应用开发与运行全流程](img4/inference.png){fig:pyacl_inference width=100% .center}
+
+*图6　PyACL模型推理应用的开发与运行流程*
 
 #### 主流程开发（Preparation Strategy） {#src-book-chapter4-h22}
 
@@ -1330,7 +1344,7 @@ print(f"正确率: {accuracy:.2f}%")
 正确率: 62.43%
 ```
 
-**多平台 ResNet-18（Tiny-ImageNet）推理性能对比数据：**
+**表2　多平台ResNet-18推理性能**
 
 | 硬件平台 | 推理框架 | 运行设备 | 帧率 (FPS) | 相对 NPU 性能 (265 FPS) |
 | :--- | :--- | :--- | :--- | :--- |
@@ -1360,6 +1374,8 @@ print(f"正确率: {accuracy:.2f}%")
 SSD（Single Shot MultiBox Detector）是一种单阶段目标检测器，以 ResNet-50 为主干网络，输入尺寸 300×300，在 COCO 2017 数据集上训练和评估。
 
 本节 SSD300 模型文件统一采用 `ssd300_{backbone}.onnx` / `ssd300_{backbone}.om` 命名，例如 `ssd300_resnet50.onnx` 和 `ssd300_resnet50.om`。其中 `ssd300_` 表示模型输入尺寸为 300×300，用来和后续输入尺寸为 320×320 的 `ssd320_` SSDLite320 模型区分。预训练 ONNX/OM 模型发布在 Hugging Face 仓库 `zhouxzh/SSD300`，下载脚本默认使用 `https://hf-mirror.com` 镜像，也可以通过 `HF_ENDPOINT` 或 `--endpoint` 指定其他镜像。
+
+**表3　SSD300样例文件与用途**
 
 | 文件 | 说明 |
 |------|------|
@@ -1398,6 +1414,8 @@ python inference_npu.py --device 0
 SSDLite 是 SSD 的轻量化变体，将标准卷积替换为深度可分离卷积（Depthwise Separable Convolution），从而显著降低检测头的参数量和计算量。为了观察不同轻量化骨干网络在昇腾 310B 上的实际表现，本节不再只使用单一 MobileNetV3，而是比较 MobileNetV1、MobileNetV2、MobileNetV3 和 MobileNetV4 的 15 个 SSDLite320 变体。所有模型输入尺寸均为 320×320，输出为 `boxes:1x4x3234` 和 `scores:1x81x3234`，Default Boxes 使用 `min_ratio=0.1`、`max_ratio=0.9`。
 
 本目录只提供部署、转换和评估代码，不包含训练代码。ONNX 模型的训练、导出和 CUDA 侧评估代码位于 [zhouxzh/SSDLite320-MobileNet](https://github.com/zhouxzh/SSDLite320-MobileNet)，如果需要了解训练策略、主干网络配置和 ONNX 导出细节，应到该 GitHub 仓库查找。Ascend 310B 侧的样例代码位于 [`samples/chapter4/SSDLite/`](https://github.com/zhouxzh/Ascend310/tree/master/samples/chapter4/SSDLite/)。
+
+**表4　SSDLite320样例文件与用途**
 
 | 文件 | 说明 |
 |------|------|
@@ -1444,6 +1462,8 @@ MobileNetV1 和 MobileNetV2 的中等宽度版本处于中等精度区间。`mob
 如果目标是**高精度推理**，优先选择 `mobilenetv4_hybrid_large`；它的整体 mAP 和 AP50 最高，适合离线分析、低帧率告警或对误检漏检比较敏感的场景。如果希望在精度接近的同时降低模型规模和时延，`mobilenetv4_hybrid_medium` 更合适，它只比 large 低约 0.001 mAP，但模型规模小得多。
 
 如果目标是**高帧率推理**，优先选择 `mobilenetv4_conv_medium`。它是本地 310B 评估中进入 30 FPS 级推理吞吐范围的最高精度模型，mAP 达到 0.243，比 `mobilenetv1_100` 高 0.022，比 `mobilenetv3_large_100` 高 0.046。若应用只追求最大检测频率且可以接受明显精度损失，可以选择 `mobilenetv3_small_050` 或 `mobilenetv3_small_100`；但从通用目标检测效果看，它们更适合作为速度上限参考，而不是推荐默认模型。
+
+**表5　按目标视频帧率选择检测方案**
 
 | 目标视频帧率 | 当前 320×320 SSDLite320 是否支持逐帧检测 | 推荐模型与策略 | 说明 |
 |---|---|---|---|

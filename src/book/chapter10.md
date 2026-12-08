@@ -15,6 +15,8 @@ lang: zh-cn
 
 ## 需求澄清 Canvas {#src-book-chapter10-h2}
 
+**表1　项目需求澄清要素**
+
 | 维度 | 要素 | 问题提示 | 示例 |
 | ---- | ---- | -------- | ---- |
 | 场景 | 输入源/运行环境 | 摄像头？批处理？ | 实验室入口或设备区摄像头 |
@@ -28,6 +30,8 @@ lang: zh-cn
 输出：`requirement.yaml`（版本化），后续所有评审基于此文档。
 
 ## 指标分层与优先级 {#src-book-chapter10-h3}
+
+**表2　验收指标与优先级**
 
 | 层级 | 类别 | 指标 | 说明 | 失败后果 |
 | ---- | ---- | ---- | ---- | -------- |
@@ -50,6 +54,8 @@ Baseline 目标：建立 “最小改动可运行” 标尺。原则：
 基线存档：`baseline/<date>-<commit>/metrics.json`；对比脚本生成差异报告。
 
 ## 评测集设计原则 {#src-book-chapter10-h5}
+
+**表3　评测集设计原则**
 
 | 原则 | 内容 |
 | ---- | ---- |
@@ -80,6 +86,8 @@ dataset_eval/
 
 四阶段：
 
+**表4　迭代目标、产出与风险**
+
 | Sprint | 目标 | 核心产出 | 风险控制 |
 | ------ | ---- | -------- | -------- |
 | 0 | 环境/基线 | baseline metrics | 依赖清单齐全 |
@@ -90,6 +98,8 @@ dataset_eval/
 看板列：Backlog -> Doing -> Review -> Bench -> Done；性能/精度任务需进入 Bench 列执行对比脚本通过后才可 Done。
 
 ## 资产沉淀文档体系 {#src-book-chapter10-h7}
+
+**表5　项目文档与更新频率**
 
 | 文档 | 内容 | 更新频率 |
 | ---- | ---- | -------- |
@@ -130,6 +140,8 @@ release/
 manifest.json 字段：`{version, commit, build_time, model_hashes, dependencies}`。
 
 ## 上线前综合 Checklist {#src-book-chapter10-h9}
+
+**表6　上线检查项和通过标准**
 
 | 类别 | 检查项 | 通过标准 |
 | ---- | ------ | -------- |

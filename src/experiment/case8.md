@@ -73,17 +73,9 @@ CPU 编码。
 
 ## 系统流程
 
-```mermaid
-flowchart LR
-    accTitle: 实时手势识别流程
-    accDescr: 摄像头图像经过预处理和 OM 推理，检测结果绘制回原图后编码为 H.264，通过 WebRTC 发送到浏览器。
-    cam[USB 摄像头] --> pre[预处理]
-    pre --> om[ACL 加载 OM]
-    om --> post[后处理与绘制]
-    post --> enc[CANN VENC 或显式选择的 CPU 编码]
-    enc --> rtc[WebRTC]
-    rtc --> browser[浏览器]
-```
+![从USB摄像头、OM推理和结果绘制到H.264编码与WebRTC播放](img8/case8-webrtc-flow-textbook.png){#fig:case8-webrtc-flow width=540px .center}
+
+*图1　实时手势识别与WebRTC推流。两种H.264编码方式共用同一条NPU推理路径。CPU编码由用户明确选择，VENC失败时报告错误并停止推流。*
 
 原始画面可以是 1280x720 等采集尺寸，但模型输入固定为静态
 `1x3x640x640`。程序使用 letterbox 保持宽高比，再转成 RGB、NCHW 和
@@ -95,6 +87,16 @@ flowchart LR
 导出脚本同时生成 ONNX、标签文件和元数据；ATC 在目标 Ascend 310B 上生成
 OM。模型输入尺寸、输入名称和类别顺序以元数据及 OM 描述为准，不能在网页
 中动态修改模型输入尺寸。
+
+### YOLOv10n的三尺度检测结构 {#case8-yolov10n-architecture}
+
+图2以本案例的`YOLOv10n_gestures.onnx`为例。主干输出步幅为8、16、32的特征图。FPN先把深层特征上采样，与同尺度的主干特征拼接。PAN再把细尺度特征逐级下采样并融合，送给检测头的三张图分别为`64×80×80`、`128×40×40`和`256×20×20`，维度按「通道数×高度×宽度」排列。[YOLOv10n官方结构配置](https://github.com/THU-MIG/yolov10/blob/main/ultralytics/cfg/models/v10/yolov10n.yaml)
+
+![YOLOv10n手势模型的主干、FPN与PAN融合以及一对一检测头](img8/case8-yolov10n-gestures-textbook.png){#fig:case8-yolov10n-gestures width=540px .center}
+
+*图2　HaGRID YOLOv10n手势模型的推理结构。*
+
+YOLOv10训练时用一对多分支提供较多的正样本，并训练一对一分支用于推理。本例导出的模型有34个手势类别，`output0`形状为`[1,300,6]`，每行记录`x1`、`y1`、`x2`、`y2`、分数和类别索引。图2到模型张量为止。图1中的置信度过滤、坐标恢复和OpenCV NMS由样例在CPU端另行执行。[YOLOv10论文](https://arxiv.org/abs/2405.14458)
 
 模型导出示例：
 
@@ -158,6 +160,8 @@ python scripts/webrtc_om_app.py
 
 本节记录 8T 与 20T 两块开发板上的服务、摄像头与页面结果。完整验收结论见 [`samples/case8/docs/04-deployment-and-testing.md`](https://github.com/zhouxzh/Ascend310/blob/main/samples/case8/docs/04-deployment-and-testing.md)。
 
+**表1　8T与20T手势识别板的运行环境**
+
 | 项目 | 8T | 20T |
 | --- | --- | --- |
 | SoC | `Ascend310B4` | `Ascend310B1` |
@@ -165,6 +169,8 @@ python scripts/webrtc_om_app.py
 | 驱动 | 25.2.0 | 25.2.0 |
 | Python | 3.9.2 | 3.9.2 |
 | Health | Alarm（已知状态，不作为失败判据） | Alarm（同上） |
+
+**表2　8T与20T手势识别服务验收结果**
 
 | 项目 | 8T | 20T |
 | --- | --- | --- |
@@ -184,7 +190,11 @@ python scripts/webrtc_om_app.py
 
 ![8T 版实时手势识别页面](img8/case8-board-8t-ui.png)
 
+*图3　8T 版实时手势识别页面*
+
 ![20T 版实时手势识别页面](img8/case8-board-20t-ui.png)
+
+*图4　20T 版实时手势识别页面*
 
 ## 验收顺序
 

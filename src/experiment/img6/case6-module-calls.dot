@@ -1,0 +1,29 @@
+digraph case6modulecalls {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    app [pos="62,249!", label="app.py\nGradio 界面入口", width=1.6, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    lane [pos="204,249!", label="lane_detector.py\ndetect() / draw_overlay()", width=1.71, height=0.58, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    opencv [pos="439,249!", label="OpenCV（cv2）\nCanny、Hough、高斯滤波", width=2.04, height=0.58, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    config [pos="62,172!", label="config.py\n类别、尺寸、车道参数", width=1.6, height=0.58, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    cls [pos="204,172!", label="scene_classifier.py\nclassify() / preprocess()", width=1.71, height=0.58, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    resource [pos="345,172!", label="AscendResource\n初始化、设备与上下文", width=1.65, height=0.58, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    acl [pos="470,172!", label="acl（CANN）", width=1.32, height=0.58, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    prepare [pos="62,92!", label="prepare_models.py\n模型导出与转换", width=1.6, height=0.6, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    torch [pos="204,92!", label="torchvision\nIMAGENET1K_V1 权重", width=1.71, height=0.6, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    model [pos="345,92!", label="AscendModel\nacl.mdl.execute()", width=1.63, height=0.6, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+
+    app -> lane [pos="e,142.5,249 119.5,249 119.5,249 136.1,249 136.1,249"];
+    lane -> opencv [pos="e,365.5,249 265.5,249 265.5,249 359.1,249 359.1,249"];
+    app -> config [pos="e,62,193 62,231 62,231 62,199.4 62,199.4"];
+    app -> cls [pos="e,204,193 62,231 62,231 62,211 62,211 62,211 204,211 204,211 204,211 204,199.4 204,199.4"];
+    cls -> resource [pos="e,285.5,172 265.5,172 265.5,172 279.1,172 279.1,172"];
+    resource -> acl [pos="e,422.5,172 404.5,172 404.5,172 416.1,172 416.1,172"];
+    cls -> torch [pos="e,204,113.5 204,151 204,151 204,119.9 204,119.9"];
+    cls -> model [pos="e,286.5,92 265.5,172 265.5,172 277,172 277,172 277,172 277,92 277,92 277,92 280.51,92 280.51,92"];
+    model -> acl [pos="e,470,151 403.5,92 403.5,92 470,92 470,92 470,92 470,144.6 470,144.6"];
+    prepare -> config [pos="e,62,151 62,113.5 62,113.5 62,144.6 62,144.6"];
+    prepare -> torch [pos="e,142.5,92 119.5,92 119.5,92 136.1,92 136.1,92"];
+}

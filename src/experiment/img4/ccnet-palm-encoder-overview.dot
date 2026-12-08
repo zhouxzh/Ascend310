@@ -1,31 +1,21 @@
-// Render with neato -n2.
-digraph ccnet_encoder_overview {
-  graph [layout=neato, fontname="Noto Sans CJK SC", size="7.2,4.4", dpi=160, pad=0.15, splines=line, bgcolor=white];
-  node [shape=box, fixedsize=true, height=0.74, margin="0.08,0.04", fontname="Noto Sans CJK SC", fontsize=16, style="rounded,filled", fillcolor="#F4F6F8", color="#586779", fontcolor="#17212B"];
-  edge [fontname="Noto Sans CJK SC", color="#506174", penwidth=1.1, arrowsize=0.68, headclip=false, tailclip=false];
-  roi   [pos="0,188!", width=2.7, label="灰度掌纹ROI\n128×128像素", fillcolor="#EAF2FF"];
-  large [pos="-137,118!", width=1.65, label="Gabor分支\n35×35"];
-  mid   [pos="0,118!", width=1.65, label="Gabor分支\n17×17"];
-  small [pos="137,118!", width=1.65, label="Gabor分支\n7×7"];
-  join  [pos="0,45!", width=2.7, label="拼接三路特征\n再用全连接层映射"];
-  out   [pos="0,-22!", width=2.7, label="L2归一化\n2048维掌纹特征", fillcolor="#EAF6EE"];
+digraph ccnetpalmencoderoverview {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
 
-  node [shape=point, width=0, height=0, label="", style=invis];
-  split [pos="0,153!"];
-  left_in [pos="-137,153!"];
-  right_in [pos="137,153!"];
-  merge [pos="0,82!"];
-  left_out [pos="-137,82!"];
-  right_out [pos="137,82!"];
+    roi [pos="59,155!", label="灰度掌纹 ROI\n128×128 像素", width=1.46, height=0.63, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    large [pos="185,217!", label="Gabor 35×35", width=1.4, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    middle [pos="185,155!", label="Gabor 17×17", width=1.4, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    small [pos="185,93!", label="Gabor 7×7", width=1.4, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    join [pos="315,155!", label="拼接三路特征\n全连接层映射", width=1.47, height=0.63, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    out [pos="445,155!", label="L2 归一化\n2048 维掌纹特征", width=1.49, height=0.63, shape=box, fillcolor="#DFF3EA", color="#40745F"];
 
-  roi:s -> split -> left_in [arrowhead=none];
-  split -> right_in [arrowhead=none];
-  left_in -> large:n;
-  split -> mid:n;
-  right_in -> small:n;
-  large:s -> left_out -> merge [arrowhead=none];
-  mid:s -> merge [arrowhead=none];
-  small:s -> right_out -> merge [arrowhead=none];
-  merge -> join:n;
-  join:s -> out:n;
+    roi -> large [pos="e,134.5,217 111.5,155 111.5,155 121,155 121,155 121,155 121,217 121,217 121,217 128.1,217 128.1,217"];
+    roi -> middle [pos="e,134.5,155 111.5,155 111.5,155 128.1,155 128.1,155"];
+    roi -> small [pos="e,134.5,93 111.5,155 111.5,155 121,155 121,155 121,155 121,93 121,93 121,93 128.1,93 128.1,93"];
+    large -> join [pos="e,315,177.5 235.5,217 235.5,217 248,217 248,217 248,217 248,201 248,201 248,201 315,201 315,201 315,201 315,183.9 315,183.9"];
+    middle -> join [pos="e,262,155 235.5,155 235.5,155 255.6,155 255.6,155"];
+    small -> join [pos="e,315,132.5 235.5,93 235.5,93 249,93 249,93 249,93 249,117 249,117 249,117 315,117 315,117 315,117 315,126.1 315,126.1"];
+    join -> out [pos="e,391.5,155 368,155 368,155 385.1,155 385.1,155"];
 }

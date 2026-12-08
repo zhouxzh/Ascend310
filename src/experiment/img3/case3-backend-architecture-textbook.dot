@@ -1,0 +1,24 @@
+digraph Case3backendarchitecture {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    api [pos="250,244!", label="FastAPI :8765\nHTTP 查询与命令", width=2.11, height=0.63, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    catalog [pos="65,163!", label="模型与设备目录\n查询状态快照", width=1.65, height=0.61, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    control [pos="250,163!", label="控制器\nMIDI 渲染、Piano 实时会话\nEffect 与音频 / MIDI / 蓝牙测试", width=2.29, height=0.76, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    ws [pos="435,163!", label="WebSocket 事件\n音符、进度与状态", width=1.68, height=0.61, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    data [pos="65,86!", label="MIDI、WAV、JSON\n报告、清单及 SHA-256", width=1.79, height=0.63, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    resource [pos="250,86!", label="ResourceCoordinator\nNPU 与实体音频互斥", width=1.81, height=0.63, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    runner [pos="435,86!", label="PyACL 执行 OM\n渲染、实时钢琴、Effect", width=1.75, height=0.63, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    db [pos="65,25!", label="SQLite 可重建索引", width=1.67, height=0.49, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+
+    api -> catalog [pos="e,65,185 250,221.5 250,221.5 250,206 250,206 250,206 65,206 65,206 65,206 65,191.4 65,191.4"];
+    api -> control [pos="e,250,190.5 250,221.5 250,221.5 250,196.9 250,196.9"];
+    api -> ws [pos="e,435,185 250,221.5 250,221.5 250,206 250,206 250,206 435,206 435,206 435,206 435,191.4 435,191.4"];
+    control -> ws [pos="e,374.5,163 332.5,163 332.5,163 368.1,163 368.1,163"];
+    control -> data [pos="e,65,108.5 250,135.5 250,135.5 250,125 250,125 250,125 65,125 65,125 65,125 65,114.9 65,114.9"];
+    control -> resource [pos="e,250,108.5 250,135.5 250,135.5 250,114.9 250,114.9"];
+    control -> runner [pos="e,435,108.5 250,135.5 250,135.5 250,125 250,125 250,125 435,125 435,125 435,125 435,114.9 435,114.9"];
+    data -> db [pos="e,65,42.5 65,63.5 65,63.5 65,48.9 65,48.9"];
+}

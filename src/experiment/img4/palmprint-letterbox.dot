@@ -1,5 +1,5 @@
 digraph palmprint_letterbox {
-  graph [rankdir=LR, fontname="Microsoft YaHei", fontsize=18, label="LetterBox：等比例缩放、补边与坐标还原", labelloc=t, size="8.5,4.8", ratio="compress", dpi=160, pad="0.14", nodesep="0.4", ranksep="0.4", splines=polyline, bgcolor=white];
+  graph [rankdir=LR, fontname="Microsoft YaHei", fontsize=18, size="7.2,4.2", ratio="compress", dpi=180, pad="0.06", nodesep="0.25", ranksep="0.35", splines=line, bgcolor=white];
   node [fontname="Microsoft YaHei", fontsize=16, margin="0.12,0.10", height="0.5", shape=box, style="rounded,filled", fillcolor="#F1F5F9", color="#607D8B"];
   edge [fontname="Microsoft YaHei", fontsize=13, color="#546E7A", arrowsize="0.7"];
   source [label="原始帧\n640×480", width="1.7", height="1.27", fillcolor="#EAF2FF"];

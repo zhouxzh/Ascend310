@@ -1,0 +1,50 @@
+digraph Case5HantekOmTextbook {
+    // 使用 neato -n2 固定节点网格与直角连线。A 表示使用已验证的 OM。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.07, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, width=1.25, height=0.47, margin=0, fixedsize=true,
+          fontname="Microsoft YaHei", fontsize=10.5, color="#35516A",
+          fillcolor="#E5EFFA", fontcolor="#172B3D"];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+    onnx [pos="51,241!", label="导出 ONNX\n固定 Hann DFT", fillcolor="#EEF2F6"];
+    atc [pos="157,241!", label="板端 ATC\n按目标 SoC 转换"];
+    built [pos="263,241!", label="OM 已生成？", shape=diamond, height=0.58, fillcolor="#FFF0CC"];
+    verify [pos="369,241!", label="同一测试窗口\n比对两端输出", fillcolor="#DFF3EA", color="#40745F"];
+    pass [pos="475,241!", label="验证通过？", shape=diamond, height=0.58, fillcolor="#FFF0CC"];
+    forRuntime [pos="536,241!", label="A", shape=circle, width=0.25, height=0.25, fillcolor="#EEF2F6"];
+    atcFail [pos="263,192!", label="报告转换失败", fillcolor="#FBE7E4", color="#9A514C"];
+    verifyFail [pos="475,192!", label="报告数值验证失败", fillcolor="#FBE7E4", color="#9A514C"];
+    fromValidation [pos="-10,94!", label="A", shape=circle, width=0.25, height=0.25, fillcolor="#EEF2F6"];
+    load [pos="51,94!", label="加载 OM 会话\n使用已验证模型"];
+    ready [pos="157,94!", label="NPU 就绪？", shape=diamond, height=0.58, fillcolor="#FFF0CC"];
+    infer [pos="263,94!", label="执行固定 DFT\n[1,2,10000]", fillcolor="#DFF3EA", color="#40745F"];
+    valid [pos="369,94!", label="输出有效？", shape=diamond, height=0.58, fillcolor="#FFF0CC"];
+    publish [pos="475,94!", label="发布线性功率\n更新频谱和瀑布", fillcolor="#DFF3EA", color="#40745F"];
+    unavailable [pos="157,45!", label="NPU unavailable\n停止更新", fillcolor="#FBE7E4", color="#9A514C"];
+    runFail [pos="369,45!", label="报告运行错误\n停止更新", fillcolor="#FBE7E4", color="#9A514C"];
+
+    titleA [pos="270,282!", label="（a）板端转换与数值验证", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    titleB [pos="270,135!", label="（b）运行时加载、推理与发布", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    builtYes [pos="316,252!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5];
+    builtNo [pos="275,213!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5];
+    passYes [pos="528,255!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5];
+    passNo [pos="487,213!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5];
+    readyYes [pos="210,105!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5];
+    readyNo [pos="169,65!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5];
+    validYes [pos="422,105!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5];
+    validNo [pos="381,65!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5];
+
+    onnx -> atc [pos="e,112,241 96,241 96,241 105.5,241 105.5,241"];
+    atc -> built [pos="e,218,241 202,241 202,241 211.5,241 211.5,241"];
+    built -> verify [pos="e,324,241 308,241 308,241 317.5,241 317.5,241"];
+    built -> atcFail [pos="e,263,208.9 263,220.1 263,220.1 263,215.4 263,215.4"];
+    verify -> pass [pos="e,430,241 414,241 414,241 423.5,241 423.5,241"];
+    pass -> forRuntime [pos="e,527,241 520,241 520,241 522.94,241 522.94,241"];
+    pass -> verifyFail [pos="e,475,208.9 475,220.1 475,220.1 475,215.4 475,215.4"];
+    fromValidation -> load [pos="e,6,94 -1,94 -1,94 1.94,94 1.94,94"];
+    load -> ready [pos="e,112,94 96,94 96,94 105.5,94 105.5,94"];
+    ready -> infer [pos="e,218,94 202,94 202,94 211.5,94 211.5,94"];
+    ready -> unavailable [pos="e,157,61.9 157,73.1 157,73.1 157,68.4 157,68.4"];
+    infer -> valid [pos="e,324,94 308,94 308,94 317.5,94 317.5,94"];
+    valid -> publish [pos="e,430,94 414,94 414,94 423.5,94 423.5,94"];
+    valid -> runFail [pos="e,369,61.9 369,73.1 369,73.1 369,68.4 369,68.4"];
+}

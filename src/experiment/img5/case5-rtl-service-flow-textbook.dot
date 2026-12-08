@@ -1,0 +1,37 @@
+digraph case5rtlserviceflow {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    manifest [pos="61,246!", label="查准入清单\n核对哈希、输入和后端", width=1.61, height=0.58, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    read [pos="190,246!", label="rtl_sdr 采集完整窗口\nCU8、序号、偏移、时间", width=1.69, height=0.58, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    save [pos="319,246!", label="先归档原始 CU8\n增量计算 SHA-256", width=1.61, height=0.58, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    space [pos="448,246!", label="队列有空位？", width=1.56, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
+    continueOut [pos="525,246!", label="A", width=0.28, height=0.28, shape=circle, fillcolor="#EEF2F6", color="#54697C"];
+    boot [pos="61,185!", label="启动预检失败\nNPU unavailable", width=1.5, height=0.5, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
+    drop [pos="448,185!", label="丢弃最旧待推理批次\n丢批计数加 1", width=1.57, height=0.5, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    continueIn [pos="-12,108!", label="A", width=0.28, height=0.28, shape=circle, fillcolor="#EEF2F6", color="#54697C"];
+    fftw [pos="61,108!", label="FFTW、窗函数、功率\nfftshift、dB、RGB", width=1.56, height=0.56, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    om [pos="190,108!", label="用 AscendOmRunner\n执行已准入的 YOLO OM", width=1.61, height=0.56, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    post [pos="319,108!", label="解码、分组 NMS\n得到框、标签与置信度", width=1.61, height=0.56, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    publish [pos="448,108!", label="写 inference.jsonl\n更新 Qt 快照与时延", width=1.61, height=0.56, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    failed [pos="190,48!", label="执行或输出异常\n记录错误并终止", width=1.5, height=0.5, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
+    yes [pos="499,257!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    no [pos="462,215!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    top [pos="252,283!", label="（a）采集、归档与排队", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    bottom [pos="252,148!", label="（b）推理、解码与发布", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+
+    manifest -> read [pos="e,129,246 119,246 119,246 122.7,246 122.7,246"];
+    read -> save [pos="e,261,246 251,246 251,246 254.7,246 254.7,246"];
+    save -> space [pos="e,392,246 377,246 377,246 385.6,246 385.6,246"];
+    space -> continueOut [pos="e,515,246 504,246 504,246 508.6,246 508.6,246"];
+    manifest -> boot [pos="e,61,203 61,225 61,225 61,209.4 61,209.4"];
+    space -> drop [pos="e,448,203 448,225.5 448,225.5 448,209.4 448,209.4"];
+    drop -> continueOut [pos="e,525,236 504.5,185 504.5,185 525,185 525,185 525,185 525,229.6 525,229.6"];
+    continueIn -> fftw [pos="e,5,108 -2,108 -2,108 0.59,108 0.59,108"];
+    fftw -> om [pos="e,132,108 117,108 117,108 125.6,108 125.6,108"];
+    om -> post [pos="e,261,108 248,108 248,108 254.6,108 254.6,108"];
+    post -> publish [pos="e,390,108 377,108 377,108 383.6,108 383.6,108"];
+    om -> failed [pos="e,190,66 190,88 190,88 190,72.4 190,72.4"];
+}

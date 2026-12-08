@@ -1,57 +1,27 @@
-// Render with neato -n2 to align decisions and their exits.
-digraph palmprint_minimal_loop {
-  graph [
-    layout=neato,
-    fontname="Noto Sans CJK SC",
-    size="6.5,5.7",
-    dpi=160,
-    pad=0.12,
-    splines=line,
-    bgcolor=white
-  ];
-  node [
-    shape=box,
-    fixedsize=true,
-    width=2.55,
-    height=0.74,
-    margin="0.08,0.06",
-    fontname="Noto Sans CJK SC",
-    fontsize=16,
-    style="rounded,filled",
-    fillcolor="#F4F6F8",
-    color="#586779",
-    fontcolor="#17212B"
-  ];
-  edge [
-    fontname="Noto Sans CJK SC",
-    color="#506174",
-    penwidth=1.15,
-    arrowsize=0.72,
-    headclip=false,
-    tailclip=false
-  ];
+digraph palmprintminimalloop {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
 
-  input   [pos="0,366!", shape=parallelogram, label="输入图像", height=0.52, fillcolor="#EAF2FF"];
-  inspect [pos="0,305!", label="定位手部，判断掌心\n检查掌纹区域（ROI）"];
-  valid   [pos="0,233!", shape=diamond, label="ROI合格？", width=2.34, height=0.66, style=filled, fillcolor="#FFF4E5"];
-  compare [pos="0,161!", label="提取掌纹特征\n查询模板"];
-  matched [pos="0,89!", shape=diamond, label="匹配成功？", width=2.34, height=0.66, style=filled, fillcolor="#FFF4E5"];
-  output  [pos="0,17!", shape=parallelogram, width=2.84, label="返回匹配结果\n显示身份与相似度", fillcolor="#EAF6EE"];
+    input [pos="65,220!", label="输入图像", width=1.5, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    inspect [pos="192,220!", label="定位手部、判断掌心\n检查掌纹区域（ROI）", width=1.5, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    gate [pos="319,220!", label="ROI 合格？", width=1.5, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
+    features [pos="446,220!", label="提取掌纹特征\n查询模板", width=1.5, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    match [pos="446,135!", label="匹配成功？", width=1.5, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
+    output [pos="319,135!", label="返回身份与相似度", width=1.5, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    bad [pos="319,176!", label="无手、非掌心或低质量\n停止处理", width=1.61, height=0.44, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
+    none [pos="446,66!", label="无模板或未匹配\n结束查询", width=1.5, height=0.5, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
+    roiYes [pos="383,232!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    roiNo [pos="335,190!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    mYes [pos="382,147!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    mNo [pos="459,99!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
 
-  reject_roi   [pos="229,233!", width=2.52, label="停止处理\n无手、非掌心或低质量", fillcolor="#FBEFEE"];
-  reject_match [pos="229,89!", width=2.52, label="结束查询\n无模板或未匹配", fillcolor="#FBEFEE"];
-
-  input:s -> inspect:n;
-  inspect:s -> valid:n;
-  valid:s -> compare:n;
-  compare:s -> matched:n;
-  matched:s -> output:n;
-  valid:e -> reject_roi:w [color="#98433F"];
-  matched:e -> reject_match:w [color="#98433F"];
-
-  node [shape=plaintext, style="", fixedsize=false, margin=0, fontsize=14, fontcolor="#405063"];
-  valid_yes  [pos="17,199!", label="是"];
-  match_yes  [pos="17,55!", label="是"];
-  valid_no   [pos="107,245!", label="否", fontcolor="#98433F"];
-  match_no   [pos="107,101!", label="否", fontcolor="#98433F"];
+    input -> inspect [pos="e,138,220 119,220 119,220 131.6,220 131.6,220"];
+    inspect -> gate [pos="e,265,220 246,220 246,220 258.6,220 258.6,220"];
+    gate -> features [pos="e,392,220 373,220 373,220 385.6,220 385.6,220"];
+    features -> match [pos="e,446,155.5 446,202 446,202 446,161.9 446,161.9"];
+    match -> output [pos="e,373,135 392,135 392,135 379.4,135 379.4,135"];
+    gate -> bad [pos="e,319,192 319,199.5 319,199.5 319,196.7 319,196.7"];
+    match -> none [pos="e,446,84 446,114.5 446,114.5 446,90.4 446,90.4"];
 }

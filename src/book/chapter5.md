@@ -11,6 +11,8 @@ lang: zh-cn
 
 本章也承担一个容易被忽略的任务：**把“MindSpore”这个词拆开**。读者在工程现场看到的其实是四个互相独立、各自带版本的东西：
 
+**表1　MindSpore推理所涉及组件及职责**
+
 | 组件 | 职责 | 不能和谁混为一谈 |
 | --- | --- | --- |
 | MindSpore（全量框架） | 张量、算子、自动微分、训练与 Ascend 图执行 | 不是 CANN，也不是 MindSpore Lite |
@@ -33,6 +35,8 @@ lang: zh-cn
 
 推荐阅读顺序与前置章节的关系：
 
+**表2　MindSpore学习顺序与相关章节**
+
 | 顺序 | 章节 | 与本章的关系 |
 | --- | --- | --- |
 | 先读 | 第 2 章 CANN软件栈核心组件解析 | 理解 ATC、算子、运行时如何支撑框架 |
@@ -51,6 +55,8 @@ lang: zh-cn
 
 ![MindSpore 与 Ascend 310B 软件栈关系图](img5/mindspore_ascend_stack.png){#fig:mindspore_ascend_stack width=55% .center}
 
+*图1　MindSpore 与 Ascend 310B 软件栈关系图*
+
 关键性质：**MindSpore 不直接访问硬件寄存器**。它把算子图交给 CANN 的图引擎和运行时，再由驱动访问设备。因此下面两类错误必须分开定位：
 
 - “算子不支持”“图编译失败”“build_from_file 崩溃”属于**框架/图编译层**；
@@ -59,6 +65,8 @@ lang: zh-cn
 第 4 章强调的 PyACL 生命周期管理在 MindSpore 下依然成立，只是被框架封装起来了。当服务在加载模型阶段崩溃时，先把这两层切开，能省掉大量无效尝试。
 
 ### MindSpore 与 PyACL、PyTorch 的分工 {#src-book-chapter5-h4}
+
+**表3　MindSpore、PyTorch与PyACL的分工**
 
 | 维度 | MindSpore | PyTorch + torch_npu | PyACL |
 | --- | --- | --- | --- |
@@ -92,6 +100,8 @@ python check_mindspore_env.py
 
 脚本输出解释器、每个模块的版本与导入路径，并写入 `outputs/env-report.json`。本章记录到的板端结果：
 
+**表4　MindSpore板端环境核验结果**
+
 | 项目 | 实测值 |
 | --- | --- |
 | 解释器 | Python `3.9.2`，`/usr/local/miniconda3/bin/python` |
@@ -107,6 +117,8 @@ python check_mindspore_env.py
 同样重要的是选对解释器。这块板自带的 `python3` 是 `3.10.12`，其中没有 MindSpore；直接用 `python3` 运行样例会在导入阶段就失败。运行前用 `which python` 与脚本打印的 `python_executable` 交叉确认。
 
 ### 版本与导入顺序的三个陷阱 {#src-book-chapter5-h8}
+
+**表5　环境和导入问题排查**
 
 | 现象 | 真实原因 | 正确处理 |
 | --- | --- | --- |
@@ -138,6 +150,8 @@ EZ1001: ... Self dtype DT_FLOAT or mat2 dtype DT_FLOAT not support under keep ty
 ```
 
 `samples/chapter5/01_tensor_ops.py` 把四个探测分别放在独立子进程里执行，本板实测结果：
+
+**表6　张量与设备上下文探测结果**
 
 | 探测 | 结果 | 证据等级 |
 | --- | --- | --- |
@@ -189,6 +203,8 @@ print(output.shape, output.asnumpy())
 
 对照写法 `nn.Dense(4, 8)` 由框架托管权重、代码更短，但在本板上让参数保持 `fp32` 时，同一次前向会在取回数值时被 `EZ1001` 拒绝。`samples/chapter5/02_cell_network.py` 用独立子进程记录的对照结果：
 
+**表7　MindSpore最小网络的运行结果**
+
 | 写法 | 结果 | 证据等级 |
 | --- | --- | --- |
 | 显式 `fp16` 参数 + `ops.matmul` 的两层网络 | 前向通过，输出形状 `[1, 1]` | `observed-pass` |
@@ -201,6 +217,8 @@ print(output.shape, output.asnumpy())
 这些探测都在独立子进程里执行，而且必须在父进程建立 Ascend 上下文**之前**完成。实测发现：父进程已经在跑 Ascend 算子时再启动子进程做设备计算，子进程会长期不返回（超过 120 s 探测预算），失败现象从“报 `EZ1001`”退化为“没有回包”。这不是算子本身变慢，而是同一个进程在持有设备上下文时又去启动第二个设备进程带来的竞争。把探测前置之后结论重新变得可重复。
 
 与 PyTorch 的三处差异值得写在代码旁：
+
+**表8　MindSpore与PyTorch网络定义对照**
 
 | 项目 | MindSpore | PyTorch |
 | --- | --- | --- |
@@ -276,6 +294,8 @@ dataset = (
 ## 静态图与函数式编程 {#src-book-chapter5-h16}
 
 ### 两种执行模式 {#src-book-chapter5-h17}
+
+**表9　MindSpore两种执行模式**
 
 | 模式 | 设置方式 | 特点 | 适用场景 |
 | --- | --- | --- | --- |
@@ -396,6 +416,8 @@ python 05_autograd_train.py --steps 200 --lr 0.05
 
 ### 两种文件解决两个问题 {#src-book-chapter5-h23}
 
+**表10　模型文件格式与用途**
+
 | 格式 | 内容 | 用途 |
 | --- | --- | --- |
 | CKPT | 参数字典 | 继续训练、微调 |
@@ -421,6 +443,8 @@ ms.export(
 ```
 
 `samples/chapter5/06_checkpoint_mindir.py` 在本板上的实测结果：
+
+**表11　模型导出工件实测**
 
 | 工件 | 实测值 | 证据等级 |
 | --- | --- | --- |
@@ -465,6 +489,8 @@ outputs = model.predict([input_tensor])
 
 `samples/chapter5/07_lite_inference.py` 先用 CPU 后端确认工件本身是否被当前 Lite 接受，再用 Ascend 后端在独立子进程中尝试构图。本板实测：
 
+**表12　310B4运行检查与证据**
+
 | 检查项 | 结果 | 证据等级 |
 | --- | --- | --- |
 | Lite `2.2.11` 导入（cp39/aarch64，用户 site） | 成功 | `observed-pass` |
@@ -505,6 +531,8 @@ MindNLP 在 MindSpore 之上提供 Transformer 类模型实现、分词器和权
 
 实测环境为 `Ascend310B1 / 20T`、CANN `8.0.0`、Python `3.9.2`、MindSpore `2.4.10`、MindNLP `0.4.1`，使用既有 `base` 环境（`dirty-base`），未安装、升级或删除任何包：
 
+**表13　20T候选模型试验结果**
+
 | 模型 | 机器门结果 | 当前判定 |
 | --- | --- | --- |
 | Qwen1.5-0.5B-Chat | health、models、JSON、SSE 与协议短回归通过；首 token p50 `655.5 ms`、总耗时 p50 `1295.4 ms`、约 `1.544 token/s` | `observed-pass`（仍为 `experimental_dirty_base`，人工质量待审） |
@@ -535,6 +563,8 @@ MindNLP 在 MindSpore 之上提供 Transformer 类模型实现、分词器和权
 
 ### 一次实验应留存的内容 {#src-book-chapter5-h33}
 
+**表14　实验记录应保留的内容**
+
 | 项目 | 具体内容 |
 | --- | --- |
 | 硬件与软件 | 板卡型号、算力档位、CANN/驱动/固件、Python、MindSpore、MindNLP |
@@ -548,6 +578,8 @@ MindNLP 在 MindSpore 之上提供 Transformer 类模型实现、分词器和权
 
 ### 本章样例留下的原始记录 {#mindspore-board-records}
 
+**表15　样例原始记录的位置**
+
 | 记录 | 路径 |
 | --- | --- |
 | 全量样例运行汇总 | `samples/chapter5/outputs/board-run-<时间戳>.json` |
@@ -559,6 +591,8 @@ MindNLP 在 MindSpore 之上提供 Transformer 类模型实现、分词器和权
 `outputs/` 已被仓库忽略：报告留在板上作为原始证据，不进版本库。凡是写进正文的数字，都必须能从这些报告回溯到具体的命令、退出码与版本组合。
 
 ## 常见错误与排查 {#src-book-chapter5-h34}
+
+**表16　MindSpore常见错误排查**
 
 | 症状 | 可能原因 | 处理方式 |
 | --- | --- | --- |

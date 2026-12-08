@@ -1,0 +1,26 @@
+digraph programflowtextbookdisplay {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    state [pos="63,230!", label="读取显示状态\n与最近 12 张照片", width=1.56, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    select [pos="191,230!", label="智能选图\n用已有天气数据", width=1.56, height=0.5, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    log [pos="319,230!", label="写显示历史\n递增 selection revision", width=1.63, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    render [pos="447,230!", label="按设备能力渲染\nJPEG 或 E6 dry-run", width=1.57, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    manifest [pos="63,139!", label="读取 manifest 和 ETag", width=1.63, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    etag [pos="191,139!", label="ETag 未变化？", width=1.6, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
+    changed [pos="319,139!", label="渲染并返回 content\n更新设备请求状态", width=1.63, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    same [pos="191,78!", label="返回 304\n继续使用缓存", width=1.56, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    h1 [pos="254,269!", label="下一张、上一张和轮播", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    h2 [pos="254,179!", label="ESP32 / PhotoPainter 拉图", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    yes [pos="205,105!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    no [pos="254,151!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+
+    state -> select [pos="e,135,230 119,230 119,230 128.6,230 128.6,230"];
+    select -> log [pos="e,260.5,230 247,230 247,230 254.1,230 254.1,230"];
+    log -> render [pos="e,390.5,230 377.5,230 377.5,230 384.1,230 384.1,230"];
+    manifest -> etag [pos="e,133.5,139 121.5,139 121.5,139 127.1,139 127.1,139"];
+    etag -> changed [pos="e,260.5,139 248.5,139 248.5,139 254.1,139 254.1,139"];
+    etag -> same [pos="e,191,96 191,118.5 191,118.5 191,102.4 191,102.4"];
+}

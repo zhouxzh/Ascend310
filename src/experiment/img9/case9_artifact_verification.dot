@@ -1,40 +1,23 @@
 digraph case9_artifact_verification {
-  graph [
-    rankdir=TB,
-    fontname="Noto Sans CJK SC",
-    fontsize=16,
-    size="7.2,4.2",
-    ratio="fill",
-    dpi=160,
-    pad="0.08",
-    nodesep="0.25",
-    ranksep="0.38",
-    splines="polyline",
-    bgcolor="transparent"
-  ];
-  node [
-    fontname="Noto Sans CJK SC",
-    fontsize=16,
-    margin="0.14,0.10",
-    height="0.56",
-    shape=box,
-    style="rounded,filled",
-    fillcolor="#F5F7FA",
-    color="#607D8B"
-  ];
-  edge [
-    fontname="Noto Sans CJK SC",
-    fontsize=13,
-    color="#546E7A",
-    arrowsize="0.7"
-  ];
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei", fontsize=16];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=16, fontcolor="#172B3D", penwidth=1];
+    edge [color="#41536A", fontname="Microsoft YaHei", fontsize=13, penwidth=1.1, arrowsize=0.75];
 
-  source [label="固定 revision 工件", fillcolor="#E8F5E9"];
-  part [label="写入 .part 临时文件"];
-  bytes [label="核对文件大小"];
-  hash [label="核对 SHA-256"];
-  rename [label="原子改名"];
-  runtime [label="worker 可加载", fillcolor="#E8F5E9"];
+    rev [pos="79,235!", label="读取工件锁\n取得固定revision", width=1.99, height=0.72, fillcolor="#EEF2F6", color="#54697C"];
+    part [pos="254,235!", label="下载或离线复制\n写入.part临时文件", width=2.15, height=0.72, fillcolor="#E5EFFA", color="#35516A"];
+    verify [pos="430,235!", label="先核对字节数\n再核对SHA-256", width=2.13, height=0.72, fillcolor="#E5EFFA", color="#35516A"];
+    check [pos="430,148!", label="均与锁一致？", width=2.33, height=0.81, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
+    commit [pos="254,148!", label="原子改名\n保存为正式文件", width=2.15, height=0.72, fillcolor="#DFF3EA", color="#40745F"];
+    load [pos="79,148!", label="全部工件通过后\n允许worker加载", width=1.99, height=0.72, fillcolor="#DFF3EA", color="#40745F"];
+    stop [pos="430,64!", label="删除临时文件\n报告错误并中止", width=2.13, height=0.72, fillcolor="#FBE7E4", color="#9A514C"];
+    yes [pos="339,162!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, fontsize=13];
+    no [pos="448,105!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, fontsize=13];
 
-  source -> part -> bytes -> hash -> rename -> runtime;
+    rev -> part [pos="e,177,235 151,235 151,235 169.5,235 169.5,235"];
+    part -> verify [pos="e,353,235 331,235 331,235 345.5,235 345.5,235"];
+    verify -> check [pos="e,430,177 430,209 430,209 430,184.5 430,184.5"];
+    check -> commit [pos="e,331,148 346,148 346,148 338.5,148 338.5,148"];
+    commit -> load [pos="e,151,148 177,148 177,148 158.5,148 158.5,148"];
+    check -> stop [pos="e,430,90 430,119 430,119 430,97.5 430,97.5"];
 }

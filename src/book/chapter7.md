@@ -119,6 +119,8 @@ TBE DSL 就是昇腾为**算子开发**这一特定领域设计的 Python 内嵌
 
 ![TBE DSL 体系结构](img7/dsl_architecture.png){#fig:dsl_architecture width=62% height=75%}
 
+*图1　TBE DSL 体系结构*
+
 上图展示了 TBE DSL 的完整体系结构。整个架构自顶向下分为三层：最上层是暴露给开发者的 **Python DSL 接口**（计算描述 -> 调度 -> 编译），中间层是 **TVM 编译框架** 负责张量表达式的优化与代码生成，底层是 **CCE 硬件后端** 将优化后的计算映射到昇腾310B 的 AI Core 指令。
 
 #### DSL 与 TVM 的关系 {#src-book-chapter7-h14}
@@ -126,6 +128,8 @@ TBE DSL 就是昇腾为**算子开发**这一特定领域设计的 Python 内嵌
 TBE 基于 **Apache TVM** 框架深度定制。TVM（Tensor Virtual Machine）是一个开源的深度学习编译器框架，它的核心能力是将高层张量计算描述编译为不同硬件后端的可执行代码。TBE 复用了 TVM 的编译基础设施，并将后端替换为昇腾自家的 CCE。
 
 TVM 在算子编译流程中承担三个关键角色：
+
+**表1　TVM组件在TBE DSL中的职责**
 
 | TVM 组件 | 职责 | 在 TBE DSL 中的体现 |
 |:---|:---|:---|
@@ -149,6 +153,8 @@ CCE 的输入是 TVM 产生的优化 IR（中间表示），输出是可在昇�
 
 TBE DSL 的 API 按职责分为三层：
 
+**表2　TBE DSL的API分层**
+
 | 层 | 职责 | 典型 API |
 |:---|:---|:---|
 | **计算描述层** | 定义张量运算的数学逻辑 | `dsl.vadd`, `dsl.vmul`, `dsl.broadcast`, `dsl.conv`, `dsl.matmul` ... |
@@ -160,6 +166,8 @@ TBE DSL 的 API 按职责分为三层：
 #### 声明式 vs 命令式 {#src-book-chapter7-h17}
 
 为了进一步理解 DSL 的定位，这里将其与下一节将要学习的 Ascend C 做个对比：
+
+**表3　TBE DSL与Ascend C的编程方式**
 
 | 维度 | TBE DSL（声明式） | Ascend C（命令式） |
 |:---|:---|:---|
@@ -192,6 +200,8 @@ TBE DSL 的 API 按职责分为三层：
 **算子命名**：算子类型（OpType）采用大驼峰命名"Add"；实现文件名称和函数名称采用小写"add"。
 
 TBE DSL算子的开发流程可以分为四个主要步骤：
+
+**表4　算子开发阶段与对应操作**
 
 | 阶段 | 核心任务 | 关键函数/概念 |
 |:---|:---|:---|
@@ -507,6 +517,8 @@ print(f"CPU time: {t_cpu:.4f}s")
 
 #### 优势 {#src-book-chapter7-h31}
 
+**表5　TBE DSL实现的优势**
+
 | 优势 | 说明 |
 |:---|:---|
 | **开发门槛低** | 使用Python开发，无需深入了解昇腾硬件架构，只需描述数学逻辑 |
@@ -515,6 +527,8 @@ print(f"CPU time: {t_cpu:.4f}s")
 | **快速验证** | 适合算法原型验证和非性能瓶颈算子的快速实现 |
 
 #### 局限 {#src-book-chapter7-h32}
+
+**表6　TBE DSL实现的局限**
 
 | 局限 | 说明 |
 |:---|:---|
@@ -541,6 +555,8 @@ print(f"CPU time: {t_cpu:.4f}s")
 一个算子要在 CANN 框架中被正确注册和调用，首先需要明确它的**原型（Prototype）**。算子原型定义了该算子的完整接口契约，包括：
 
 **输入与输出（Inputs & Outputs）**：每个算子接受若干输入张量，产生若干输出张量。张量的规格包括：
+
+**表7　Ascend C算子原型的组成**
 
 | 要素 | 说明 | 示例 |
 |:---|:---|:---|
@@ -612,6 +628,8 @@ Tiling 的策略是：将输入张量按某个维度切分成多个 **Tile（分
 
 设计 Tiling 策略时，需要确定三个数值：
 
+**表8　Ascend C Tiling参数**
+
 | 参数 | 含义 | 约束 |
 |:---|:---|:---|
 | **Tile Size** | 每次搬入 UB 的数据块大小 | 不能超过 UB 容量；通常需对齐到 32B 或 64B |
@@ -666,6 +684,8 @@ uint32_t offset = block_idx * len_per_core;
 #### 三段式流水线 {#src-book-chapter7-h46}
 
 每个 AI Core 内部的执行流程被抽象为三个连续阶段，这也是 Ascend C Kernel 代码的标准结构：
+
+**表9　Ascend C三段流水线的职责**
 
 | 阶段 | 职责 | 关键操作 |
 |:---|:---|:---|
@@ -796,6 +816,8 @@ Ascend C 内核通过 TBE 框架的 `compile_op` 接口编译，该接口会自�
 ### Ascend C 与 TBE DSL 的对比回顾 {#src-book-chapter7-h51}
 
 经过 Ascend C 的初步体验，我们可以回看第 6.2 节中用 TBE DSL 实现的向量加法：
+
+**表10　Ascend C与TBE DSL的实现取舍**
 
 | 维度 | TBE DSL | Ascend C |
 |:---|:---|:---|

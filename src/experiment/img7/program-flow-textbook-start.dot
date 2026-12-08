@@ -1,0 +1,21 @@
+digraph programflowtextbookstart {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    start [pos="63,217!", label="启动服务进程\n激活 conda 与 CANN", width=1.54, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    pre [pos="191,217!", label="核对注册表和 OM 哈希\n选用已准入模型", width=1.65, height=0.56, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    restore [pos="319,217!", label="恢复 SQLite、FAISS\n和显示状态", width=1.56, height=0.56, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    api [pos="447,217!", label="FastAPI :7860\n接收客户端请求", width=1.56, height=0.56, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    dispatch [pos="447,147!", label="请求类型？", width=1.56, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
+    web [pos="319,147!", label="上传、语义搜索\n见图 7-2（b）", width=1.56, height=0.56, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    display [pos="447,82!", label="显示控制、设备拉图\n见图 7-2（c）", width=1.56, height=0.56, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+
+    start -> pre [pos="e,131.5,217 118.5,217 118.5,217 125.1,217 125.1,217"];
+    pre -> restore [pos="e,263,217 250.5,217 250.5,217 256.6,217 256.6,217"];
+    restore -> api [pos="e,391,217 375,217 375,217 384.6,217 384.6,217"];
+    api -> dispatch [pos="e,447,167.5 447,197 447,197 447,173.9 447,173.9"];
+    dispatch -> web [pos="e,375,147 391,147 391,147 381.4,147 381.4,147"];
+    dispatch -> display [pos="e,447,102 447,126.5 447,126.5 447,108.4 447,108.4"];
+}

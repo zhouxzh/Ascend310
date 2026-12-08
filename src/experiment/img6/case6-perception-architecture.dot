@@ -1,0 +1,19 @@
+digraph case6perceptionarchitecture {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    input [pos="62,219!", label="USB 摄像头\n或测试图片", width=1.5, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    cpu [pos="190,219!", label="CPU\nOpenCV 检测与预处理", width=1.6, height=0.6, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    npu [pos="318,143!", label="昇腾 310B NPU\nResNet18 场景分类", width=1.6, height=0.6, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    ui [pos="446,219!", label="Gradio 界面\n车道线叠加与场景建议", width=1.61, height=0.63, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    lane [pos="316,231!", label="车道线结果", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    tensor [pos="226,154!", label="预处理张量", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    scene [pos="411,154!", label="分类结果", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+
+    input -> cpu [pos="e,132.5,219 116,219 116,219 126.1,219 126.1,219"];
+    cpu -> ui [pos="e,388,219 247.5,219 247.5,219 381.6,219 381.6,219"];
+    cpu -> npu [pos="e,260.5,143 190,197.5 190,197.5 190,143 190,143 190,143 254.1,143 254.1,143"];
+    npu -> ui [pos="e,446,196.5 375.5,143 375.5,143 446,143 446,143 446,143 446,190.1 446,190.1"];
+}

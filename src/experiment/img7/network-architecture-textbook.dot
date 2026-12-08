@@ -1,0 +1,31 @@
+digraph networkarchitecturetextbook {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    phone [pos="60,253!", label="手机浏览器\n上传、搜索、配置", width=1.5, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    touch [pos="190,253!", label="10 寸触摸屏\n图库、控制、设置", width=1.5, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    photo [pos="320,253!", label="PhotoPainter / ESP32\n握手、ETag、content", width=1.69, height=0.5, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    epaper [pos="450,253!", label="微雪 E6\n预留 SPI/GPIO 终端", width=1.5, height=0.5, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    api [pos="190,175!", label="Orange Pi AIpro · 8T\nFastAPI 静态页面和 REST", width=1.76, height=0.58, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    renderer [pos="450,175!", label="按需渲染\nEXIF、cover、JPEG/E6", width=1.69, height=0.58, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    select [pos="60,106!", label="智能选图与语义排序\n日期、天气、标签、历史", width=1.64, height=0.58, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    storage [pos="190,106!", label="SQLite / FAISS\n元数据、索引和显示版本", width=1.67, height=0.58, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    runtime [pos="320,106!", label="PyACL 单锁串行\n编码、相似度检索", width=1.57, height=0.58, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    weather [pos="60,42!", label="Open-Meteo\n定时刷新、保留有效值", width=1.68, height=0.58, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    models [pos="320,42!", label="已准入 OM：MobileCLIP\nChinese-CLIP、ResNet50", width=1.76, height=0.67, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    image [pos="319,187!", label="当前照片", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    title [pos="251,288!", label="客户端、服务与板端推理的连接关系", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+
+    phone -> api [pos="60,235 60,235 60,218 60,218 60,218 190,218 190,218 190,218 190,196 190,196", arrowhead=none];
+    touch -> api [pos="e,190,196 190,235 190,235 190,202.4 190,202.4"];
+    photo -> api [pos="320,235 320,235 320,218 320,218 320,218 190,218 190,218 190,218 190,196 190,196", arrowhead=none];
+    epaper -> renderer [pos="e,450,196 450,235 450,235 450,202.4 450,202.4"];
+    api -> renderer [pos="e,389,175 253.5,175 253.5,175 382.6,175 382.6,175"];
+    api -> storage [pos="e,190,127 190,154 190,154 190,133.4 190,133.4"];
+    api -> select [pos="e,60,127 126.5,175 126.5,175 60,175 60,175 60,175 60,133.4 60,133.4"];
+    select -> weather [pos="s,60,85 e,60,63 60,78.6 60,78.6 60,69.4 60,69.4", dir=both];
+    storage -> runtime [pos="s,250,106 e,263.5,106 254.5,106 254.5,106 259,106 259,106", dir=both];
+    runtime -> models [pos="e,320,66 320,85 320,85 320,72.4 320,72.4"];
+}

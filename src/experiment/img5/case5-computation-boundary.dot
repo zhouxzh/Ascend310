@@ -1,41 +1,42 @@
 digraph Case5ComputationBoundary {
-  graph [rankdir=TB, bgcolor="white", pad="0.16", nodesep="0.24", ranksep="0.38", splines=ortho, fontname="Microsoft YaHei", dpi=160];
-  node [shape=box, style="rounded,filled", fontname="Microsoft YaHei", fontsize=12, color="#374151", fontcolor="#111827", fillcolor="#f8fafc", margin="0.15,0.10"];
-  edge [color="#475569", arrowsize=0.75, penwidth=1.15];
+    // 使用 neato -n2 固定两列的位置，保留成果汇合处的直角走线。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.07, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, width=2.75, height=0.5, margin=0,
+          fontname="Microsoft YaHei", fontsize=12, fillcolor="#E5EFFA", color="#35516A", fontcolor="#172B3D"];
+    edge [color="#41536A", penwidth=0.95, arrowsize=0.65];
 
-  question [shape=oval, label="同一块 Ascend NPU 上运行的模型\n是否都是神经网络？", fillcolor="#f3e8ff", color="#CC79A7"];
-  distinction [label="不是。先区分确定性数值图\n和训练后固定的学习模型。", fillcolor="#fefce8", color="#E69F00"];
+    dft_title [pos="113,283!", width=0, height=0, shape=plaintext, style="", fixedsize=false,
+               fontsize=14, fontcolor="#24537C", label="固定 DFT｜确定性频谱计算"];
+    yolo_title [pos="349,283!", width=0, height=0, shape=plaintext, style="", fixedsize=false,
+                fontsize=14, fontcolor="#18604D", label="YOLO11s｜训练得到的检测网络"];
 
-  subgraph cluster_dft {
-    label="确定性数值分析：不是学习模型";
-    color="#0072B2";
-    fontcolor="#0072B2";
-    style="rounded";
-    hinput [label="Hantek 窗口 [1,2,10000]", fillcolor="#e0f2fe", color="#56B4E9"];
-    hcpu [label="CPU：换算 / 拼窗 / 去直流", fillcolor="#e0f2fe", color="#56B4E9"];
-    hom [label="NPU OM：固定 Hann DFT\nMatMul + 平方 + 求和", fillcolor="#dbeafe", color="#0072B2"];
-    hout [label="线性功率 [1,2,201,1]", fillcolor="#dbeafe", color="#0072B2"];
-  }
+    hantek [pos="113,247!", fillcolor="#EEF2F6", label="Hantek 双通道电压帧"];
+    rtl [pos="349,247!", fillcolor="#EEF2F6", label="RTL-SDR CU8 IQ\n1,048,576 个复样本"];
 
-  subgraph cluster_yolo {
-    label="学习模型：训练后固定的 YOLO11s 参数";
-    color="#009E73";
-    fontcolor="#007A5E";
-    style="rounded";
-    rinput [label="RTL-SDR CU8 IQ\n1,048,576 个复样本", fillcolor="#e0f2fe", color="#56B4E9"];
-    rcpu [label="CPU FFTW：Blackman 时频图\n[1,3,1024,1024]", fillcolor="#e0f2fe", color="#56B4E9"];
-    rom [label="NPU OM：YOLO11s\nBackbone / Neck / Head", fillcolor="#dcfce7", color="#009E73"];
-    rout [label="框参数与评分\noutput0 [1,55,21504]", fillcolor="#dcfce7", color="#009E73"];
-  }
+    prepare_wave [pos="113,198!", label="CPU：换算、拼窗、去直流\n生成 [1,2,10000]"];
+    spectrogram [pos="349,198!", label="CPU：FFTW + Blackman\n时频图 [1,3,1024,1024]"];
 
-  display [label="CPU 显示与存储\n后端、延迟、原始窗口、结果", fillcolor="#fef3c7", color="#E69F00"];
-  boundary [shape=note, label="共同原则：NPU 结果必须来自真实 OM；\n失败时显示 NPU unavailable，不回退伪造结果。", fillcolor="#fefce8", color="#E69F00"];
+    dft [pos="113,149!", fillcolor="#D6E7F8", color="#386492",
+         label="NPU OM：固定 Hann DFT\n矩阵乘法、平方、求和"];
+    yolo [pos="349,149!", fillcolor="#DFF3EA", color="#40745F",
+          label="NPU OM：YOLO11s\n主干、特征融合、检测头"];
 
-  question -> distinction;
-  distinction -> hinput;
-  hinput -> hcpu -> hom -> hout -> display;
-  hout -> rinput [style=invis, weight=20];
-  distinction -> rinput [style=invis, weight=10];
-  rinput -> rcpu -> rom -> rout -> display;
-  display -> boundary;
+    power [pos="113,100!", fillcolor="#EBF3FC", color="#386492",
+           label="输出：线性频谱功率\n[1,2,201,1]"];
+    detections [pos="349,100!", fillcolor="#E9F6EF", color="#40745F",
+                label="输出：框参数与评分\noutput0 [1,55,21504]"];
+
+    display [pos="231,28!", width=3.25, height=0.55, fillcolor="#FFF0CC", color="#937237",
+             label="CPU：显示和存储结果\n记录后端、延迟和原始窗口"];
+
+    hantek -> prepare_wave [pos="e,113,216 113,229 113,229 113,222.5 113,222.5"];
+    prepare_wave -> dft [pos="e,113,167 113,180 113,180 113,173.5 113,173.5"];
+    dft -> power [pos="e,113,118 113,131 113,131 113,124.5 113,124.5"];
+
+    rtl -> spectrogram [pos="e,349,216 349,229 349,229 349,222.5 349,222.5"];
+    spectrogram -> yolo [pos="e,349,167 349,180 349,180 349,173.5 349,173.5"];
+    yolo -> detections [pos="e,349,118 349,131 349,131 349,124.5 349,124.5"];
+
+    power -> display [pos="e,177,47.8 113,82 113,82 113,65 113,65 113,65 177,65 177,65 177,65 177,54.3 177,54.3"];
+    detections -> display [pos="e,285,47.8 349,82 349,82 349,65 349,65 349,65 285,65 285,65 285,65 285,54.3 285,54.3"];
 }

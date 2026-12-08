@@ -1,51 +1,21 @@
-// Render with neato -n2 to keep the three columns on a fixed grid.
-digraph palmprint_live_sequence {
-  graph [
-    layout=neato,
-    fontname="Noto Sans CJK SC",
-    size="7.2,4.2",
-    dpi=160,
-    pad=0.11,
-    splines=line,
-    bgcolor=white
-  ];
-  node [
-    shape=box,
-    fixedsize=true,
-    width=2.52,
-    height=0.74,
-    margin="0.08,0.06",
-    fontname="Noto Sans CJK SC",
-    fontsize=16,
-    style="rounded,filled",
-    fillcolor="#F4F6F8",
-    color="#586779",
-    fontcolor="#17212B"
-  ];
-  edge [
-    fontname="Noto Sans CJK SC",
-    color="#506174",
-    penwidth=1.15,
-    arrowsize=0.72,
-    headclip=false,
-    tailclip=false
-  ];
+digraph palmprintlivesequence {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
 
-  request  [pos="-188,192!", width=2, label="浏览器\n发出分析请求", fillcolor="#EAF2FF"];
-  camera   [pos="188,192!", width=2, label="摄像头\n持续采集图像", fillcolor="#FFF4E5"];
-  queue    [pos="188,126!", width=2, label="先进先出队列\n按采集顺序排队", fillcolor="#FFF4E5"];
-  frame    [pos="0,126!", label="取出队首图像\n为这一帧编号"];
-  analyze  [pos="0,62!", label="用同一帧生成预览\n并完成检测和识别"];
-  response [pos="0,-2!", label="返回预览、框和判定\n附上同一帧编号", fillcolor="#EAF6EE"];
-  display  [pos="-188,-2!", width=2, label="页面更新结果\n再发下一次请求", fillcolor="#EAF2FF"];
+    request [pos="60,202!", label="浏览器分析请求", width=1.5, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    camera [pos="60,129!", label="摄像头持续采集", width=1.5, height=0.5, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    fifo [pos="190,129!", label="先进先出队列\n按采集顺序排队", width=1.5, height=0.5, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    frame [pos="190,202!", label="取出队首图像\n为这一帧编号", width=1.5, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    analyze [pos="320,202!", label="用同一帧生成预览\n完成检测和识别", width=1.5, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    response [pos="450,202!", label="返回预览、框和判定\n附同一帧编号", width=1.58, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    display [pos="450,129!", label="页面更新结果\n再发下一次请求", width=1.5, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
 
-  request_turn [pos="-188,126!", shape=point, width=0, height=0, label="", style=invis];
-
-  request:s -> request_turn [arrowhead=none];
-  request_turn -> frame:w;
-  camera:s -> queue:n;
-  queue:w -> frame:e;
-  frame:s -> analyze:n;
-  analyze:s -> response:n;
-  response:w -> display:e;
+    request -> frame [pos="e,136,202 114,202 114,202 129.6,202 129.6,202"];
+    frame -> analyze [pos="e,266,202 244,202 244,202 259.6,202 259.6,202"];
+    analyze -> response [pos="e,393,202 374,202 374,202 386.6,202 386.6,202"];
+    response -> display [pos="e,450,147 450,184 450,184 450,153.4 450,153.4"];
+    camera -> fifo [pos="e,136,129 114,129 114,129 129.6,129 129.6,129"];
+    fifo -> frame [pos="e,190,184 190,147 190,147 190,177.6 190,177.6"];
 }

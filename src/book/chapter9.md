@@ -47,6 +47,8 @@ ATC、AMCT、PyACL 和 OM 推理相关命令必须在真实 Ascend 310B 开发�
 
 ![模型量化总流程](img9/quantization_workflow.png){#fig:chapter9_quantization_workflow width=62% .center}
 
+*图1　模型量化总流程*
+
 这张图可以按三层来读。第一层是基准建立：从训练后得到的 FP32 ONNX 出发，用 ATC
 分别生成 FP32 OM 和 FP16 OM。FP32 OM 是后续所有比较的精度基准，FP16 OM 则是
 第一个低精度优化对象。这里要先保证转换参数、输入 shape 和预处理口径固定下来，
@@ -73,6 +75,8 @@ INT8。
 因此量化决策应该按图中的顺序进行：
 
 ![量化实验的判断顺序](img9/quantization_decision_order.png){#fig:chapter9_quantization_decision_order width=62% .center}
+
+*图2　量化实验的判断顺序*
 
 第一步是拆解端到端耗时。一个实时应用从摄像头采集到结果显示，中间会经过图片解码、
 CPU 预处理、主机与 NPU 之间的数据拷贝、模型执行、后处理和视频传输等环节。如果
@@ -168,6 +172,8 @@ AMCT 校准和报告写入全部塞进一个大脚本。那样虽然第一次能
 必要的数据，而不是互相知道彼此的实现细节。
 
 ![量化验证代码的职责边界](img9/chapter9_sample_structure.png){#fig:chapter9_sample_structure width=72% .center}
+
+*图3　量化验证代码的职责边界*
 
 最前面的边界是数据读取。它只负责读取图片清单、解析验证标签，并把图片统一转成
 RGB `uint8` 数组。这里不应该做模型推理，也不应该计算 accuracy。这样做的好处是，
@@ -288,6 +294,8 @@ python tools/download_tiny_imagenet.py val --force-download
 
 `tools/download_tiny_imagenet.py` 有两个子命令：
 
+**表1　校准和验证数据的准备命令**
+
 | 子命令 | 默认行为 | 输出清单 |
 |---|---|---|
 | `train` | 每类保存 2 张训练图，共 400 张 PNG | `data/calib_list.txt` |
@@ -339,6 +347,8 @@ input_tensor = image_chw[None, ...]
 
 这段预处理也体现了本章的几个设计取舍：
 
+**表2　统一模型输入的预处理选择**
+
 | 代码选择 | 为什么这样做 |
 |---|---|
 | `load_rgb_frame()` 统一转 RGB | 避免 PNG/JPEG、灰度图、不同解码库造成通道含义不一致 |
@@ -381,6 +391,8 @@ atc \
 ```
 
 几个参数值得单独解释：
+
+**表3　FP32和FP16模型转换参数**
 
 | 参数 | 作用 |
 |---|---|
@@ -461,6 +473,8 @@ max_abs_diff = np.max(np.abs(base_logits - candidate_logits))
 
 本轮 PNG 数据重跑后，FP16 快速验证结果如下：
 
+**表4　FP16与FP32的输出对齐结果**
+
 | 验证内容 | 对比对象 | 样本/次数 | 关键结果 |
 |---|---|---:|---|
 | 输出对齐 | FP32 OM vs FP16 OM | 400 张校准图 | Top1 match 100.00%，Top5 overlap 4.9975/5，mean abs diff 0.000405 |
@@ -485,6 +499,8 @@ python 02_perf_compare.py \
 
 实现时可以让 `measure_model()` 围绕同一个 runner 循环多次，并把一次推理拆成
 下面几个容易理解的阶段：
+
+**表5　推理性能测试的计时阶段**
 
 | 计时阶段 | 含义 |
 |---|---|
@@ -521,6 +537,8 @@ with recorder.time("postprocess"):
 
 本轮 PNG 数据重跑后，FP16 性能结果如下：
 
+**表6　FP32与FP16性能比较**
+
 | 对比 | 结果 |
 |---|---|
 | FP32 end-to-end mean | 4.1116 ms |
@@ -537,6 +555,8 @@ INT8 不能只靠 ATC 参数完成。本章采用 AMCT PTQ 生成 deploy ONNX，
 
 ![INT8 PTQ 量化流程](img9/int8_ptq_pipeline.png){#fig:chapter9_int8_ptq_pipeline width=100% .center}
 
+*图4　INT8 PTQ 量化流程*
+
 ### 为什么选择 `amct_onnx`
 
 AMCT 的全称是 Ascend Model Compression Toolkit，即昇腾模型压缩工具包。它不是
@@ -548,6 +568,8 @@ AMCT 的全称是 Ascend Model Compression Toolkit，即昇腾模型压缩工具
 
 放到代码层面看，`amct_onnx` 提供的是一组 Python API。本章主要用到这些接口：
 
+**表7　ONNX量化所用API**
+
 | API | 在代码中的作用 | 为什么需要它 |
 |---|---|---|
 | `amct.create_quant_config()` | 根据 ONNX 和校准批次数生成量化配置 | 先确定哪些层量化、使用什么量化策略 |
@@ -557,6 +579,8 @@ AMCT 的全称是 Ascend Model Compression Toolkit，即昇腾模型压缩工具
 
 本章选择 `amct_onnx`，不是因为 PyTorch 路线不存在，而是因为本案例的工程条件
 更适合 ONNX 路线：
+
+**表8　ONNX与PyTorch量化路线对照**
 
 | 选择点 | `amct_onnx` 路线 | `amct_pytorch` 路线 |
 |---|---|---|
@@ -622,6 +646,8 @@ parser.add_argument("--activation-offset", action=argparse.BooleanOptionalAction
 ```
 
 这些参数看似普通，但每一个都对应一个教学目的：
+
+**表9　生成量化配置的参数**
 
 | 参数 | 为什么要这样写 |
 |---|---|
@@ -802,6 +828,8 @@ python 02_perf_compare.py \
 
 本轮 INT8 快速验证结果如下：
 
+**表10　INT8快速验证结果**
+
 | 验证内容 | 对比对象 | 样本/次数 | 关键结果 |
 |---|---|---:|---|
 | 输出对齐 | FP32 OM vs INT8 OM | 400 张校准图 | Top1 match 99.75%，Top5 overlap 4.9075/5，mean abs diff 0.016629 |
@@ -824,6 +852,8 @@ OM，并用同一份 `data/val_list.txt` 计算 Top1/Top5。
 
 ![完整验证集横向对比流程](img9/accuracy_compare_flow.png){#fig:chapter9_accuracy_compare_flow width=90% .center}
 
+*图5　完整验证集横向对比流程*
+
 完整验证程序的核心函数可以命名为 `evaluate_accuracy()`，实现时按下面顺序组织：
 
 1. 解析 `--om-models` 和 `--labels`，默认就是 FP32、FP16、INT8 三个 OM。
@@ -841,6 +871,8 @@ OM，并用同一份 `data/val_list.txt` 计算 Top1/Top5。
 
 报告主要看：
 
+**表11　完整验证所用精度指标**
+
 | 指标 | 含义 |
 |---|---|
 | Top1 / Top5 | 当前模型相对验证集真实标签的分类精度 |
@@ -850,6 +882,8 @@ OM，并用同一份 `data/val_list.txt` 计算 Top1/Top5。
 报告中，平均推理耗时和 95% 分位耗时分别保存为 `mean_ms` 和 `p95_ms` 字段。
 
 常用参数如下：
+
+**表12　完整验证脚本的参数**
 
 | 参数 | 教学用途 |
 |---|---|
@@ -869,6 +903,9 @@ python 05_validate_accuracy.py --samples 200
 但正式结论应使用完整验证集。本轮 PNG 数据重跑后的结果如下：
 
 <!-- CH8_ACCURACY_TABLE_START -->
+
+**表13　三个OM模型的分类精度**
+
 | 模型 | Top1 | Top5 | Top1 相对 FP32 | Top5 相对 FP32 |
 | --- | --- | --- | --- | --- |
 | FP32 OM | 62.43% | 82.68% | 0.00 pp | 0.00 pp |
@@ -876,6 +913,8 @@ python 05_validate_accuracy.py --samples 200
 | INT8 OM | 62.44% | 82.67% | +0.01 pp | -0.01 pp |
 
 耗时与加速比见下表。
+
+**表14　三个OM模型的推理时延**
 
 | 模型 | 平均推理耗时/ms | 95% 分位耗时/ms | 平均加速比 |
 | --- | --- | --- | --- |
@@ -911,6 +950,8 @@ sweep 程序会为每个样本数单独执行图中的流程：
 
 ![校准样本数 sweep 流程](img9/calibration_sweep_flow.png){#fig:chapter9_calibration_sweep_flow width=100% .center}
 
+*图6　校准样本数 sweep 流程*
+
 这里故意让 shell 只做实验编排，不在 shell 里嵌入 Python 逻辑。每个 sweep 点
 都必须完整经历下面六步：
 
@@ -923,12 +964,16 @@ sweep 程序会为每个样本数单独执行图中的流程：
 
 `calibration_sweep_helper.py` 里有两个子命令：
 
+**表15　校准图片数量扫描命令**
+
 | 子命令 | 作用 |
 |---|---|
 | `make-subset` | 用固定随机种子打乱 `calib_list.txt`，取前 N 张，保证实验可复现 |
 | `append-summary` | 从每个 `accuracy_compare.json` 中提取 Top1/Top5 和 INT8 推理耗时，写入 CSV |
 
 常用环境变量如下：
+
+**表16　校准实验的环境变量**
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
@@ -940,6 +985,8 @@ sweep 程序会为每个样本数单独执行图中的流程：
 
 `summary.csv` 中最关键的列是：
 
+**表17　校准实验结果字段**
+
 | 列 | 含义 |
 |---|---|
 | `calibration_samples` | 当前 INT8 模型使用的校准图片数量 |
@@ -950,6 +997,9 @@ sweep 程序会为每个样本数单独执行图中的流程：
 本轮 sweep 结果如下：
 
 <!-- CH8_SWEEP_TABLE_START -->
+
+**表18　不同校准图片数量的精度和时延**
+
 | 校准图片数 | INT8 Top1 | INT8 Top5 | Top1 相对 FP32 | Top5 相对 FP32 | 平均推理耗时/ms | 95% 分位耗时/ms |
 |---:|---:|---:|---:|---:|---:|---:|
 | 20 | 62.44% | 82.73% | +0.01 pp | +0.05 pp | 1.4977 | 1.5195 |
@@ -981,7 +1031,11 @@ ONNX 和 OM 中。
 
 ![第9章结果文件结构](img9/chapter9_outputs.png){#fig:chapter9_outputs width=88% .center}
 
+*图7　第9章结果文件结构*
+
 本章参考实现中，报告设计遵循下面的原则：
+
+**表19　量化实验报告的记录项**
 
 | 报告内容 | 编写原因 |
 |---|---|
@@ -993,6 +1047,8 @@ ONNX 和 OM 中。
 | 每个 sweep 点保留独立 JSON | 当某个点异常时，可以回到原始报告排查 |
 
 常见失败模式如下：
+
+**表20　量化常见故障排查**
 
 | 现象 | 可能原因 | 处理建议 |
 |---|---|---|
@@ -1008,6 +1064,8 @@ ONNX 和 OM 中。
 <!-- pdf-page-break -->
 
 ![量化失败时的回退检查顺序](img9/quantization_debug_order.png){#fig:chapter9_quantization_debug_order width=30% .center}
+
+*图8　量化失败时的回退检查顺序*
 
 ## 小结 {#src-book-chapter9-h14}
 

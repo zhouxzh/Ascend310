@@ -1,0 +1,25 @@
+digraph Case3runtimeboundary {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    edit [pos="64,222!", label="Python / TypeScript\n编辑与本地测试", width=1.57, height=0.61, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    download [pos="191,222!", label="固定 revision 下载\n核对来源与 SHA-256", width=1.61, height=0.61, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    check [pos="318,222!", label="ONNX checker\n核对输入输出规格", width=1.57, height=0.61, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    web [pos="445,222!", label="构建 WebUI\n输出 webui/dist", width=1.57, height=0.61, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    device [pos="64,121!", label="PulseAudio 与 MIDI\n板端设备与真实听音", width=1.57, height=0.61, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    runtime [pos="191,121!", label="PyACL 运行 OM\nCPU 完成音频 DSP", width=1.6, height=0.61, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    atc [pos="318,121!", label="板端 CANN / ATC\n验证 OM 精度与耗时", width=1.61, height=0.61, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    serve [pos="445,121!", label="FastAPI :8765\n发布静态界面和接口", width=1.61, height=0.61, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    lab [pos="254,263!", label="开发电脑：准备源码、模型与界面", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    boardTitle [pos="254,67!", label="Ascend 310B：转换、推理与实体音频", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    stage [pos="335,171!", label="已校验 ONNX", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    swap [pos="464,171!", label="原子发布", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+
+    download -> check [pos="e,261.5,222 249,222 249,222 255.1,222 255.1,222"];
+    check -> atc [pos="e,318,143 318,200 318,200 318,149.4 318,149.4"];
+    atc -> runtime [pos="e,248.5,121 260,121 260,121 254.9,121 254.9,121"];
+    runtime -> device [pos="s,133.5,121 e,120.5,121 129.3,121 129.3,121 124.7,121 124.7,121", dir=both];
+    web -> serve [pos="e,445,143 445,200 445,200 445,149.4 445,149.4"];
+}

@@ -41,6 +41,8 @@ DVPP 接收来自 **DDR 内存** 的数据，处理后写回 DDR。CPU 侧的工
 
 ### 子模块概览 {#dvpp-modules}
 
+**表1　DVPP子模块与输入输出格式**
+
 | 模块 | 全称 | 功能 | 输入格式 | 输出格式 | 本教程章节 |
 |------|------|------|---------|---------|------|
 | **VENC** | Video Encoder | 视频编码 | NV12 原始帧 | H.264 / H.265 码流 | [VENC](#venc) |
@@ -70,6 +72,8 @@ H.264（也叫 AVC）是目前全球使用最广泛的视频编码标准。核�
 
 编码后的每一帧按类型分为：
 
+**表2　视频帧类型及其依赖关系**
+
 | 帧类型 | 全称 | 大小 | 依赖 | 说明 |
 |--------|------|------|------|------|
 | **I 帧** (IDR) | Instantaneous Decoder Refresh | 最大（~80KB@480p） | 无 | 独立解码，不依赖任何其他帧 |
@@ -85,6 +89,8 @@ H.264（也叫 AVC）是目前全球使用最广泛的视频编码标准。核�
 **什么是 H.265**
 
 H.265（也叫 HEVC）是 H.264 的下一代标准，核心目标：**相同画质下码率减半**。
+
+**表3　H.264与H.265的编码特性**
 
 | 特性 | H.264 | H.265 |
 |------|-------|-------|
@@ -121,6 +127,8 @@ VENC 和 VDEC 都采用**通道（Channel）**模型。通道是 DVPP 硬件资�
 
 **DVPP 内部有两种不同的通道模型**：
 
+**表4　DVPP两类通道对照**
+
 | | VENC / VDEC 专用通道 | VPC / JPEG 通用通道 |
 |---|---|---|
 | 创建 API | `venc_create_channel()` / `vdec_create_channel()` | `dvpp_create_channel()`（无需设置 mode） |
@@ -143,6 +151,8 @@ DVPP 是**异步**的：发送工作请求后立即返回，结果通过**回调
 
 **VENC vs VDEC 回调的关键差异**：
 
+**表5　VENC与VDEC的回调对照**
+
 | | VENC 回调 | VDEC 回调 |
 |---|---|---|
 | 参数顺序 | `(输入_pic_desc, 输出_stream_desc)` | `(输入_stream_desc, 输出_pic_desc)` |
@@ -161,6 +171,8 @@ DVPP 是**异步**的：发送工作请求后立即返回，结果通过**回调
 
 DVPP 有两套内存系统，必须正确区分：
 
+**表6　DVPP内存分配与释放**
+
 | 操作 | 分配位置 | 访问方式 | 用途 | 释放 |
 |-----|---------|---------|------|------|
 | `dvpp_malloc(大小)` | **设备端**（NPU 片内或 DDR） | 不能被 CPU 直接读写 | DVPP 硬件访问的输入/输出缓冲区 | `dvpp_free(ptr)` |
@@ -169,6 +181,8 @@ DVPP 有两套内存系统，必须正确区分：
 数据搬运方向：`memcpy(设备内存, 主机数据, 大小)` — 主机->设备（发送数据给 DVPP）；`memcpy(主机内存, 设备数据, 大小)` — 设备->主机（取回结果）。
 
 **常见内存错误**：
+
+**表7　DVPP内存管理错误排查**
 
 | 错误 | 现象 | 原因 |
 |------|------|------|
@@ -183,6 +197,8 @@ DVPP 使用两种描述符来描述输入/输出数据：
 
 - **pic_desc（图片描述符）**：描述一帧图像（NV12 / RGB 等），包含数据指针、大小、格式、宽高、stride。VDEC 专用字段：`ret_code`（0=解码成功，非0=失败）。
 - **stream_desc（码流描述符）**：描述一段压缩码流（H.264 / H.265 / JPEG），包含数据指针和大小。
+
+**表8　DVPP输入输出描述符与回调参数**
 
 | 子模块 | 输入描述符 | 输出描述符 | 回调参数顺序 |
 |--------|----------|----------|------------|
@@ -201,6 +217,8 @@ NV12（也叫 YUV420SP）是 DVPP 所有图像相关模块的首选像素格式�
 
 **与其他 YUV 格式的区别**：
 
+**表9　DVPP常用像素格式**
+
 | 格式 | 全称 | 内存布局 | DVPP 支持 |
 |------|------|---------|----------|
 | **NV12** | YUV420SP | Y 平面 + UV 交错平面 | VENC / VDEC / VPC / JPEGE |
@@ -213,6 +231,8 @@ NV12（也叫 YUV420SP）是 DVPP 所有图像相关模块的首选像素格式�
 ### DVPP V1 与 himpi V2 — 两套 API 体系 {#src-book-chapter6-h6}
 
 CANN 为 Ascend 310B 提供了两套不同的媒体处理 API：
+
+**表10　DVPP V1与himpi V2接口对照**
 
 | | DVPP V1 (`acl.media`) | himpi V2 (`acl.himpi`) |
 |---|---|---|
@@ -271,6 +291,8 @@ CANN（Compute Architecture for Neural Networks）是华为昇腾芯片的全栈
 
 ![CANN/ACL 与 DVPP 的调用层次](img6/cann_acl_dvpp_stack.png){#fig:cann_acl_dvpp_stack width=50% .center}
 
+*图1　CANN/ACL 与 DVPP 的调用层次*
+
 - **ACL**（Ascend Computing Language）：CANN 的核心编程接口，提供设备管理、内存管理、媒体处理等 API
 - **DVPP**（Digital Vision Pre-Processing）：数字视觉预处理模块，包含 VENC（编码）、VDEC（解码）、VPC（图像处理）、JPEG 编解码等
 - **acl.media**：Python 侧对 DVPP 的封装
@@ -291,6 +313,8 @@ VENC 的输入格式必须是 **NV12**（YUV420SP）。详见 [NV12 格式](#nv1
 #### 编码流程（端到端） {#src-book-chapter6-h14}
 
 ![VENC 编码端到端流程](img6/venc_encode_flow.png){#fig:venc_encode_flow width=100% .center}
+
+*图2　VENC 编码端到端流程*
 
 ---
 
@@ -320,6 +344,8 @@ VENC 的输入格式必须是 **NV12**（YUV420SP）。详见 [NV12 格式](#nv1
 `20241128` 的旧版系统镜像，并保留该镜像配套的旧版固件；然后在此基础上将
 CANN 7.0 升级到 **CANN 8.0 或更高版本**。当前 WebRTC 已验证的两组软件
 组合如下；两组测试使用相同的 `20241128` 系统和配套旧版固件，性能结果一致：
+
+**表11　Orange Pi AI Pro系统、固件与VENC验证结果**
 
 | 系统/固件 | CANN 升级路径 | WebRTC H.264 VENC | 性能结论 |
 | --- | --- | --- | --- |
@@ -374,6 +400,10 @@ assert ret == 0
 通道模型详见 [通道模型](#channel-model)，这里只列出 VENC 特有的 API：
 
 ![VENC 通道输入输出模型](img6/venc_channel_model.png){#fig:venc_channel_model width=100% .center}
+
+*图3　VENC 通道输入输出模型*
+
+**表12　VENC通道相关函数**
 
 | 函数 | 用途 |
 |------|------|
@@ -561,6 +591,8 @@ npu-smi info: Health = Alarm
 三个可独立运行的脚本位于 [`samples/chapter6/`](https://github.com/zhouxzh/Ascend310/tree/master/samples/chapter6/)，建议按顺序阅读理解。
 
 #### 概览 {#src-book-chapter6-h34}
+
+**表13　VENC样例文件和学习内容**
 
 | 文件 | 学习内容 | 运行时间 |
 |------|----------|----------|
@@ -775,6 +807,8 @@ for w, h in RESOLUTIONS:
 
 **(6) 本文件与 `venc_minimal.py` 的关系**
 
+**表14　最小VENC样例与基准程序对照**
+
 | | `venc_minimal.py` | `bench_venc.py` |
 |---|---|---|
 | 目的 | 教学——展示每个 API 调用 | 基准——评估性能 |
@@ -869,7 +903,7 @@ class CannH264Encoder(H264Encoder):
 
 #### 结果解读 {#src-book-chapter6-h44}
 
-**H.264 Baseline**
+**表15　H.264 Baseline编码实测**
 
 | 分辨率 | VENC fps | CPU 单线程 | CPU 多线程 | vs 单线程 | vs 多线程 |
 |--------|----------|-------------|-------------|----------|----------|
@@ -879,7 +913,7 @@ class CannH264Encoder(H264Encoder):
 | 2560×1440 | 21 | 7 | 11 | **3.13x** | **1.94x** |
 | 3840×2160 | 16 | 4 | 7 | **4.27x** | **2.23x** |
 
-**H.265 Main**
+**表16　H.265 Main编码实测**
 
 | 分辨率 | VENC fps | CPU 单线程 | CPU 多线程 | vs 单线程 | vs 多线程 |
 |--------|----------|-------------|-------------|----------|----------|
@@ -898,6 +932,8 @@ class CannH264Encoder(H264Encoder):
 **与 VDEC 的对比**
 
 VENC 和 VDEC 在 Ascend 310B4 上的表现模式不同：
+
+**表17　VENC与VDEC的处理差异**
 
 | 对比维度 | VENC（编码） | VDEC（解码） |
 |----------|------------|------------|
@@ -923,7 +959,7 @@ VENC 和 VDEC 在 Ascend 310B4 上的表现模式不同：
   - 4K: 单路约 15fps，不满足 30fps；仍明显快于 CPU，适合低帧率录制或离线转码
 - **否**（离线/批处理）-> CPU 可考虑，但 VENC 通常仍快 2×~7×，尤其 H.265 收益更大
 
-**典型场景推荐**
+**表18　VENC典型场景推荐**
 
 | 场景 | 推荐方案 | 理由 |
 |------|---------|------|
@@ -938,6 +974,8 @@ VENC 和 VDEC 在 Ascend 310B4 上的表现模式不同：
 **多路并发估算**
 
 以 1080p@30fps 为目标帧率：
+
+**表19　不同编码器的帧率与并发估算**
 
 | 编码器 | 单路 fps | 最多支持路数 | CPU 剩余 |
 |--------|---------|-------------|---------|
@@ -1006,6 +1044,8 @@ python samples/chapter6/venc/bench_venc.py
 
 #### VENC 通道参数 {#venc-params}
 
+**表20　VENC通道参数及推荐值**
+
 | 参数 | 函数 | 默认 | 推荐值 |
 |------|------|------|--------|
 | 编码类型 | `venc_set_channel_desc_entype` | — | 1 (H264) |
@@ -1039,6 +1079,8 @@ python samples/chapter6/venc/bench_venc.py
 
 ![VDEC 通道输入输出模型](img6/vdec_channel_model.png){#fig:vdec_channel_model width=100% .center}
 
+*图4　VDEC 通道输入输出模型*
+
 #### H.264 与 H.265 基础 {#src-book-chapter6-h51}
 
 H.264/H.265 的帧类型（I/P/B）、GOP、NAL 单元、Annex-B 格式等编解码理论知识，详见 [H.264/H.265 基础](#h264-h265-basics)。本文的 VDEC API 示例和基准脚本都覆盖 **H.264 Baseline** 与 **H.265 Main**，便于直接对照两种 codec 的 `entype` 和码流差异。
@@ -1046,6 +1088,8 @@ H.264/H.265 的帧类型（I/P/B）、GOP、NAL 单元、Annex-B 格式等编解
 VDEC 对输入码流只有一个硬性要求：必须是 **Annex-B 格式**（带 `0x00000001` 起始码的 NAL 单元序列）。H.264 首帧必须包含 SPS + PPS + IDR；H.265 首帧必须包含 VPS + SPS + PPS + IDR。
 
 #### 典型应用场景 {#src-book-chapter6-h52}
+
+**表21　VDEC典型应用的数据流**
 
 | 场景 | 数据流 |
 |------|--------|
@@ -1066,7 +1110,7 @@ VDEC: H.264/H.265 码流 -> [硬件解码] -> NV12
 
 以下基于 CANN 8.3.RC1 + Ascend 310B4 实测和驱动常量定义。
 
-**支持的编码类型**
+**表22　VDEC支持的编码类型**
 
 | 编码格式 | Profile | `entype` 值 | 实测 |
 |----------|---------|-------------|------|
@@ -1080,7 +1124,7 @@ VDEC: H.264/H.265 码流 -> [硬件解码] -> NV12
 > 例如：用 Baseline 码流 + `entype=H265_MAIN` 虽然不会报错，
 > 但解码结果会是花屏或黑帧（编码标准不匹配）。
 
-**支持的输出像素格式**
+**表23　VDEC支持的输出像素格式**
 
 | 格式 | `out_pic_format` 值 | 位深 | 说明 |
 |------|---------------------|------|------|
@@ -1097,7 +1141,7 @@ VDEC: H.264/H.265 码流 -> [硬件解码] -> NV12
 > 位深 10-bit 理论上支持（`vdec_set_channel_desc_bit_depth`），
 > 但 310B4 驱动在 10-bit 下的实际表现未经充分验证。
 
-**分辨率和帧率约束**
+**表24　VDEC分辨率和帧率约束**
 
 | 约束项 | 值 | 说明 |
 |--------|-----|------|
@@ -1111,7 +1155,7 @@ VDEC: H.264/H.265 码流 -> [硬件解码] -> NV12
 > 实际可解码的最大分辨率受设备内存和码率限制。
 > 310B4 配备 16GB 内存，单路 4K@30fps 解码无压力。
 
-**输入码流约束**
+**表25　VDEC输入码流约束**
 
 | 约束项 | 说明 |
 |--------|------|
@@ -1121,7 +1165,7 @@ VDEC: H.264/H.265 码流 -> [硬件解码] -> NV12
 | 单次输入上限 | 取决于码流参数，超过约 256KB 可能被 VDEC 丢弃 |
 | 帧边界 | 每次 `vdec_send_frame` 应发送完整的一帧（含所有 NAL 单元） |
 
-**H.264 Level 与典型应用**
+**表26　H.264 Level与典型应用**
 
 | Level | 最大宏块数 | 典型分辨率@帧率 | 最大码率 |
 |-------|-----------|----------------|---------|
@@ -1141,6 +1185,8 @@ VDEC: H.264/H.265 码流 -> [硬件解码] -> NV12
 ### VDEC 与 VENC 的关键区别 {#src-book-chapter6-h55}
 
 VDEC 与 VENC 的关键区别如下表所示（同时参考 [子模块概览](#dvpp-modules) 获取完整的子模块间对比）：
+
+**表27　VDEC与VENC的接口和执行差异**
 
 | 特性 | VENC | VDEC |
 |------|------|------|
@@ -1188,6 +1234,8 @@ def vdec_callback(input_stream_desc, output_pic_desc, user_data):
 - VDEC 回调需要销毁 **两个**描述符（VENC 只销毁输入）
 
 #### ret_code 错误码 {#src-book-chapter6-h59}
+
+**表28　VDEC回调返回码**
 
 | ret_code | 含义 |
 |----------|------|
@@ -1426,7 +1474,7 @@ Baseline 是 WebRTC 强制要求的最低档次，且 VDEC `entype=1` 正好对�
    1080p 领先 43%。切换到 GOP=30 后，H.264 VDEC 在 <=1080p 全面落后于 CPU。
    **全 I 帧测试的不是真实场景，测试结果不可用于工程决策。**
 
-**I 帧比例如何影响性能**
+**表29　I帧比例对解码速度的影响**
 
 | 测试模式 | 480p VDEC | 480p CPU | 1080p VDEC | 1080p CPU | 拐点 |
 |----------|----------|---------|-----------|---------|------|
@@ -1439,7 +1487,7 @@ Baseline 是 WebRTC 强制要求的最低档次，且 VDEC `entype=1` 正好对�
 - 原因：全 I 帧模式下每帧数据量大（~80KB），连续发送大包让 VDEC 硬件始终处于忙碌状态，调度开销被隐藏
 - 混合流下每帧只有 ~8KB（P 帧），VDEC 处理太快反而暴露了 Python 回调调度的固定瓶颈
 
-**帧类型与性能特性**
+**表30　视频帧类型与解码开销**
 
 | 帧类型 | 每帧大小 (480p) | 解码方式 | VDEC 表现 | CPU 表现 |
 |--------|---------------|---------|----------|---------|
@@ -1622,6 +1670,8 @@ CPU 解码对比单线程（`thread_count=1`）和多线程（`thread_count=0`�
 
 简化后的 `bench_vdec.py` 只打印帧率，不再打印耗时分解。若按 `1000 / fps` 反推，H.264 低分辨率路径仍能看到明显的固定开销：
 
+**表31　按帧率反推的VDEC单帧耗时**
+
 | 编码 | 640×480 | 1280×720 | 1920×1080 | 2560×1440 | 3840×2160 |
 |------|---------|----------|-----------|-----------|-----------|
 | H.264 VDEC | 59.2ms | 59.5ms | 60.6ms | 7.5ms | 14.0ms |
@@ -1634,7 +1684,7 @@ CPU 解码对比单线程（`thread_count=1`）和多线程（`thread_count=0`�
 
 #### 拐点分析 {#src-book-chapter6-h78}
 
-**H.264 Baseline**
+**表32　H.264 Baseline解码实测**
 
 | 分辨率 | VDEC fps | CPU 单线程 | CPU 多线程 | vs 单线程 | vs 多线程 |
 |--------|----------|-------------|-------------|----------|----------|
@@ -1644,7 +1694,7 @@ CPU 解码对比单线程（`thread_count=1`）和多线程（`thread_count=0`�
 | 2560×1440 | 134 | 76 | 189 | **1.76x** | 0.71x |
 | 3840×2160 | 71 | 35 | 89 | **2.03x** | 0.80x |
 
-**H.265 Main**
+**表33　H.265 Main解码实测**
 
 | 分辨率 | VDEC fps | CPU 单线程 | CPU 多线程 | vs 单线程 | vs 多线程 |
 |--------|----------|-------------|-------------|----------|----------|
@@ -1677,6 +1727,8 @@ H.265 路径不同：VDEC 在 480p 已经领先单线程 CPU，在 720p 以上�
 
 #### 适用场景速查 {#src-book-chapter6-h80}
 
+**表34　按分辨率与并发量选择解码方式**
+
 | 分辨率 | 单路实时 | 多路并发（>=4 路） | 转码管道 |
 |--------|---------|-----------------|---------|
 | H.264 <= 1080p | CPU 推荐 | CPU 可选 | CPU 推荐 |
@@ -1705,6 +1757,8 @@ python samples/chapter6/vdec/vdec_minimal.py
 
 #### VDEC 通道参数 {#vdec-params}
 
+**表35　VDEC通道参数示例**
+
 | 参数 | 函数 | 示例 |
 |------|------|------|
 | 通道 ID | `vdec_set_channel_desc_channel_id` | 0 |
@@ -1728,6 +1782,8 @@ python samples/chapter6/vdec/vdec_minimal.py
 
 **VPC**（Video Pre-Processing Core）是 DVPP 中的硬件图像处理模块。它提供三大功能：
 
+**表36　VPC常用功能及应用**
+
 | 功能 | 说明 | 典型场景 |
 |------|------|---------|
 | **Resize** | 图像缩放（多种插值算法） | 1080p -> 720p 下采样 |
@@ -1749,6 +1805,8 @@ USB Camera YUYV -> [VPC CSC] -> NV12 -> [VENC] -> H.264 -> WebRTC
 
 #### 硬件能力规格（Ascend 310B4） {#src-book-chapter6-h86}
 
+**表37　310B4的VPC规格**
+
 | 约束项 | 值 |
 |--------|-----|
 | 输入分辨率范围 | 10×6 ~ 8192×8192 |
@@ -1763,6 +1821,8 @@ USB Camera YUYV -> [VPC CSC] -> NV12 -> [VENC] -> H.264 -> WebRTC
 ### VPC 与 VENC/VDEC 的关键区别 {#src-book-chapter6-h87}
 
 VPC 使用的是 **通用 DVPP 通道模型**，与 VENC/VDEC 的专用通道有本质差异：
+
+**表38　VPC与VENC及VDEC的区别**
 
 | 维度 | VENC / VDEC | VPC |
 |------|------------|-----|
@@ -1968,6 +2028,8 @@ acl.rt.destroy_stream(stream)
 
 #### VPC 样例文件对应关系 {#src-book-chapter6-h100}
 
+**表39　VPC样例文件与角色**
+
 | 文件 | 角色 |
 |------|------|
 | `vpc_minimal.py` | 学习用途——直接调用 `acl.media` API，理解底层机制 |
@@ -1987,6 +2049,8 @@ acl.rt.destroy_stream(stream)
 
 VPC Resize 与 VENC 不同——**不是所有分辨率都远超 CPU**。VPC 与 CPU 在低分辨率下互有胜负（720p VPC 赢，1080p CPU 赢），这是 Stream 同步的固定开销与硬件加速之间的拉锯：
 
+**表40　VPC与CPU的处理帧率**
+
 | 分辨率 | 像素数 | VPC fps | CPU fps | 加速比 | 推荐 |
 |--------|--------|---------|---------|--------|------|
 | 640×480 | 0.3M | **761** | **1521** | **0.50x** | CPU |
@@ -1997,7 +2061,7 @@ VPC Resize 与 VENC 不同——**不是所有分辨率都远超 CPU**。VPC 与
 
 **从 2K（2560×1440）开始 VPC 稳定领先**（1.6×~2.1×）。低分辨率下互有胜负——VPC 的固定调度开销（dvpp_malloc + memcpy + Stream 同步）在小帧上无法稳定被硬件加速摊薄，720p 虽 VPC 略快但优势微弱（1.19×），1080p 反而 CPU 略快（0.94×）。
 
-**VPC vs VENC vs VDEC 性能模式对比**
+**表41　VPC、VENC与VDEC性能对照**
 
 | 模块 | 低分辨率（<=1080p） | 高分辨率（>=2K） | 瓶颈 |
 |------|-------------------|----------------|------|
@@ -2082,6 +2146,8 @@ acl.media.dvpp_set_roi_config(crop_area, left, right, top, bottom)
 
 #### 典型场景 {#src-book-chapter6-h111}
 
+**表42　VPC场景与实现建议**
+
 | 场景 | 推荐方案 | 理由 |
 |------|---------|------|
 | USB 摄像头 -> WebRTC | CPU CSC + VPC resize | CSC 走 CPU，resize 卸载到 VPC |
@@ -2111,7 +2177,7 @@ python samples/chapter6/vpc/bench_vpc.py
 
 #### VPC 参数速查 {#src-book-chapter6-h114}
 
-**VPC 通道创建**
+**表43　VPC通道创建**
 
 | 参数 | API | 值 |
 |------|-----|-----|
@@ -2119,7 +2185,7 @@ python samples/chapter6/vpc/bench_vpc.py
 | 创建通道 | `dvpp_create_channel(ch_desc)` | ret=0 |
 | 创建 Stream | `acl.rt.create_stream()` | ret=0 |
 
-**VPC 操作 API**
+**表44　VPC操作接口及310B支持情况**
 
 | 操作 | API | 310B 支持 |
 |------|-----|----------|
@@ -2151,6 +2217,8 @@ JPEGD (JPEG Decoder):  JPEG 码流 -> [硬件解码] -> NV12
 
 VENC 输出 H.264 码流，但 JPEGE 输出的是**独立的 JPEG 图片**——两者有本质不同：
 
+**表45　JPEGE与VENC的编码任务对照**
+
 | | JPEGE | VENC |
 |---|---|---|
 | 输出格式 | JPEG 单帧图片 | H.264 / H.265 视频码流 |
@@ -2160,6 +2228,8 @@ VENC 输出 H.264 码流，但 JPEGE 输出的是**独立的 JPEG 图片**——
 | 用途 | 截图、快照、缩略图 | 实时视频传输 |
 
 #### JPEG 编解码硬件规格（Ascend 310B4） {#src-book-chapter6-h117}
+
+**表46　310B4的JPEG编解码规格**
 
 | | JPEGE | JPEGD |
 |---|---|---|
@@ -2174,6 +2244,8 @@ VENC 输出 H.264 码流，但 JPEGE 输出的是**独立的 JPEG 图片**——
 ### 与 VENC/VDEC/VPC 的关键区别 {#src-book-chapter6-h118}
 
 JPEGE/JPEGD 使用与 VPC 相同的**通用 dvpp 通道 + Stream 同步**模型：
+
+**表47　JPEG处理与视频编解码及VPC对照**
 
 | 维度 | VENC/VDEC | JPEGE/JPEGD |
 |------|-----------|------------|
@@ -2393,6 +2465,8 @@ JPEGD OK  2097152 bytes JPEG -> 640x480 NV12  size=460800
 
 #### JPEG 样例文件对应关系 {#src-book-chapter6-h136}
 
+**表48　JPEG样例文件与角色**
+
 | 文件 | 角色 |
 |------|------|
 | `jpeg_minimal.py` | 学习用途——裸 API 编解码闭环 |
@@ -2400,6 +2474,8 @@ JPEGD OK  2097152 bytes JPEG -> 640x480 NV12  size=460800
 ---
 
 ### JPEG 应用场景推荐 {#src-book-chapter6-h137}
+
+**表49　JPEG应用场景推荐**
 
 | 场景 | 推荐方案 |
 |------|---------|
@@ -2449,7 +2525,7 @@ WebRTC NV12 帧 -> VPC resize(320×240) -> JPEGE(quality=80) -> JPEG 文件
 
 #### WebRTC 推流参数速查 {#src-book-chapter6-h144}
 
-**JPEGE 编码流程**
+**表50　JPEGE编码步骤与接口**
 
 | 步骤 | API | 说明 |
 |------|-----|------|
@@ -2459,7 +2535,7 @@ WebRTC NV12 帧 -> VPC resize(320×240) -> JPEGE(quality=80) -> JPEG 文件
 | 异步编码 | `dvpp_jpeg_encode_async(ch, pic, buf, size_ptr, cfg, stream)` | — |
 | 同步等待 | `acl.rt.synchronize_stream(stream)` | — |
 
-**JPEGD 解码流程**
+**表51　JPEGD解码步骤与接口**
 
 | 步骤 | API | 说明 |
 |------|-----|------|
@@ -2493,6 +2569,8 @@ Ascend 310B frame source -> AscendVideoTrack -> aiortc encoder -> RTP/WebRTC -> 
 ```
 
 项目支持三条视频源路径和两种编码格式：
+
+**表52　WebRTC样例的运行模式与编码路径**
 
 | 运行方式 | MJPEG 解码 | 帧格式 | 编码器 | 用途 |
 |---------|------------|--------|--------|------|
@@ -2634,6 +2712,8 @@ H.265 不能复用 H.264 的 RTP 分包格式。`webrtc_app/hevc.py` 单独实�
 H.264 VENC，不是 CPU 编码；但测试分辨率为 640×480、持续 5 秒，不能替代
 1080p60 的完整性能测试。
 
+**表53　WebRTC样例1080p实际帧率**
+
 | 模式 | 路径 | Track FPS | 瓶颈分析 |
 |------|------|-----------|---------|
 | 纯 CPU | `V4L2 MJPEG -> CPU JPEG decode -> RGB -> libx264` | 约 `15 fps` | CPU JPEG 解码单帧约 `20~32ms`，无法支撑 60fps |
@@ -2652,6 +2732,8 @@ H.264 VENC，不是 CPU 编码；但测试分辨率为 640×480、持续 5 秒�
 ### 依赖说明 {#src-book-chapter6-h156}
 
 服务端（昇腾 310B）需要的依赖：
+
+**表54　WebRTC样例依赖及用途**
 
 | 依赖 | 用途 |
 |------|------|

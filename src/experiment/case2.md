@@ -1,7 +1,3 @@
----
-figureNumbers: true
----
-
 # 案例 2：目标跟踪检测
 
 ## 从视频中的检测框到目标轨迹 {#src-experiment-case2-h1}
@@ -13,6 +9,8 @@ figureNumbers: true
 图1（a）画的是启动时只做一次的准备工作。模型加载、视频打开后，进入图1（b）的逐帧处理。每帧先做SSD检测，跟踪模式还会更新轨迹。两个圆形A表示同一个接点，处理完一帧就回到这里读下一帧。读不到帧，或在显示窗口按下`q`，程序都会释放资源。
 
 ![视频检测与跟踪程序流程](img2/流程图.png){#fig:ssd_flow width=100% .center}
+
+*图1　视频检测与跟踪程序流程*
 
 完成实验后，可以用同一段视频对照检测和跟踪的输出：
 
@@ -123,6 +121,8 @@ MobileNet v1的基本单元先对每个通道分别做`3×3`卷积，再用`1×1
 
 ![MobileNet v1的逐通道卷积、逐点卷积与权重数](img2/mobilenet-v1-block.png){#fig:case2-mobilenet-v1 width=100% .center style="max-width: min(100%, 460px)"}
 
+*图2　MobileNet v1的逐通道卷积、逐点卷积与权重数*
+
 以图2为例，输入和输出均为128个通道。一个标准`3×3`卷积有`9×128×128=147456`个权重，拆成逐通道卷积和逐点卷积后有`9×128+128×128=17536`个权重。这一计算只统计卷积权重。比较整网在开发板上的速度时，还要测量实际推理时间。
 
 #### MobileNet v2 {#src-experiment-case2-h10}
@@ -142,6 +142,8 @@ MobileNet v2引入倒残差结构（inverted residual）和线性瓶颈（linear
 
 ![MobileNet v2的通道扩张、线性投影和恒等旁路](img2/mobilenet-v2-block.png){#fig:case2-mobilenet-v2 width=100% .center style="max-width: min(100%, 460px)"}
 
+*图3　MobileNet v2的通道扩张、线性投影和恒等旁路*
+
 #### MobileNet v3 {#src-experiment-case2-h11}
 
 MobileNet v3沿用倒残差块，在部分块的逐通道卷积与线性投影之间加入SE。SE先对每个通道做全局平均池化，再计算通道权重，最后用权重重新缩放特征。不同块可采用`3×3`或`5×5`核，以及ReLU或h-swish激活。Large和Small各自配置通道数、卷积核和SE的位置。结构搜索同时考虑精度和设备上的执行延迟。[MobileNet v3论文](https://arxiv.org/abs/1905.02244)
@@ -149,6 +151,8 @@ MobileNet v3沿用倒残差块，在部分块的逐通道卷积与线性投影�
 图4选用v3-Large中一个采用`5×5`逐通道卷积的模块。SE生成的120个权重在「×」处乘回对应通道，随后把特征投影回40个通道，再与输入相加。
 
 ![MobileNet v3-Large的SE分支、通道重标定与残差相加](img2/mobilenet-v3-block.png){#fig:case2-mobilenet-v3 width=100% .center style="max-width: min(100%, 460px)"}
+
+*图4　MobileNet v3-Large的SE分支、通道重标定与残差相加*
 
 #### MobileNet v4 {#src-experiment-case2-h12}
 
@@ -158,12 +162,13 @@ MobileNet v4把倒残差块扩展为通用倒瓶颈（UIB）。扩张层之前�
 
 ![MobileNet v4-Hybrid-M的ExtraDW块与两处逐通道卷积](img2/mobilenet-v4-block.png){#fig:case2-mobilenet-v4 width=100% .center style="max-width: min(100%, 460px)"}
 
+*图5　MobileNet v4-Hybrid-M的ExtraDW块与两处逐通道卷积*
+
 ### MobileNet各版本的结构对照 {#src-experiment-case2-h13}
 
 表1对照图2至图5中的四个模块。「—」表示所选模块省去了这一步。卷积核大小和是否使用SE取决于具体模块。
 
-**表 1　MobileNet v1至v4典型模块的结构对比**
-{style="text-align: center"}
+**表1　MobileNet v1至v4典型模块的结构对比**
 
 | 所选模块 | 前置逐通道卷积 | 通道扩张 | 扩张后逐通道卷积 | 通道注意力 | 末端处理 |
 | --- | --- | --- | --- | --- | --- |
@@ -199,6 +204,8 @@ SSD在一次前向计算中得到类别分数和位置偏移。读检测头代�
 两个入口脚本默认选择`mobilenetv3_large_100`。图6依据样例的`ssd320_mobilenetv3_large_100.onnx`绘制，尺寸写作「通道数×高度×宽度」。主干提供`112×20×20`和`960×10×10`两张特征图，后者继续经过四个下采样块，得到边长分别为5、3、2、1的特征图。每一级都有位置回归和类别预测两个检测头，每个头先做`3×3`逐通道卷积，再用`1×1`逐点卷积生成预测值。[SSDLite检测头参考实现](https://github.com/pytorch/vision/blob/main/torchvision/models/detection/ssdlite.py)
 
 ![默认SSDLite320模型的主干、六级特征图与双检测头](img2/ssdlite320-architecture.png){#fig:case2-ssdlite320 width=100% .center}
+
+*图6　默认SSDLite320模型的主干、六级特征图与双检测头*
 
 每个特征图位置对应6个先验框，六个尺度共有`6×(20²+10²+5²+3²+2²+1²)=3234`个候选。每个候选输出4个位置偏移量和81个分类值，其中含1个背景类别。样例在模型输出之后应用先验框解码，并在后处理阶段筛选分数、执行非极大值抑制（NMS）。
 
@@ -803,6 +810,8 @@ def update(self, z):
 图7从当前帧的检测框画到轨迹输出。IoU匹配后，如果轨迹和检测框两边都有剩余，程序会按中心距离再匹配一次。接着，程序更新匹配的轨迹、为剩余检测框新建轨迹，并删除超期轨迹。只有本帧更新过、且累计匹配次数达到`min_hits`的轨迹才会绘制在画面上。
 
 ![单帧轨迹预测、数据关联与更新流程](img2/主线图.png){#fig:ssd_main_line width=100% .center}
+
+*图7　单帧轨迹预测、数据关联与更新流程*
 
 tracking/deepsort.py 中的 DeepSORT.update 是整条跟踪主线最核心的函数，其执行顺序如下：
 
@@ -1447,6 +1456,8 @@ python scripts/tracking_app.py --device npu --source 0 --track-center-distance-t
 
 本节记录 8T 与 20T 两块开发板上的实际运行结果。完整验收记录见 [`samples/case2/docs/06-validation-and-troubleshooting.md`](https://github.com/zhouxzh/Ascend310/blob/main/samples/case2/docs/06-validation-and-troubleshooting.md)。本案例没有浏览器前端，因此没有 UI 截图，不能把“日志中没有 OpenCV 窗口”解释为 UI 通过。
 
+**表2　8T与20T目标跟踪板的运行环境**
+
 | 项目 | 8T | 20T |
 | --- | --- | --- |
 | SoC | `Ascend310B4` | `Ascend310B1` |
@@ -1454,6 +1465,8 @@ python scripts/tracking_app.py --device npu --source 0 --track-center-distance-t
 | 驱动 | 25.2.0 | 25.2.0 |
 | Python | 3.9.2 | 3.9.2 |
 | Health | Alarm（已知状态，不作为失败判据） | Alarm（同上） |
+
+**表3　8T与20T目标跟踪服务验收结果**
 
 | 项目 | 8T | 20T |
 | --- | --- | --- |

@@ -57,38 +57,117 @@ export default defineUserConfig({
   ],
   extendsMarkdown: (md) => {
     md.use(markdownItAttrs);
-    md.core.ruler.push("numbered_figures", (state) => {
-      if (state.env.frontmatter?.figureNumbers !== true) return;
+    md.core.ruler.push("numbered_tables", (state) => {
+      const file = state.env.filePathRelative ?? "";
+      if (!/^(?:(?:book\/chapter|experiment\/case|appendix\/appendix)\d+|(?:book|experiment|appendix)\/README)\.md$/u.test(file.replaceAll("\\", "/"))) return;
 
       let number = 0;
-      for (let index = 1; index < state.tokens.length - 1; index++) {
+      for (let index = 0; index < state.tokens.length; index++) {
+        if (state.tokens[index].type !== "table_open") continue;
+
+        const title = state.tokens[index - 2];
+        const children = title?.children?.filter((token) => token.type !== "text" || token.content);
+        let captionContent = [];
+        if (state.tokens[index - 3]?.type === "paragraph_open"
+          && state.tokens[index - 1]?.type === "paragraph_close"
+          && children?.[0]?.type === "strong_open"
+          && children.at(-1)?.type === "strong_close"
+          && /^表\d+　/u.test(children[1]?.content ?? "")) {
+          captionContent = children.slice(1, -1);
+          captionContent[0].content = captionContent[0].content.replace(/^表\d+　/u, "");
+          state.tokens.splice(index - 3, 3);
+          index -= 3;
+        }
+
+        const captionOpen = new state.Token("caption_open", "caption", 1);
+        captionOpen.attrSet("class", "textbook-table-caption");
+        const label = new state.Token("text", "", 0);
+        label.content = `表${++number}${captionContent.length ? "　" : ""}`;
+        const caption = new state.Token("inline", "", 0);
+        caption.children = [label, ...captionContent];
+        state.tokens.splice(index + 1, 0, captionOpen, caption, new state.Token("caption_close", "caption", -1));
+        index += 3;
+      }
+    });
+    md.core.ruler.push("numbered_figures", (state) => {
+      const file = state.env.filePathRelative ?? "";
+      if (!/^(book|experiment|appendix)[/\\]/.test(file)) return;
+
+      // 将图片或 Mermaid 后的手写图题移入对应的 figure。
+      const takeCaption = (start: number) => {
+        const [open, inline, close] = state.tokens.slice(start, start + 3);
+        const children = inline?.children?.filter((token) => token.type !== "text" || token.content);
+        if (open?.type !== "paragraph_open" || close?.type !== "paragraph_close"
+          || children?.[0]?.type !== "em_open" || children.at(-1)?.type !== "em_close"
+          || !/^图\d+　/u.test(children[1]?.content ?? "")) return [];
+
+        const caption = children.slice(1, -1);
+        caption[0].content = caption[0].content.replace(/^图\d+　/u, "");
+        state.tokens.splice(start, 3);
+        return caption;
+      };
+
+      let number = 0;
+      for (let index = 0; index < state.tokens.length; index++) {
         const inline = state.tokens[index];
+        if (inline.type === "fence" && /^mermaid(?:\s|$)/.test(inline.info.trim())) {
+          const captionContent = takeCaption(index + 1);
+          if (!captionContent.length) {
+            const title = new state.Token("text", "", 0);
+            title.content = inline.content.match(/^\s*accTitle:\s*(.+)$/m)?.[1]?.trim() ?? "";
+            captionContent.push(title);
+          }
+          const label = new state.Token("text", "", 0);
+          label.content = `图${++number}　`;
+          const caption = new state.Token("inline", "", 0);
+          caption.children = [label, ...captionContent];
+          state.tokens.splice(index, 1,
+            new state.Token("figure_open", "figure", 1),
+            inline,
+            new state.Token("figcaption_open", "figcaption", 1),
+            caption,
+            new state.Token("figcaption_close", "figcaption", -1),
+            new state.Token("figure_close", "figure", -1),
+          );
+          index += 5;
+          continue;
+        }
         if (inline.type !== "inline" || inline.children?.[0]?.type !== "image") continue;
 
         const children = inline.children;
-        const caption = children.findIndex((token) => token.type === "figcaption_open");
         const open = state.tokens[index - 1];
         const close = state.tokens[index + 1];
-        if (open.type === "paragraph_open" && close.type === "paragraph_close" && children.length === 1) {
-          // The theme's figure rule can run before image attributes are resolved.
-          open.type = "figure_open";
-          open.tag = "figure";
-          close.type = "figure_close";
-          close.tag = "figure";
+        const standaloneImage = open?.type === "paragraph_open" && close?.type === "paragraph_close"
+          && children.length === 1;
+        if (!standaloneImage && open?.type !== "figure_open") continue;
+
+        const themeCaption = children.findIndex((token) => token.type === "figcaption_open");
+        const numberedTitle = new state.Token("text", "", 0);
+        numberedTitle.content = `图${++number}　`;
+        let captionContent = takeCaption(index + 2);
+        if (!captionContent.length && themeCaption >= 0) {
+          captionContent = children.slice(themeCaption + 1, children.findIndex((token) => token.type === "figcaption_close"));
+        }
+        if (!captionContent.length) {
           const title = new state.Token("text", "", 0);
           title.content = children[0].content;
-          children.push(
-            new state.Token("figcaption_open", "figcaption", 1),
-            title,
-            new state.Token("figcaption_close", "figcaption", -1),
-          );
-        } else if (open.type !== "figure_open" || caption < 0) {
-          continue;
+          captionContent = [title];
         }
 
-        const prefix = new state.Token("text", "", 0);
-        prefix.content = `图 ${++number}　`;
-        children.splice(caption < 0 ? 2 : caption + 1, 0, prefix);
+        open.type = "figure_open";
+        open.tag = "figure";
+        open.hidden = false;
+        close.type = "figure_close";
+        close.tag = "figure";
+        close.hidden = false;
+        children.splice(
+          themeCaption < 0 ? children.length : themeCaption,
+          children.length,
+          new state.Token("figcaption_open", "figcaption", 1),
+          numberedTitle,
+          ...captionContent,
+          new state.Token("figcaption_close", "figcaption", -1),
+        );
       }
     });
   },

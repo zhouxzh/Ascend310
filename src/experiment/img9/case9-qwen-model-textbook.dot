@@ -1,0 +1,19 @@
+digraph Case9QwenModel {
+    // 使用 neato -n2，节点和直角连线的坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.08, bgcolor=white, fontname="Microsoft YaHei", fontsize=16];
+    node [shape=box, style=filled, fixedsize=true, width=2.08, height=0.74, margin=0, fontname="Microsoft YaHei", fontsize=16, fontcolor="#172B3D", penwidth=1];
+    edge [color="#41536A", fontname="Microsoft YaHei", fontsize=13, penwidth=1.1, arrowsize=0.75];
+
+    ids [pos="80,149!", label="输入token ID\n形状 B×T", fillcolor="#EEF2F6", color="#54697C"];
+    embed [pos="251,149!", label="Token嵌入\n形状 B×T×d", fillcolor="#E5EFFA", color="#35516A"];
+    blocks [pos="422,149!", label="因果解码块\n顺序堆叠24层", fillcolor="#EAE5F8", color="#665A8C"];
+    norm [pos="422,61!", label="末端RMSNorm\n保持隐藏维度 d", fillcolor="#EAE5F8", color="#665A8C"];
+    head [pos="251,61!", label="词表投影\n从 d 维到词表大小", fillcolor="#FFF0CC", color="#92713A"];
+    logits [pos="80,61!", label="下一token分数\n取最后位置的logits", fillcolor="#DFF3EA", color="#40745F"];
+
+    ids -> embed [pos="e,176,149 155,149 155,149 168.5,149 168.5,149"];
+    embed -> blocks [pos="e,347,149 326,149 326,149 339.5,149 339.5,149"];
+    blocks -> norm [pos="e,422,87.6 422,122.4 422,122.4 422,95.1 422,95.1"];
+    norm -> head [pos="e,326,61 347,61 347,61 333.5,61 333.5,61"];
+    head -> logits [pos="e,155,61 176,61 176,61 162.5,61 162.5,61"];
+}

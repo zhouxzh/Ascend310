@@ -17,7 +17,7 @@ Ascend Extension for PyTorch 是华为昇腾为 PyTorch 用户提供的深度适
 
 ## 架构速览 {#src-book-chapter3-h1}
 
-整体架构可概括为“PyTorch前端 + torch_npu中间层 + 昇腾算子后端”。图1展示了其分层设计：PyTorch前端将动态图、自动微分、优化器等能力暴露给开发者；`torch_npu` 负责对接CANN算子库、通信库以及运行时；底层由昇腾AI处理器提供硬件加速。理解这一层次关系有助于在故障排查时迅速定位问题。
+整体架构可概括为“PyTorch前端 + torch_npu中间层 + 昇腾算子后端”。PyTorch前端提供动态图、自动微分和优化器，`torch_npu`负责对接CANN算子库、通信库和运行时，底层由昇腾AI处理器提供硬件加速。排查故障时，可据此判断问题出在哪一层。
 
 ## 核心能力纵览 {#src-book-chapter3-h2}
 
@@ -295,6 +295,8 @@ R(Ω) = 118.63302612304688  b(V) = 0.7558640241622925
 
 ![线性回归的损失函数关系图](./img3/linear_regression_training_loss.png){#fig:linear_regression_training_loss width=70%}
 
+*图1　线性回归的损失函数*
+
 提示
 - 数据需统一单位（A、V），使用 float32 更稳妥。
 - 无明显偏置时可将偏置项置为 0；存在测量/接触偏差时保留偏置并做鲁棒处理（如剔除离群点）。
@@ -313,6 +315,8 @@ $$
 加州房价数据集的输入特征维度为 8，输出为房价估计值，其线性神经网络结构示意如下：
 
 ![线性神经网络](img3/linear_network.png){#fig:linear_network width=100%}
+
+*图2　线性神经网络结构*
 
 损失函数通常选用均方误差（MSE）：
 $$
@@ -584,6 +588,8 @@ RMSE: $0.77
 
 ![线性神经网络训练结果图](./img3/california_housing_linear_network_results.png){#fig:california_housing_linear_network_results width=70%}
 
+*图3　加州房价线性网络的训练结果*
+
 
 ### 多层感知机实现 {#src-book-chapter3-h13}
 
@@ -610,6 +616,8 @@ $$\mathbf{O} = \mathbf{H} \mathbf{W}_2 + \mathbf{b}_2$$
 相比于只能处理线性相关问题的线性网络，多层感知机通过增加隐藏层的深度与宽度，能够捕捉特征之间的高阶交互作用。在加州房价数据集中，这种结构可以学习到经纬度与收入水平之间复杂的空间关联。对于加州房价数据集的多层感知机的模型如下图所示：
 
 ![多层神经网络](./img3/mlp_network.png){#fig:mlp_network width=100%}
+
+*图4　多层感知机结构*
 
 在昇腾 310B 上实现多层感知机，不仅能验证 `torch_npu` 对多层算子序列的调度能力，也能通过实验直观观察到非线性映射带来的精度提升。具体的代码如下：
 ```python
@@ -812,6 +820,8 @@ RMSE: $0.78
 
 ![多层神经网络训练结果图](./img3/california_housing_mlp_results.png){#fig:california_housing_mlp_results width=70%}
 
+*图5　加州房价多层感知机的训练结果*
+
 ### LeNet-5 {#src-book-chapter3-h14}
 
 LeNet-5 是由 Yann LeCun 等人在 1998 年提出的经典卷积神经网络（CNN），最初用于手写数字识别（MNIST 数据集）。它把卷积、池化与全连接层组合成一套可训练结构，此后的 CNN 大多沿用这一布局。其名称中的“Le”取自第一作者 Yann LeCun 的姓氏，而数字“5”则代表该网络包含 **5 层具有可训练参数的权重层**（包括 3 个卷积层和 2 个全连接层）。在原始设计中，C5 层虽然在逻辑上起了全连接的作用，但由于其卷积核尺寸与输入特征图完全一致，因此被归类为卷积层。
@@ -1013,6 +1023,8 @@ if __name__ == "__main__":
 
 以下是昇腾 PyTorch 插件支持的 PyTorch 版本与其对应的 TorchVision 版本对照表：
 
+**表1　LeNet-5实验的PyTorch与TorchVision版本**
+
 | PyTorch 版本 | TorchVision 版本 |
 | :--- | :--- |
 | 2.1.0 | 0.16.0 |
@@ -1031,9 +1043,11 @@ pip install torchvision==0.23.0
 Epochs: 100%|█████████████████████████████| 10/10 [01:51<00:00, 11.15s/it, lr=0.010000, train_acc=0.9782, val_loss=0.9800]
 Saved accuracy & loss curve to: /home/HwHiAiUser/Documents/samples/chapter3/LeNet/accuracy_loss_curve.png
 ```
-并生成如下图所示的部分预测结果可视化：
+图6记录了训练过程中准确率和损失的变化。
 
-![部分预测结果](./img3/accuracy_loss_curve.png){#fig:accuracy_loss_curve width=70%}
+![LeNet-5训练集与测试集的准确率和损失随轮次变化](./img3/accuracy_loss_curve.png){#fig:accuracy_loss_curve width=70%}
+
+*图6　LeNet-5训练集与测试集的准确率和损失曲线*
 
 在本示例中，尽管使用了昇腾 NPU 进行加速，但观察到的训练速度与 CPU 相比并未展现出量级上的优势，这主要是由任务规模与硬件特性共同决定的。MNIST 数据集中的图像分辨率仅为 28x28，且 LeNet-5 网络的参数量和计算深度相对较低，这种轻量级的计算负载难以充分填满 NPU 内部众多的并行计算单元，导致硬件资源处于不饱和状态。与此同时，在 NPU 上执行任务涉及到数据从主机内存到设备显存的搬运开销，以及 CANN 算子库在调用时的指令调度与同步耗时，当计算本身的耗时极短时，这些固有的通信与管理开销便成为了性能瓶颈。只有在面对如 ImageNet 等大规模数据集或 ResNet、Transformer 等深层复杂模型时，NPU 的矩阵计算单元才能在抵消调度开销后，靠并行度缩短训练周期。
 
@@ -1151,6 +1165,8 @@ AlexNet 的网络结构比之前的 LeNet 更深、更宽。AlexNet主要包含�
 此外，在上一节的测试中我们发现，昇腾 310B 的 PyTorch 插件目前尚未支持 `MaxPool2d` 算子，因此我们将该算子替换为 `AvgPool2d`。这一改动虽然是为了适配硬件限制，但也会对模型特性产生一定影响：**最大池化（Max Pooling）** 倾向于提取图像中最显著的特征（如纹理、边缘），具有一定的平移不变性，通常能保留较强的特征响应；而 **平均池化（Average Pooling）** 则是计算区域内的平均值，倾向于保留背景信息和平滑图像，可能会模糊掉一些尖锐的特征细节。在 CIFAR-10 这种低分辨率数据集上，使用平均池化可能会导致模型对关键特征的捕捉能力略微下降，从而轻微影响最终的分类准确率，但它能保证模型在当前硬件环境下的顺利运行。修改后的 AlexNet 网络结构如下图所示：
 
 ![AlexNet](img3/alexnet.png){#fig:alexnet width=45% height=75%}
+
+*图7　AlexNet网络结构*
 
 #### AlexNet的代码实现 {#src-book-chapter3-h22}
 
@@ -1354,7 +1370,9 @@ Epochs: 100%|██████████████████████�
     Epochs: 100%|████████| 20/20 [4:00:05<00:00, 720.29s/it, lr=0.010000, train_acc=0.8770, val_acc=0.8044, val_loss=0.6110]
     ```
 
-    ![training metrics NPU FP16](./img3/training_metrics.png){#fig:training_metrics width=100%}
+    ![昇腾310B上FP16训练的准确率与损失](./img3/training_metrics.png){#fig:training_metrics width=100%}
+
+    *图8　昇腾310B FP16训练曲线*
 
 - **Ascend 310B (FP32)**
 
@@ -1367,7 +1385,9 @@ Epochs: 100%|██████████████████████�
     Epochs: 100%|███████████| 20/20 [08:38<00:00, 25.93s/it, lr=0.010000, train_acc=0.8787, val_acc=0.7988, val_loss=0.6389]
     ```
 
-    ![training metrics cuda FP32](img3/training_metrics_cuda_fp16.png){#fig:training_metrics_cuda_fp16 width=100%}
+    ![GeForce 5090D上FP16训练的准确率与损失](img3/training_metrics_cuda_fp16.png){#fig:training_metrics_cuda_fp16 width=100%}
+
+    *图9　GeForce 5090D FP16训练曲线*
 
 - **GeForce 5090D (FP32)**
 
@@ -1375,10 +1395,14 @@ Epochs: 100%|██████████████████████�
     Epochs: 100%|███████████| 20/20 [11:01<00:00, 33.08s/it, lr=0.010000, train_acc=0.9688, val_acc=0.8252, val_loss=0.7670]
     ```
 
-    ![training metrics cuda FP32](img3/training_metrics_cuda_fp32.png){#fig:training_metrics_cuda_fp32 width=100%}
+    ![GeForce 5090D上FP32训练的准确率与损失](img3/training_metrics_cuda_fp32.png){#fig:training_metrics_cuda_fp32 width=100%}
+
+    *图10　GeForce 5090D FP32训练曲线*
 
 
 详细的实验数据对比汇总如下表所示：
+
+**表2　昇腾310B与GeForce 5090D的训练耗时与验证集表现**
 
 | 硬件平台 | 精度模式 | 总耗时 (20 Epochs) | 单 Epoch 平均耗时 | 训练集精度 (Train Acc) | 验证集精度 (Val Acc) | 验证集损失 (Val Loss) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |

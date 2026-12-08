@@ -1,0 +1,25 @@
+digraph Case3pianoddsparchitecture {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    input [pos="62,245!", label="16 声部音高与力度\n四维踏板、钢琴域索引\n扩展音高", width=1.61, height=0.68, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    global [pos="191,245!", label="全局上下文 GRU\n汇合活动音符和踏板", width=1.64, height=0.68, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    voice [pos="320,245!", label="共享权重的逐声部 GRU\n结合音符、延音与上下文", width=1.65, height=0.68, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    controls [pos="449,245!", label="幅度、基频与非谐性\n96 谐波、64 噪声频带", width=1.72, height=0.68, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    globalState [pos="191,161!", label="context_state\n[1,1,64]", width=1.61, height=0.6, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    mono [pos="320,161!", label="monophonic_state\n[1,16,192]", width=1.63, height=0.6, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    dsp [pos="449,161!", label="CPU：相位、谐波与噪声\n根据 IR / FDN 加混响", width=1.72, height=0.6, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    output [pos="449,90!", label="16 kHz 合成\n重采样后 48 kHz 输出", width=1.72, height=0.58, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    title [pos="248,287!", label="Piano-DDSP OM · 每 4 ms 更新，默认 GRU 96/64 分支", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    stateNote [pos="255,113!", label="两类 GRU 状态写回，下一个控制帧再读入。", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=11];
+
+    input -> global [pos="e,132,245 120,245 120,245 125.6,245 125.6,245"];
+    global -> voice [pos="e,260.5,245 250,245 250,245 254.1,245 254.1,245"];
+    voice -> controls [pos="e,387,245 379.5,245 379.5,245 382.27,245 382.27,245"];
+    controls -> dsp [pos="e,449,182.5 449,220.5 449,220.5 449,188.9 449,188.9"];
+    dsp -> output [pos="e,449,111 449,139.5 449,139.5 449,117.4 449,117.4"];
+    global -> globalState [pos="s,191,220.5 e,191,182.5 191,214.1 191,214.1 191,188.9 191,188.9", dir=both];
+    voice -> mono [pos="s,320,220.5 e,320,182.5 320,214.1 320,214.1 320,188.9 320,188.9", dir=both];
+}

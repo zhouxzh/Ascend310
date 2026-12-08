@@ -1,55 +1,22 @@
 digraph case9_system_architecture {
-  graph [
-    rankdir=TB,
-    fontname="Noto Sans CJK SC",
-    fontsize=16,
-    size="7.2,4.2",
-    ratio="compress",
-    dpi=160,
-    pad="0.08",
-    nodesep="0.28",
-    ranksep="0.42",
-    splines="polyline",
-    bgcolor="transparent"
-  ];
-  node [
-    fontname="Noto Sans CJK SC",
-    fontsize=16,
-    margin="0.14,0.10",
-    height="0.56",
-    shape=box,
-    style="rounded,filled",
-    fillcolor="#F5F7FA",
-    color="#607D8B"
-  ];
-  edge [
-    fontname="Noto Sans CJK SC",
-    fontsize=13,
-    color="#546E7A",
-    arrowsize="0.7"
-  ];
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei", fontsize=16];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=16, fontcolor="#172B3D", penwidth=1];
+    edge [color="#41536A", fontname="Microsoft YaHei", fontsize=13, penwidth=1.1, arrowsize=0.75];
 
-  browser [label="浏览器\n可信局域网", fillcolor="#E8F5E9"];
-  ui [label="UI :7865\n保存密钥", fillcolor="#E3F2FD"];
-  gateway [label="Gateway :7861\nBearer 鉴权"];
-  mindspore [label="MindSpore worker :8090\nAscend310B1 / 20T", fillcolor="#E8F5E9"];
-  acl [label="ACL static-KV :8084\nAscend310B4 / 8T", fillcolor="#FFF8E1"];
-  model_ms [label="safetensors\ntokenizer", shape=note];
-  model_acl [label="ONNX → OM\n固定 51/49 合同", shape=note];
-  npu_ms [label="Ascend 310B1 / 20T", fillcolor="#FFF3E0"];
-  npu_acl [label="Ascend 310B4 / 8T", fillcolor="#FFF3E0"];
+    browser [pos="78,244!", label="浏览器\n可信局域网", width=1.85, height=0.72, fillcolor="#EEF2F6", color="#54697C"];
+    ui [pos="248,244!", label="UI :7865\n在服务端保存密钥", width=2.11, height=0.72, fillcolor="#E5EFFA", color="#35516A"];
+    gateway [pos="425,244!", label="网关 :7861\n仅回环 · Bearer鉴权", width=2.17, height=0.72, fillcolor="#EAE5F8", color="#665A8C"];
+    ms [pos="134,125!", label="MindSpore worker :8090\n加载safetensors和tokenizer", width=3.22, height=0.81, fillcolor="#DFF3EA", color="#40745F"];
+    acl [pos="425,125!", label="ACL static-KV :8084\n加载OM（51入、49出）", width=3.03, height=0.81, fillcolor="#FFF0CC", color="#92713A"];
+    msNpu [pos="134,43!", label="Ascend 310B1 · 20T", width=3.22, height=0.61, fillcolor="#DFF3EA", color="#40745F"];
+    aclNpu [pos="425,43!", label="Ascend 310B4 · 8T", width=3.03, height=0.61, fillcolor="#FFF0CC", color="#92713A"];
+    once [pos="280,197!", label="按发布配置选择一个后端", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
 
-  { rank=same; browser; ui; }
-  { rank=same; mindspore; acl; }
-  { rank=same; model_ms; model_acl; }
-  { rank=same; npu_ms; npu_acl; }
-
-  browser -> ui [label="HTTP(S)"];
-  ui -> gateway [label="回环"];
-  gateway -> mindspore [label="20T"];
-  gateway -> acl [label="8T"];
-  mindspore -> model_ms;
-  acl -> model_acl;
-  model_ms -> npu_ms [label="NPU"];
-  model_acl -> npu_acl [label="PyACL"];
+    browser -> ui [pos="e,172,244 145,244 145,244 164.5,244 164.5,244"];
+    ui -> gateway [pos="e,347,244 324,244 324,244 339.5,244 339.5,244"];
+    gateway -> ms [pos="e,134,154 425,218 425,218 425,182 425,182 425,182 134,182 134,182 134,182 134,161.5 134,161.5"];
+    gateway -> acl [pos="e,425,154 425,218 425,218 425,161.5 425,161.5"];
+    ms -> msNpu [pos="e,134,65 134,96 134,96 134,72.5 134,72.5"];
+    acl -> aclNpu [pos="e,425,65 425,96 425,96 425,72.5 425,72.5"];
 }

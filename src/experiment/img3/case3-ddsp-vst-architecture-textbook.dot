@@ -1,0 +1,26 @@
+digraph Case3ddspvstarchitecture {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    mic [pos="65,234!", label="实体 USB 麦克风\n48 kHz 双声道", width=1.56, height=0.64, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    pre [pos="194,234!", label="单声道、16 kHz\n1024 窗 / 320 步长", width=1.64, height=0.64, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    feature [pos="323,234!", label="Feature OM · 50 Hz\n基频、响度及归一化值", width=1.63, height=0.64, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    condition [pos="452,234!", label="CPU：整理控制量\n移调、归一化、力度校准", width=1.65, height=0.64, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    speaker [pos="194,144!", label="输出重采样\n48 kHz 双声道到音箱", width=1.64, height=0.65, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    dsp [pos="323,144!", label="谐波合成、滤波噪声\n增益与 FreeVerb", width=1.65, height=0.65, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    control [pos="452,144!", label="Control GRU OM\n幅度 1、谐波 60\n噪声频带 65", width=1.69, height=0.65, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    state [pos="452,67!", label="state / state_out [512]\n写回至下一帧", width=1.65, height=0.57, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    f0 [pos="368,200!", label="移调后的基频", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    note [pos="218,67!", label="每 20 ms 更新一次声音控制和 GRU 状态。", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=11];
+
+    mic -> pre [pos="e,135,234 121,234 121,234 128.6,234 128.6,234"];
+    pre -> feature [pos="e,264.5,234 253,234 253,234 258.1,234 258.1,234"];
+    feature -> condition [pos="e,392.5,234 381.5,234 381.5,234 386.1,234 386.1,234"];
+    condition -> control [pos="e,452,167.5 452,211 452,211 452,173.9 452,173.9"];
+    control -> dsp [pos="e,382.5,144 391,144 391,144 387.86,144 387.86,144"];
+    dsp -> speaker [pos="e,253,144 263.5,144 263.5,144 259.4,144 259.4,144"];
+    control -> state [pos="s,452,120.5 e,452,87.5 452,114.1 452,114.1 452,93.9 452,93.9", dir=both];
+    condition -> dsp [pos="e,323,167.5 452,211 452,211 452,190 452,190 452,190 323,190 323,190 323,190 323,173.9 323,173.9"];
+}

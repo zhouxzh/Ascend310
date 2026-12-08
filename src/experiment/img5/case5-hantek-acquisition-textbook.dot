@@ -1,0 +1,49 @@
+digraph Case5HantekAcquisitionTextbook {
+    // 使用 neato -n2 固定节点网格和直角连线。A 表示继续采集。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.07, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, width=1.55, height=0.50, margin=0, fixedsize=true,
+          fontname="Microsoft YaHei", fontsize=10.5, color="#35516A",
+          fillcolor="#E5EFFA", fontcolor="#172B3D"];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    entry [pos="-13,274!", label="A", shape=circle, width=0.2778, height=0.2778, fillcolor="#EEF2F6"];
+    capture [pos="64,274!", label="libsigrok hantek-6xxx\n读取双通道采样", fillcolor="#EEF2F6"];
+    frame [pos="190,274!", label="BridgeFrameV1\n序号、时间、采样率", fillcolor="#EEF2F6"];
+    valid [pos="316,274!", label="帧可用？", shape=diamond, width=1.55, height=0.6, fillcolor="#FFF0CC"];
+    convert [pos="442,274!", label="CaptureProcessor\nCH2 换算、统计"];
+    failed [pos="316,216!", label="报告帧错误\n停止分析", fillcolor="#FBE7E4", color="#9A514C"];
+    continuous [pos="442,216!", label="可接续拼窗？", shape=diamond, width=1.55, height=0.6, fillcolor="#FFF0CC"];
+    reset [pos="316,152!", label="丢弃未满窗口\n从当前帧重新拼窗", fillcolor="#FBE7E4", color="#9A514C"];
+    append [pos="442,152!", label="WindowAssembler\n追加已处理样本"];
+    analyze [pos="64,93!", label="分析线程取窗\n运行 OM", fillcolor="#DFF3EA", color="#40745F"];
+    queue [pos="190,93!", label="分析队列容量 2\n满时丢最旧任务并计数", fillcolor="#FFF0CC", color="#92713A"];
+    tensor [pos="316,93!", label="逐通道去直流\n形成 [1,2,10000]"];
+    full [pos="442,93!", label="达到 10,000 点？", shape=diamond, width=1.55, height=0.6, fillcolor="#FFF0CC"];
+    returnReady [pos="190,39!", label="A", shape=circle, width=0.2778, height=0.2778, fillcolor="#EEF2F6"];
+    returnMore [pos="442,39!", label="A", shape=circle, width=0.2778, height=0.2778, fillcolor="#EEF2F6"];
+
+    validYes [pos="379,285!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, fontsize=9.5];
+    validNo [pos="328,242!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, fontsize=9.5];
+    continuousYes [pos="454,186!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, fontsize=9.5];
+    continuousNo [pos="361,176!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, fontsize=9.5];
+    fullYes [pos="379,105!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, fontsize=9.5];
+    fullNo [pos="454,61!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, fontsize=9.5];
+    readyNote [pos="115,39!", label="本帧处理完", shape=plaintext, style="", fixedsize=false, width=0, height=0, fontsize=9.5];
+    moreNote [pos="371,39!", label="留待下一帧", shape=plaintext, style="", fixedsize=false, width=0, height=0, fontsize=9.5];
+
+    entry -> capture [pos="e,8.2,274 -3,274 -3,274 1.7,274 1.7,274"];
+    capture -> frame [pos="e,134.2,274 119.8,274 119.8,274 127.7,274 127.7,274"];
+    frame -> valid [pos="e,260.2,274 245.8,274 245.8,274 253.7,274 253.7,274"];
+    valid -> convert [pos="e,386.2,274 371.8,274 371.8,274 379.7,274 379.7,274"];
+    valid -> failed [pos="e,316,234 316,252.4 316,252.4 316,240.5 316,240.5"];
+    convert -> continuous [pos="e,442,237.6 442,256 442,256 442,244.1 442,244.1"];
+    continuous -> append [pos="e,442,170 442,194.4 442,194.4 442,176.5 442,176.5"];
+    continuous -> reset [pos="e,316,170 386.2,216 386.2,216 376,216 376,216 376,216 376,187 376,187 376,187 316,187 316,187 316,187 316,176.5 316,176.5"];
+    reset -> append [pos="e,386.2,152 371.8,152 371.8,152 379.7,152 379.7,152"];
+    append -> full [pos="e,442,114.6 442,134 442,134 442,121.1 442,121.1"];
+    full -> tensor [pos="e,371.8,93 386.2,93 386.2,93 378.3,93 378.3,93"];
+    tensor -> queue [pos="e,245.8,93 260.2,93 260.2,93 252.3,93 252.3,93"];
+    queue -> analyze [pos="e,119.8,93 134.2,93 134.2,93 126.3,93 126.3,93"];
+    queue -> returnReady [pos="e,190,49 190,75 190,75 190,55.5 190,55.5"];
+    full -> returnMore [pos="e,442,49 442,71.4 442,71.4 442,55.5 442,55.5"];
+}

@@ -1,31 +1,27 @@
-digraph Case5SessionTraceFlow {
-  graph [
-    rankdir=TB,
-    bgcolor="white",
-    pad="0.22",
-    nodesep="0.30",
-    ranksep="0.48",
-    splines=polyline,
-    fontname="Microsoft YaHei",
-    dpi=150
-  ];
-  node [shape=box, style="rounded,filled", fontname="Microsoft YaHei", fontsize=11,
-        color="#374151", fontcolor="#111827", fillcolor="#f8fafc", margin="0.14,0.09"];
-  edge [fontname="Microsoft YaHei", fontsize=9, color="#475569", arrowsize=0.75];
+digraph case5sessiontraceflow {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
 
-  analysis [shape=note, label="analysis.jsonl 的一条结果\n序号范围、OM 后端、线性功率、时延", fillcolor="#f3e8ff", color="#CC79A7"];
-  range [label="取出 first_sequence 至 last_sequence\n确定本分析窗口对应的帧", fillcolor="#e0f2fe", color="#56B4E9"];
-  index [shape=note, label="raw_index.jsonl\nsequence -> chunk、offset、bytes", fillcolor="#fef3c7", color="#E69F00"];
-  raw [shape=folder, label="raw_XXXX.c5raw\n原始 BridgeFrameV1 分块", fillcolor="#fef3c7", color="#E69F00"];
-  replay [label="按索引重读并解码\n复原同一窗口的 CH1 / CH2 样本", fillcolor="#e0f2fe", color="#56B4E9"];
-  session_meta [shape=note, label="会话配置与完整性证据\nmanifest.json：采样率、通道换算、模型元数据\nsummary.json：帧数、原始字节、存储丢帧、写入错误", fillcolor="#dcfce7", color="#009E73"];
-  check [shape=diamond, label="序号、配置与存储状态\n都能相互印证？", fillcolor="#fff7ed", color="#E69F00"];
-  verified [label="可复核的分析窗口\n结果与原始证据绑定", fillcolor="#dcfce7", color="#009E73"];
-  limited [label="标记证据限制\n不得宣称完整窗口", fillcolor="#fee2e2", color="#D55E00"];
+    result [pos="63,232!", label="analysis.jsonl\n序号、后端、功率、时延", width=1.63, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    range [pos="190,232!", label="读取窗口帧序号范围", width=1.5, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    idx [pos="317,232!", label="raw_index.jsonl\n查分块、偏移、字节数", width=1.5, height=0.5, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    raw [pos="444,232!", label="raw_XXXX.c5raw\n定位原始双通道帧", width=1.5, height=0.5, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    replay [pos="444,167!", label="重读并解码\n复原 CH1 / CH2", width=1.5, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    meta [pos="317,167!", label="manifest 与 summary\n配置、丢帧、写入错误", width=1.61, height=0.54, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    check [pos="190,167!", label="能相互印证？", width=1.5, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
+    ok [pos="63,167!", label="绑定原始数据与结果\n得到可复核窗口", width=1.5, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    fail [pos="190,106!", label="记录证据限制\n窗口完整性待确认", width=1.5, height=0.5, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
+    yes [pos="126,178!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    no [pos="204,134!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
 
-  { rank=same; verified; limited; }
-
-  analysis -> range -> index -> raw -> replay -> session_meta -> check;
-  check -> verified [label="是"];
-  check -> limited [label="否", style=dashed, color="#D55E00", fontcolor="#D55E00"];
+    result -> range [pos="e,136,232 121.5,232 121.5,232 129.6,232 129.6,232"];
+    range -> idx [pos="e,263,232 244,232 244,232 256.6,232 256.6,232"];
+    idx -> raw [pos="e,390,232 371,232 371,232 383.6,232 383.6,232"];
+    raw -> replay [pos="e,444,185 444,214 444,214 444,191.4 444,191.4"];
+    replay -> meta [pos="e,375,167 390,167 390,167 381.4,167 381.4,167"];
+    meta -> check [pos="e,244,167 259,167 259,167 250.4,167 250.4,167"];
+    check -> ok [pos="e,117,167 136,167 136,167 123.4,167 123.4,167"];
+    check -> fail [pos="e,190,124 190,146.5 190,146.5 190,130.4 190,130.4"];
 }

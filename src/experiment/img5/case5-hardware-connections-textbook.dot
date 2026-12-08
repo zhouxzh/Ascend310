@@ -1,0 +1,31 @@
+digraph case5hardwareconnections {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    cal [pos="62,225!", label="6022BE CAL 方波\n检查 CH1 连通", width=1.53, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    probe [pos="190,225!", label="CH1 探头\n尖端与地夹接 CH1", width=1.53, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    circuit [pos="62,170!", label="经确认隔离的教学回路\n单根绝缘载流导线", width=1.61, height=0.57, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    bee [pos="190,170!", label="Little Bee B1\nSMA-BNC 接 CH2", width=1.54, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    scope [pos="318,197.5!", label="Hantek 6022BE\nCH1/CH2 BNC 共地\n输入非隔离", width=1.61, height=0.69, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    board1 [pos="446,197.5!", label="Ascend 310B\nUSB 与 sigrok", width=1.56, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    rf [pos="62,72!", label="天线或受控线缆\n二选一的 RF 输入", width=1.53, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    dongle [pos="190,72!", label="RTL-SDR\n输出 CU8 复数 IQ", width=1.53, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    board2 [pos="318,72!", label="Ascend 310B\nUSB 与 RTL-SDR 服务", width=1.61, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    record [pos="446,72!", label="JSONL 记录\n中心频率、增益、PPM", width=1.56, height=0.58, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    head1 [pos="249,263!", label="（a）Hantek 采集与 Little Bee 扩展", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    head2 [pos="249,117!", label="（b）RTL-SDR 复数 IQ 接收", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    usb [pos="382,209!", label="USB", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    rfmark [pos="126,84!", label="RF", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    usb2 [pos="252,84!", label="USB", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+
+    cal -> probe [pos="e,135,225 117,225 117,225 128.6,225 128.6,225"];
+    circuit -> bee [pos="e,134.5,170 120,170 120,170 128.1,170 128.1,170"];
+    probe -> scope [pos="e,260,208 245,225 245,225 252,225 252,225 252,225 252,208 252,208 252,208 254.96,208 254.96,208"];
+    bee -> scope [pos="e,260,187 245.5,170 245.5,170 252,170 252,170 252,170 252,187 252,187 252,187 254.96,187 254.96,187"];
+    scope -> board1 [pos="s,376,197.5 e,390,197.5 380.7,197.5 380.7,197.5 385.3,197.5 385.3,197.5", dir=both];
+    rf -> dongle [pos="e,135,72 117,72 117,72 128.6,72 128.6,72"];
+    dongle -> board2 [pos="e,260,72 245,72 245,72 253.6,72 253.6,72"];
+    board2 -> record [pos="e,390,72 376,72 376,72 383.6,72 383.6,72"];
+}

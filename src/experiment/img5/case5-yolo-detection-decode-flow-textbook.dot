@@ -1,0 +1,38 @@
+digraph case5yolodetectiondecodeflow {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    manifest [pos="63,244!", label="accepted manifest\n核对哈希和输入规格", width=1.53, height=0.58, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    pre [pos="192,244!", label="CPU：FFTW 时频预处理\nRGB [1,3,1024,1024]", width=1.69, height=0.58, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    om [pos="321,244!", label="NPU：YOLO11s OM\n输入名 images", width=1.58, height=0.58, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    raw [pos="450,244!", label="output0\nfloat32 [1,55,21504]", width=1.53, height=0.58, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    outA [pos="520,244!", label="A", width=0.28, height=0.28, shape=circle, fillcolor="#EEF2F6", color="#54697C"];
+    bootFail [pos="63,187!", label="预检失败：入口拒绝\nNPU unavailable", width=1.58, height=0.5, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
+    runFail [pos="321,187!", label="推理或输出异常\n记录错误并终止", width=1.58, height=0.5, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
+    inA [pos="-12,113!", label="A", width=0.28, height=0.28, shape=circle, fillcolor="#EEF2F6", color="#54697C"];
+    orient [pos="63,113!", label="去批次维 [55,21504]\n转置为 [21504,55]", width=1.58, height=0.56, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    candidate [pos="192,113!", label="xywh 与 51 个评分\nargmax 选预测通道", width=1.67, height=0.56, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    filter [pos="321,113!", label="候选框合格？", width=1.53, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
+    nms [pos="450,113!", label="按预测通道分组 NMS\nIoU 0.70，最多 300 个", width=1.69, height=0.56, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    discard [pos="321,49!", label="丢弃该候选", width=1.5, height=0.5, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
+    output [pos="450,49!", label="输出 xyxy、预测通道\n标签和置信度", width=1.69, height=0.56, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    t1 [pos="253,279!", label="（a）生成检测张量", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    t2 [pos="253,151!", label="（b）解码、筛选与抑制重叠框", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    y [pos="385,124!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    n [pos="335,79!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+
+    manifest -> pre [pos="e,131,244 118,244 118,244 124.6,244 124.6,244"];
+    pre -> om [pos="e,264,244 253,244 253,244 257.6,244 257.6,244"];
+    om -> raw [pos="e,395,244 378,244 378,244 388.6,244 388.6,244"];
+    raw -> outA [pos="e,510,244 505,244 505,244 506.85,244 506.85,244"];
+    manifest -> bootFail [pos="e,63,205 63,223 63,223 63,211.4 63,211.4"];
+    om -> runFail [pos="e,321,205 321,223 321,223 321,211.4 321,211.4"];
+    inA -> orient [pos="e,6,113 -2,113 -2,113 0.96,113 0.96,113"];
+    orient -> candidate [pos="e,132,113 120,113 120,113 125.6,113 125.6,113"];
+    candidate -> filter [pos="e,266,113 252,113 252,113 259.6,113 259.6,113"];
+    filter -> nms [pos="e,389,113 376,113 376,113 382.6,113 382.6,113"];
+    nms -> output [pos="e,450,69 450,93 450,93 450,75.4 450,75.4"];
+    filter -> discard [pos="e,321,67 321,92.5 321,92.5 321,73.4 321,73.4"];
+}

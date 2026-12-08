@@ -1,0 +1,34 @@
+digraph Case8WebRTCFlow {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    camera [pos="63,250!", label="USB 摄像头\n读取原始视频帧", width=1.54, height=0.6, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    pre [pos="192,250!", label="CPU 预处理\nLetterBox、张量化", width=1.61, height=0.6, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    om [pos="321,250!", label="NPU 运行 OM\n输入 [1,3,640,640]", width=1.61, height=0.6, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    draw [pos="450,250!", label="CPU 后处理与绘制\n筛选、坐标恢复、NMS", width=1.6, height=0.6, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    error [pos="63,174!", label="报告 VENC 错误\n停止推流", width=1.54, height=0.5, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
+    ok [pos="192,174!", label="VENC 成功？", width=1.61, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
+    venc [pos="321,174!", label="CANN VENC\n输入 NV12，编码 H.264", width=1.61, height=0.6, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    encoder [pos="450,174!", label="选用 CANN VENC？", width=1.65, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
+    browser [pos="192,88!", label="浏览器播放\n叠加检测框的视频", width=1.61, height=0.6, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    rtc [pos="321,88!", label="WebRTC\n传送 H.264 视频", width=1.61, height=0.6, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    cpu [pos="450,88!", label="CPU libx264\n执行 H.264 编码", width=1.6, height=0.6, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    yes1 [pos="385,186!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    no1 [pos="465,132!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    no2 [pos="127,186!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    yes2 [pos="205,138!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+
+    camera -> pre [pos="e,134,250 118.5,250 118.5,250 127.6,250 127.6,250"];
+    pre -> om [pos="e,263,250 250,250 250,250 256.6,250 256.6,250"];
+    om -> draw [pos="e,392.5,250 379,250 379,250 386.1,250 386.1,250"];
+    draw -> encoder [pos="e,450,194.5 450,228.5 450,228.5 450,200.9 450,200.9"];
+    encoder -> venc [pos="e,379,174 390.5,174 390.5,174 385.4,174 385.4,174"];
+    venc -> ok [pos="e,250,174 263,174 263,174 256.4,174 256.4,174"];
+    ok -> error [pos="e,118.5,174 134,174 134,174 124.9,174 124.9,174"];
+    encoder -> cpu [pos="e,450,109.5 450,153.5 450,153.5 450,115.9 450,115.9"];
+    ok -> rtc [pos="e,321,109.5 192,153.5 192,153.5 192,130 192,130 192,130 321,130 321,130 321,130 321,115.9 321,115.9"];
+    cpu -> rtc [pos="e,379,88 392.5,88 392.5,88 385.4,88 385.4,88"];
+    rtc -> browser [pos="e,250,88 263,88 263,88 256.4,88 256.4,88"];
+}

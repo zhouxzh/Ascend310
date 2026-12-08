@@ -10,6 +10,8 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
 ![产品图](img1/aipro.png){#fig:aipro width=70% .center}
 
+*图1　香橙派AI Pro开发板外观*
+
 ### 开发板详细视图 {#src-appendix-appendix1-h2}
 
 <!-- ![正面视图](img1/4.png){#fig:4 width=70%}
@@ -18,9 +20,15 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
 ![正面标注视图](img1/1.png){#fig:1 width=100% .center}
 
+*图2　开发板正面接口与部件*
+
 ![背面标注视图](img1/2.png){#fig:2 width=100% .center}
 
+*图3　开发板背面接口与部件*
+
 ![GPIO接口定义](img1/3.png){#fig:3 width=70% .center}
+
+*图4　开发板GPIO引脚定义*
 
 ---
 
@@ -35,22 +43,32 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
    ![tf卡](img1/tf.jpg){#fig:tf width=30% .center}
 
+   *图5　用于启动开发板的TF卡*
+
 2. **TF卡读卡器**
    用于在电脑上读写TF卡以刷写系统镜像。建议选择USB 3.0速率的读卡器，以减少系统刷写的等待时间。
 
    ![读卡器](img1/reader.jpg){#fig:reader width=30% .center}
+
+   *图6　写入系统镜像用的TF卡读卡器*
 
 3. **HDMI线**
    开发板配备标准HDMI接口。请根据您的显示器接口类型，准备标准的HDMI线或HDMI转Mini-HDMI/Micro-HDMI线。
 
    ![HDMI](img1/hdmi.jpg){#fig:hdmi width=30% .center}
 
+   *图7　连接显示器的HDMI线*
+
    ![Mini HDMI](img1/minihdmi.jpg){#fig:minihdmi width=30% .center}
+
+   *图8　Mini HDMI转接线*
 
 4. **电源适配器**
    开发板采用PD协议供电（20V挡位），功率需求为65W。请务必使用支持PD协议20V输出的65W Type-C电源适配器。
 
    ![PD电源](img1/power.png){#fig:power width=30% .center}
+
+   *图9　开发板USB-C PD电源*
 
 5. **USB鼠标和键盘**
    用于在本地桌面环境下对开发板进行操作和调试。
@@ -60,37 +78,53 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
    ![外壳](img1/cover.png){#fig:cover width=70% .center}
 
+   *图10　开发板保护外壳*
+
 7. **散热风扇及散热鳍片**
    由于昇腾310B处理器在高负载下发热量较大，强烈建议安装主动散热设备。开发板提供2pin风扇接口（12V），支持PWM调速。
 
    ![风扇](img1/fan.png){#fig:fan width=40% .center}
+
+   *图11　开发板散热风扇与散热片*
 
 8. **Type-C转USB 3.0转接线（可选）**
    开发板的一个Type-C接口支持USB 3.0协议（不兼容USB 2.0），可通过转接线连接USB 3.0外设。
 
    ![转接线](img1/otg.png){#fig:otg width=30% .center}
 
+   *图12　USB OTG转接线*
+
 9. **M.2 NVMe SSD（可选）**
    开发板背部的M.2接口支持PCIe协议（2280规格），可安装NVMe SSD作为系统盘或扩展存储。
 
    ![nvme ssd](img1/nvme.png){#fig:nvme width=40% .center}
+
+   *图13　NVMe固态硬盘*
 
 10. **M.2 SATA SSD（可选）**
     该M.2接口同时也支持SATA协议，因此也可以使用M.2 SATA（NGFF）接口的SSD。
 
     ![ngff ssd](img1/ngff.png){#fig:ngff width=40% .center}
 
+    *图14　NGFF固态硬盘*
+
 11. **eMMC模块（可选）**
     eMMC是一种高性能、低功耗的嵌入式存储方案。相比TF卡，eMMC读写速度更快（100-400MB/s）且更稳定。开发板预留了eMMC接口，需额外购买香橙派专用eMMC模块。
 
     ![emmc正面](img1/emmc1.png){#fig:emmc1 width=30% .center}
 
+    *图15　eMMC模块正面*
+
     ![emmc背面](img1/emmc2.png){#fig:emmc2 width=30% .center}
+
+    *图16　eMMC模块背面*
 
 12. **USB摄像头（可选）**
     用于图像识别、视频通话等应用开发。
 
     ![摄像头](img1/camera.png){#fig:camera width=40% .center}
+
+    *图17　用于图像采集的USB摄像头*
 
 13. **网线（可选）**
     虽然开发板板载Wi-Fi模块，但在需要更稳定网络连接的场景下，建议使用千兆网口连接有线网络。
@@ -100,15 +134,21 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
     ![MIPI-CSI摄像头](img1/csi.png){#fig:csi width=30% .center}
 
+    *图18　MIPI-CSI摄像头*
+
 15. **MIPI LCD显示屏（可选）**
     开发板配备MIPI-DSI显示接口，可直接驱动兼容的MIPI显示屏（如树莓派5寸屏），无需外接HDMI显示器。
 
     ![MIPI显示器](img1/dsi.png){#fig:dsi width=40% .center}
 
+    *图19　MIPI显示器*
+
 16. **Micro USB数据线（可选）**
     开发板板载CH343P芯片，将UART调试串口转换为Micro USB接口。使用Micro USB数据线连接电脑，即可进行串口调试。
 
     ![Micro USB数据线](img1/microusb.png){#fig:microusb width=30% .center}
+
+    *图20　用于串口调试的Micro USB数据线*
 
 ## 操作系统安装 {#src-appendix-appendix1-h5}
 
@@ -118,9 +158,13 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
 ![技术支持页面](img1/技术支持.png){#fig:技术支持 width=70% .center}
 
+*图21　香橙派AI Pro技术支持入口*
+
 在页面下方找到“官方镜像”区域。官方提供了预装昇腾NPU应用环境及软件的Ubuntu和openEuler镜像，极大地方便了开发者快速上手。
 
 ![官方镜像](img1/官方镜像.png){#fig:官方镜像 width=70% .center}
+
+*图22　香橙派AI Pro官方系统镜像列表*
 
 ### 镜像下载 {#src-appendix-appendix1-h6}
 
@@ -130,13 +174,19 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
    ![下载](img1/download_ubuntu.png){#fig:download_ubuntu width=30% .center}
 
+   *图23　Ubuntu镜像下载入口*
+
 2. **获取提取码**：复制弹出的百度网盘提取码，并点击跳转链接。
 
    ![跳转](img1/copyandjump.png){#fig:copyandjump width=50% .center}
 
+   *图24　Ubuntu镜像网盘提取码与跳转入口*
+
 3. **选择镜像文件**：在网盘中找到名为`Ubuntu`的文件夹并进入。
 
    ![文件夹](img1/folder.png){#fig:folder width=100% .center}
+
+   *图25　网盘中的Ubuntu镜像目录*
 
 4. **文件说明**：
    - `.xz`后缀文件为镜像压缩包。
@@ -149,6 +199,8 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
    **建议初学者下载带有`Desktop`字样的镜像。**
 
    ![选择镜像](img1/chooseubuntu.png){#fig:chooseubuntu width=100% .center}
+
+   *图26　选择Ubuntu系统镜像版本*
 
 6. **下载与解压**：下载完成后，请先校验文件完整性，再解压`.xz`压缩包得到`.img`镜像文件。
 
@@ -187,7 +239,11 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
    ![终端](img1/shell.png){#fig:shell width=30% .center}
 
+   *图27　在Windows中打开镜像目录的终端*
+
    ![md5校验](img1/md5.png){#fig:md5 width=100% .center}
+
+   *图28　在Windows中校验镜像的MD5*
 
 - **Ubuntu**：
 
@@ -219,17 +275,25 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
    ![TF卡格式化](img1/SDFmt.png){#fig:SDFmt width=50% .center}
 
+   *图29　启动SD Card Formatter*
+
 3. 确认选中了正确的盘符，点击右下角的 **Format** 按钮。
 
    ![格式化](img1/fmt.png){#fig:fmt width=50% .center}
+
+   *图30　选择TF卡并执行格式化*
 
    *警告：格式化将清除TF卡上所有数据，请确认无误后点击“是”。*
 
    ![warning](img1/warning.png){#fig:warning width=50% .center}
 
+   *图31　TF卡格式化前的确认提示*
+
 4. 等待格式化完成，点击确定。
 
    ![格式化完成](img1/fmtfin.png){#fig:fmtfin width=50% .center}
+
+   *图32　TF卡格式化完成提示*
 
 #### 烧录镜像（以Ubuntu为例） {#src-appendix-appendix1-h12}
 
@@ -237,21 +301,31 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
    ![balenaEther](img1/ether1.png){#fig:ether1 width=70% .center}
 
+   *图33　balenaEtcher烧录工具*
+
 2. 选择解压后的镜像文件（`.img`格式），然后点击“Select target”选择您的TF卡。
 
    ![选择磁盘](img1/chooseether.png){#fig:chooseether width=70% .center}
+
+   *图34　选择镜像及目标TF卡*
 
 3. 点击“Flash!”开始烧录。
 
    ![烧录过程](img1/dd.png){#fig:dd width=50% .center}
 
+   *图35　系统镜像写入TF卡的进度*
+
 4. 烧录完成后软件会自动进行校验，请耐心等待。
 
    ![校验过程](img1/val.png){#fig:val width=50% .center}
 
+   *图36　balenaEtcher校验写入结果*
+
 5. 校验通过后，关闭软件并安全弹出TF卡。
 
    ![完毕](img1/finish.png){#fig:finish width=50% .center}
+
+   *图37　系统镜像烧录完成提示*
 
 #### 其他存储介质说明 {#src-appendix-appendix1-h13}
 - **eMMC**：板载无eMMC，需购买专用模块。刷写方法请参考香橙派用户手册。
@@ -263,7 +337,11 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
 ![boot开关](img1/bootswitch.png){#fig:bootswitch width=50% .center}
 
+*图38　开发板启动拨码开关的位置*
+
 拨码开关状态说明（ON方向为1/右，相反为0/左，具体请参考板上丝印或下表）：
+
+**表1　拨码开关与启动设备对应关系**
 
 | Boot1 | Boot2 | 启动设备 |
 | :---: | :---: | :---: |
@@ -287,13 +365,19 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
    ![HDMI0](img1/HDMI0.png){#fig:HDMI0 width=70% .center}
 
+   *图39　连接显示器的HDMI0接口*
+
    ![TYPE-C Power](img1/typecp.png){#fig:typecp width=70% .center}
+
+   *图40　开发板Type-C供电接口*
 
 2. **系统启动**：
    - 上电后，风扇会全速旋转，随后声音变小，屏幕显示启动画面。
    - 稍候进入登录界面。
 
    ![登录](img1/beforelogin.png){#fig:beforelogin width=70% .center}
+
+   *图41　Ubuntu图形界面的登录页*
 
 3. **登录系统**：
    这些账号密码是Orange Pi公开发布的出厂默认值，不是课程私密凭据。首次登录后应立即修改。
@@ -304,9 +388,14 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
    ![桌面](img1/logingui.png){#fig:desktop width=70% .center}
 
+   *图42　开发板登录后的Ubuntu桌面*
+
    若无法登陆请检查输入的密码是否正确，大小写以及符号是否正确
 
    默认账户表格：
+
+   **表2　开发板镜像的默认账户**
+
    | 用户名 | 密码 |
    | :---: | :---: |
    | root | Mind@123 |
@@ -318,21 +407,31 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
 
 ![MicroUSB串口](img1/microusbser.png){#fig:microusbser width=70% .center}
 
+*图43　开发板Micro USB调试串口*
+
 1. **使用Micro USB数据线连接开发板和电脑，此时请不要给开发板上电。**
 2. **打开电脑的设备管理器，选择端口，寻找开发板对应的串口端口号**
 
    ![端口号](img1/ttl.png){#fig:ttl width=70% .center}
 
+   *图44　Windows设备管理器中的串口号*
+
 3. **打开串口调试软件（PUTTY）**
 
    ![PUTTY](img1/putty.png){#fig:putty width=70% .center}
+
+   *图45　PuTTY串口连接参数*
 
    将Connection Type选择为```Serial```，然后在Serial Line处将端口号修改为设备管理器中查到的端口号，如作者此处端口号为```COM3```，此外，还需要将Speed从9600修改为115200，最后点击Open打开串口。
 4. **给开发板上电，等待出现```Ubuntu 22.04.3 LTS orangepiaipro ttyAM0```字样，输入登录的用户名HwHiAiUser并回车，然后输入密码Mind@123并回车，注意在输入密码的时候屏幕并不会显示任何东西，登陆后的界面如图所示。**
 
    ![串口](img1/serial.png){#fig:serial width=70% .center}
 
+   *图46　开发板串口登录提示*
+
    ![登录成功](img1/login.png){#fig:login width=70% .center}
+
+   *图47　开发板串口登录成功界面*
 
 ## 网络连接 {#src-appendix-appendix1-h18}
 
@@ -363,13 +462,24 @@ OrangePi AIpro(8T)拥有丰富的接口资源，包括两个HDMI输出、GPIO接
    sudo nmtui
    ```
    接着就会出现如下的界面：
+
    ![nmtui](img1/nmtui.png)
+
+   *图48　NetworkManager终端界面主菜单*
+
 2. **选择无线网络**
    在界面中选择`Activate a connection`，进入连接列表后选择需要连接的WiFi名称。
+
    ![nmtui2](img1/nmtui2.png)
+
+   *图49　在NetworkManager连接列表中选择无线网络*
+
 3. **输入密码并连接**
    按提示输入WiFi密码，确认后等待连接状态变为已连接。完成后选择`Back`返回，再选择`Quit`退出。
+
    ![nmtui3](img1/nmtui3.png)
+
+   *图50　NetworkManager无线网络连接界面*
 
 4. **确认网络状态**
    ```bash

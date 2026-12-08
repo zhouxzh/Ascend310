@@ -1,0 +1,25 @@
+digraph case5iqtospectrogrammapping {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    iq [pos="63,234!", label="交错 CU8 I/Q\n1,048,576 个复样本", width=1.65, height=0.61, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    grid [pos="190,234!", label="重排 1024 行 × 1024 点\n0.5 ms/行 · 2 kHz", width=1.61, height=0.61, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    fft [pos="317,234!", label="逐行加 Blackman 窗\n1024 点 FFT 和功率", width=1.6, height=0.61, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    image [pos="444,234!", label="归一化、fftshift、翻转\ndB 黑热图复制为 RGB", width=1.67, height=0.61, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    box [pos="444,152!", label="YOLO 图像框\n(x0, y0, x1, y1)", width=1.5, height=0.5, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    time [pos="310,168!", label="左、右坐标映射到时间\nt = x ÷ 1024 × 0.512 s", width=1.72, height=0.56, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    freq [pos="310,105!", label="上、下坐标映射到频率\nf = fc + (½ − y/1024) Fs", width=1.72, height=0.56, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    event [pos="140,136.5!", label="时频事件\n持续时间、名义频带和置信度", width=1.92, height=0.58, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    axes [pos="446,196!", label="张量 [1,3,1024,1024]", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+
+    iq -> grid [pos="e,132,234 122.5,234 122.5,234 126.02,234 126.02,234"];
+    grid -> fft [pos="e,259.5,234 248,234 248,234 253.1,234 253.1,234"];
+    fft -> image [pos="e,384,234 374.5,234 374.5,234 378.01,234 378.01,234"];
+    image -> box [pos="e,444,170 444,212 444,212 444,176.4 444,176.4"];
+    box -> time [pos="e,310,188 390,152 390,152 382,152 382,152 382,152 382,198 382,198 382,198 310,198 310,198 310,198 310,194.3 310,194.3"];
+    box -> freq [pos="e,310,125 444,134 444,134 444,133 444,133 444,133 310,133 310,133 310,133 310,130.04 310,130.04"];
+    time -> event [pos="248,168 248,168 224,168 224,168 224,168 224,136.5 224,136.5 224,136.5 209,136.5 209,136.5", arrowhead=none];
+    freq -> event [pos="e,209,136.5 248,105 248,105 224,105 224,105 224,105 224,136.5 224,136.5 224,136.5 215.4,136.5 215.4,136.5"];
+}

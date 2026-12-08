@@ -1,0 +1,32 @@
+digraph Case3mididdsparchitecture {
+    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    input [pos="64,244!", label="完整 MIDI 文件\nPartitura 分离单音声部", width=1.61, height=0.63, shape=box, fillcolor="#EEF2F6", color="#54697C"];
+    token [pos="192,244!", label="最长 32 个 note/rest\n双向 token 上下文", width=1.6, height=0.63, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    decode [pos="320,244!", label="表情自回归解码\n保留上一控制与状态", width=1.61, height=0.63, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    express [pos="448,244!", label="6 维表情控制\n力度、颤音、起音等", width=1.64, height=0.63, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    cond [pos="448,160!", label="帧级条件预处理\n音高、表情、乐器", width=1.64, height=0.63, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    bi [pos="320,160!", label="64 帧双向上下文\n250 Hz 控制率", width=1.61, height=0.63, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    f0 [pos="192,160!", label="基频自回归解码\n向后传递解码状态", width=1.6, height=0.63, shape=box, fillcolor="#DFF3EA", color="#40745F"];
+    timbre [pos="64,160!", label="音色网络\n幅度 1、谐波 60\n噪声频带 65", width=1.65, height=0.63, shape=box, fillcolor="#FFF0CC", color="#92713A"];
+    dsp [pos="64,75!", label="CPU：逐声部 DDSP\n合成并加混响", width=1.61, height=0.58, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    stems [pos="192,75!", label="对齐 stem 并混音", width=1.6, height=0.58, shape=box, fillcolor="#E5EFFA", color="#35516A"];
+    out [pos="320,75!", label="保存 WAV\n登记版本化音频库", width=1.61, height=0.58, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
+    top [pos="256,283!", label="Expression Generator · 从符号输入到表情", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    mid [pos="256,202!", label="Synthesis Generator · 从帧级条件到音色控制", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
+    note [pos="258,35!", label="stateful v2 共八个 OM 组件，按静态 batch 1 / 2 / 4 / 8 调度。", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=11];
+
+    input -> token [pos="e,134.5,244 122,244 122,244 128.1,244 128.1,244"];
+    token -> decode [pos="e,262,244 249.5,244 249.5,244 255.6,244 255.6,244"];
+    decode -> express [pos="e,389,244 378,244 378,244 382.6,244 382.6,244"];
+    express -> cond [pos="e,448,182.5 448,221.5 448,221.5 448,188.9 448,188.9"];
+    cond -> bi [pos="e,378,160 389,160 389,160 384.4,160 384.4,160"];
+    bi -> f0 [pos="e,249.5,160 262,160 262,160 255.9,160 255.9,160"];
+    f0 -> timbre [pos="e,123.5,160 134.5,160 134.5,160 129.9,160 129.9,160"];
+    timbre -> dsp [pos="e,64,96 64,137.5 64,137.5 64,102.4 64,102.4"];
+    dsp -> stems [pos="e,134.5,75 122,75 122,75 128.1,75 128.1,75"];
+    stems -> out [pos="e,262,75 249.5,75 249.5,75 255.6,75 255.6,75"];
+}

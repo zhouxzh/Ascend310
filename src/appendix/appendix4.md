@@ -22,7 +22,7 @@ Vibe Coding是用自然语言描述目标，由AI Agent写代码并运行，人�
 Vibe Coding 的基本流程是：人负责目标、边界和结果，Agent 负责代码生成、运行和修改。它的完整循环是：
 
 ```text
-定义问题 → 要求最小版本 → 运行 → 反馈真实结果 → 追问 → 验证
+定义问题 -> 要求最小版本 -> 运行 -> 反馈真实结果 -> 追问 -> 验证
 ```
 
 每一步都有明确负责人。你要先说明读取范围、目标、输出位置和禁止动作，再检查Agent给出的计划是否只修改指定文件。Agent负责生成最小代码、展示运行命令、返回真实输出，并解释输入、计算和保存结果的关键语句。代码运行后，你要核对数值与文件是否一致，确认没有越界修改或泄露Key，再决定是否接受这一轮结果。
@@ -50,6 +50,7 @@ DSH的工作方式是一个循环：理解目标，制定计划，调用工具�
 
 ```mermaid
 flowchart TB
+    accTitle: DSH调用工具与复查结果的流程
     A[你提出目标] --> B[Agent 制定计划]
     B --> C[Agent 调用工具]
     C --> D[工具返回真实结果]
@@ -59,6 +60,8 @@ flowchart TB
     F --> G[你审查并验证]
 ```
 
+*图1　DSH调用工具与复查结果的流程*
+
 本教程使用 DeepSeek + DSH，因为 DeepSeek 的中文理解、代码和推理表现适合课程任务，DSH 提供了计划模式、工具调用和安全确认机制。模型 API 成本会随厂商调整，实际以官网为准。
 
 ## DSH桌面版安装与插件配置
@@ -66,6 +69,8 @@ flowchart TB
 ### 为什么统一用桌面版
 
 本课程统一使用 **DSH 桌面版**（DeepSeek Harness Desktop）。它是带图形界面的安装包，模型、工作区、插件和 Skill 都在界面里配置，不需要学生先装 Node.js，也不需要记命令行参数。
+
+**表1　DSH的安装与运行方式**
 
 | 方式 | 学生需要准备 | 常见问题 | 课程是否采用 |
 | --- | --- | --- | --- |
@@ -108,6 +113,8 @@ DSH 需要两样配置才能开始工作：模型 API Key 和工作区。
 
 ![DSH 桌面版主界面](./img4/dsh-webui-main.png)
 
+*图2　DSH 桌面版主界面*
+
 API Key 只保存在本地设置里，不要写进教程、代码、聊天内容或 GitHub。
 
 ### 安装写作插件与调试插件
@@ -130,6 +137,8 @@ node tools/install-dsh-plugins.mjs --profile desktop --check
 写作套件按 `dsh-writing-suite` 仓库的 README 安装。安装器完成后重启 DSH。板卡 IP、SSH 用户、串口密码和默认 target 只保存在本机 profile 配置中，不写入插件源码、教材正文或 Git。插件注册的是工具（tools），模型通过调用工具完成检查；它们和 Skill 是两层东西，下一节会说明。
 
 ![DSH 插件与 Skill 的协作关系](./img4/dsh-plugin-architecture.png)
+
+*图3　DSH 插件与 Skill 的协作关系*
 
 **写作插件`ascend310b-writing`**管的是“教材有没有写对”。写作阶段主要使用`ascend310b_writing_audit`检查Markdown、命名、锚点、链接、图片、标点和网页产物，使用`ascend310b_writing_style`提示营销腔与空话，使用`ascend310b_writing_progress`统计字数、图表和阅读时长。排版阶段由`ascend310b_writing_render`读取LaTeX日志，检查缺字形、引用和版面问题；`ascend310b_writing_build`负责生成LaTeX/PDF与站点，`ascend310b_writing_toolchain`负责检查pandoc、latexmk、xelatex和pnpm等构建工具。最终由`ascend310b_writing_push_check`汇总审计、提交内链接、产物新鲜度和人工预览门槛。
 
@@ -189,6 +198,8 @@ Agent 能做的事情和真人操作电脑一样有后果。看不懂的命令�
 
 常见风险与应对：
 
+**表2　编程工具的操作风险与处理**
+
 | 风险 | 表现 | 应对 |
 | --- | --- | --- |
 | 选错工作区 | DSH 找不到文件，或修改了别的目录 | 先问当前工作区路径，再重新选择 |
@@ -200,6 +211,8 @@ Agent 能做的事情和真人操作电脑一样有后果。看不懂的命令�
 ## 提示词与审查方法 {#src-appendix-appendix4-prompts-review}
 
 ### 提示词结构
+
+**表3　提示词的组成和例子**
 
 | 要素 | 要求 | 示例 |
 |---|---|---|
@@ -297,6 +310,8 @@ plt.savefig(Path(__file__).with_name("study_minutes.png"), dpi=160)
 
 ![Intel 控制机生成的五天学习时长柱状图](./img4/study-minutes-local-intel.png)
 
+*图4　Intel 控制机生成的五天学习时长柱状图*
+
 - 控制机使用 Anaconda、NumPy 与 Matplotlib 完成了本次普通 Python 计算和绘图。
 - 图中五根柱子从左到右对应 25、40、30、50、35 分钟；数值与终端统计一致。
 
@@ -324,7 +339,7 @@ plt.savefig(Path(__file__).with_name("study_minutes.png"), dpi=160)
 
 ### 第二个例子：用调试插件在 310B 上复现图表 {#src-appendix-appendix4-debug-plugin-example}
 
-第一个例子在开发机上建立了“输入数组 → 数值 → 图片”的关系。接下来把**同一个脚本**交给已经配置好的 310B 开发板运行，学习调试插件怎样把目标板、运行环境、命令和输出连在一起。
+第一个例子在开发机上建立了“输入数组 -> 数值 -> 图片”的关系。接下来把**同一个脚本**交给已经配置好的 310B 开发板运行，学习调试插件怎样把目标板、运行环境、命令和输出连在一起。
 
 本例只做 NumPy 和 Matplotlib 的普通 Python 计算，不调用 NPU、ACL、ATC 或模型推理。课程板卡的 Anaconda `base` 环境可直接用于这类非 NPU 小练习，因此这里显式使用 `environment: "base"`。这不是案例运行环境的替代方案：正式案例仍使用统一的 `ascend` 环境，不能因为这个例子能在 `base` 中运行，就把 NPU 程序迁回 `base`。
 
@@ -346,6 +361,8 @@ plt.savefig(Path(__file__).with_name("study_minutes.png"), dpi=160)
 
 这里的 `dryRun` 不是模拟结果，而是让学生先核对目标板、`base` 环境、工作目录和写入范围。确认后实际运行时，应保留以下证据：
 
+**表4　板端实验的证据与结论范围**
+
 | 证据 | 应回答的问题 | 不应扩大为 |
 | --- | --- | --- |
 | `ascend_probe` 的 SoC/SSH 输出 | 这次操作对应哪块板，SSH 是否可达 | CANN、PyACL 或模型推理已经通过 |
@@ -355,6 +372,8 @@ plt.savefig(Path(__file__).with_name("study_minutes.png"), dpi=160)
 #### 本次 8T 板端实测
 
 下面是本附录这组数组在一块 8T 310B 开发板上的实际记录。它是一次普通 Python 绘图的 **observed-pass**，不应与 NPU 模型验收混写。
+
+**表5　8T板端图表复现实测**
 
 | 项目 | 实际结果 |
 | --- | --- |
@@ -366,6 +385,8 @@ plt.savefig(Path(__file__).with_name("study_minutes.png"), dpi=160)
 下图是该板端运行的可见结果。它与控制机图的柱子高度一致，说明同一输入数组在两套普通 Python 环境中得到同一统计和图形；它们仍应作为两次独立运行分别记录，不能只凭视觉相同把文件当成同一产物。
 
 ![8T 310B base 环境生成的五天学习时长柱状图](./img4/study-minutes-board-8t.png)
+
+*图5　8T 310B base 环境生成的五天学习时长柱状图*
 
 第一次 dry-run 暴露了临时工作目录尚未创建的问题，真实执行在由脚本创建专属目录后通过。这说明 dry-run 应同时核对命令和工作目录；临时输出目录不能只写在脚本正文中而忽略任务启动目录。
 
@@ -410,6 +431,8 @@ plt.savefig(Path(__file__).with_name("study_minutes.png"), dpi=160)
 
 ### 发现与身份 {#src-appendix-appendix4-debug-discovery-tools}
 
+**表6　身份与设备发现工具**
+
 | 工具 | 用途 | 主要结果 | 边界 |
 | --- | --- | --- | --- |
 | `ascend_discover` | 扫描当前私有IPv4网络，读取板端SoC和物理网口MAC，写入本机开发板记录 | 稳定逻辑板卡ID、MAC别名、IP、系统和软件变化 | 只扫描私有网段；开放22端口的任意主机不等于310B |
@@ -420,6 +443,8 @@ plt.savefig(Path(__file__).with_name("study_minutes.png"), dpi=160)
 
 ### 环境与版本 {#src-appendix-appendix4-debug-environment-tools}
 
+**表7　环境与版本检查工具**
+
 | 工具 | 用途 | 主要结果 | 边界 |
 | --- | --- | --- | --- |
 | `ascend_probe` | 读取SoC、NPU健康/温度/内存、OS、驱动、CANN、Python、PyACL、设备节点、内核模块和基础外设事实 | 带来源和证据等级的探测报告 | 当前非特权探测不提供可信固件版本；离线不等于硬件不支持 |
@@ -429,6 +454,8 @@ plt.savefig(Path(__file__).with_name("study_minutes.png"), dpi=160)
 
 ### 分层调试与样例 {#src-appendix-appendix4-debug-plan-tools}
 
+**表8　分层调试工具及样例**
+
 | 工具 | 用途 | 主要结果 | 边界 |
 | --- | --- | --- | --- |
 | `ascend_debug_plan` | 根据错误文本、领域或`rawText`生成先设备、再CANN、再转换/加载/服务的分层计划 | 每步的检查动作、停止条件和下一步 | 计划不能替代当前层的实际输出 |
@@ -436,6 +463,8 @@ plt.savefig(Path(__file__).with_name("study_minutes.png"), dpi=160)
 | `ascend_board_exec` | 执行一条白名单内的只读诊断命令 | stdout、stderr、退出码和等价调用 | 拒绝管道、链式命令、重定向、包安装和服务修改 |
 
 ### 受控执行与资产 {#src-appendix-appendix4-debug-execution-tools}
+
+**表9　受控执行与资产检查工具**
 
 | 工具 | 用途 | 主要结果 | 边界 |
 | --- | --- | --- | --- |
@@ -492,6 +521,8 @@ python -c "import sys, cv2, acl; print(sys.executable); print(cv2.__version__); 
 
 ### 摄像头与音频 {#src-appendix-appendix4-debug-peripheral-tools}
 
+**表10　摄像头和音频探测工具**
+
 | 工具 | 用途 | 主要结果 | 边界 |
 | --- | --- | --- | --- |
 | `ascend_camera_capture` | 从V4L2节点读取真实帧 | 实际分辨率、FourCC、FPS、非空帧、JPEG和校验信息 | 列出`/dev/videoN`不等于该节点能采集 |
@@ -502,6 +533,8 @@ python -c "import sys, cv2, acl; print(sys.executable); print(cv2.__version__); 
 ### 如何阅读一次探测 {#src-appendix-appendix4-debug-read-result}
 
 一次探测的证据要分开阅读：
+
+**表11　单次探测结果的判断范围**
 
 | 证据 | 能证明 | 不能证明 |
 | --- | --- | --- |
@@ -515,6 +548,8 @@ python -c "import sys, cv2, acl; print(sys.executable); print(cv2.__version__); 
 ### 当前调试工作台 {#src-appendix-appendix4-debug-workbench}
 
 打开“昇腾310B调试”后，右侧工作台包含七个页签。它们不是七套独立工具，而是围绕同一块逻辑开发板逐步补充证据：
+
+**表12　调试工作台页签与用途**
 
 | 页签 | 当前内容 | 什么时候使用 |
 | --- | --- | --- |
@@ -641,6 +676,8 @@ CPU频率估算值 = CPU周期增量 / 单调时间增量
 
 ## 常见错误与坑 {#src-appendix-appendix4-pitfalls}
 
+**表13　编程工具使用中的常见问题**
+
 | 现象 | 可能原因 | 处理方式 |
 |---|---|---|
 | 还在跟着旧教程用 `npx` 安装 | 教程版本过旧 | 停止安装，改用课程提供的 DSH 桌面版安装包 |
@@ -677,6 +714,8 @@ CPU频率估算值 = CPU周期增量 / 单调时间增量
 10. 用自己的话说明为什么CPU频率测量不能放进每次环境探测，以及比较超频版和公版时必须固定哪些条件。
 
 ## 评分要点 {#src-appendix-appendix4-grading}
+
+**表14　练习成果评分要点**
 
 | 项目 | 要求 |
 |---|---|

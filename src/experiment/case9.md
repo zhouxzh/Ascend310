@@ -15,19 +15,23 @@ title: 案例 9：智能聊天机器人
 完成本章后，你应能：
 
 1. 说明浏览器、网关、推理 worker 和 NPU 的职责边界；
-2. 用固定模型锁文件验证权重、tokenizer 和配置文件；
+2. 说明Qwen如何逐个生成token，以及KV缓存保存了什么；
 3. 部署 OpenAI 兼容的 JSON 与 SSE 文字聊天接口；
 4. 理解局域网网页未鉴权的风险，以及为什么 Bearer 密钥不能进入浏览器；
-5. 为一个新模型设计受控的 Provider、模型配置、工件锁和板端验收流程；
+5. 用工件锁验证模型文件，并为新模型设计配置与板端验收流程；
 6. 区分“技术可运行”“输出质量”和“正式发布准入”三个不同结论。
 
 ## 系统架构
 
 浏览器不接触模型和网关密钥。密钥保存在 UI 服务进程中；请求经回环地址上的网关鉴权后，再由网关转发给已选择的后端。20T MindSpore worker 一次只加载一个模型 profile；教学模型切换会停止旧 worker、启动指定 profile、检查健康状态并清空会话。8T ACL 后端是固定外部 worker，页面只检查其健康状态，不允许切换或重启模型。客户端不能提交任意模型路径、端口或替换模型代码。
 
-![Ascend Edge Chat 系统架构：浏览器经 UI、网关、NPU 后端到 NPU](img9/case9_system_architecture.png)
+![浏览器经UI服务和网关访问20T MindSpore后端或8T ACL后端](img9/case9_system_architecture.png){#fig:case9_system_architecture width=540px .center}
+
+*图1　Ascend Edge Chat文字请求路径。UI服务向本机网关提交带Bearer凭据的请求，网关转发给发布配置指定的后端。*
 
 端口承担不同角色，两个 NPU 后端互斥：
+
+**表1　聊天服务的端口、职责与访问限制**
 
 | 端口 | 绑定地址 | 职责 | 安全要求 |
 | --- | --- | --- | --- |
@@ -41,6 +45,8 @@ title: 案例 9：智能聊天机器人
 ### 双模式语音交互（设计中，未验收）
 
 语音扩展有两个互斥的音频所有权模式，二者不能互相替代验收结果：
+
+**表2　板端和浏览器语音模式的设计与验收状态**
 
 | 模式 | 麦克风与扬声器所有者 | 关键边界 | 当前状态 |
 | --- | --- | --- | --- |
@@ -72,11 +78,54 @@ card 0，Jieli USB 设备已不在当前系统中；连接 UGREEN 1080P 摄像�
 
 两种模式的 USB/3.5mm 采集播放、权限生效、HTTPS、浏览器权限、VAD、ASR、TTS、隐私和十轮闭环均为 `untested`。ASR/TTS 即使先在 CPU 隔离进程运行，也只能说明音频服务路径，不构成 NPU 语音推理证据。详细的模型锁、隐私边界和分模式人工验收门见[语音模式与板端终端方案](https://github.com/zhouxzh/Ascend310/blob/main/samples/case9/docs/08-board-voice-terminal-plan.md)。
 
+## 大语言模型如何生成回答 {#case9-llm-basics}
+
+### 从对话到下一个token
+
+输入「请用一句话介绍昇腾310B」后，程序先用对话模板把系统消息、用户消息和助手回复的起始标记拼成一段提示，再由分词器将它转换为token ID序列。一个token可能对应一个汉字、一段字词或标点，切分由词表决定。输入的每个ID经嵌入层查表后，变成一个供网络处理的向量。
+
+语言模型用已有序列预测下一个token。预训练阶段，模型反复预测文本中给定前缀后面的真实token，并根据预测误差更新权重。Chat和Instruct版本还经过面向对话或指令的后训练。本案例加载已训练的权重做推理，板端收到的消息作为本轮输入。
+
+推理时，语言模型头输出词表中各token的分数（logits）。本案例的常规生成采用贪心解码，在可选token中取分数最高的一个，将它接回序列，再预测下一个。这种逐步续写称为**自回归生成**。模型生成结束标记（EOS）或达到请求预算时结束，程序把已生成的ID解码成文字，并可通过SSE逐步发送。
+
+### Qwen的解码器结构
+
+本例的Qwen1.5-0.5B-Chat和Qwen2.5-0.5B-Instruct都采用仅解码器的Transformer。图2中的`B`是批大小，`T`是本次网络输入的token数，`d`是每个token在网络中的隐藏向量维数。嵌入后的向量依次通过24层解码块，再经RMSNorm和词表投影。生成时取最后一个输入位置对应的分数向量，两种模型的词表投影输出均为151936维。[Qwen1.5锁定配置](https://huggingface.co/Qwen/Qwen1.5-0.5B-Chat/resolve/4d14e384a4b037942bb3f3016665157c8bcb70ea/config.json) · [Qwen2.5锁定配置](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/7ae557604adf67be50417f59c2c2f167def9a775/config.json)
+
+![Qwen从token ID、嵌入和24层解码块得到下一token分数](img9/case9-qwen-model-textbook.png){#fig:case9-qwen-model width=540px .center}
+
+*图2　Qwen的整体网络结构。词表投影给出候选token的分数。*
+
+解码块的两个子层分别是因果自注意力和前馈网络。因果自注意力让每个位置读取自身及之前的token。「因果」由注意力掩码实现，预测时不能提前看到后面的token。查询（Q）和键（K）决定各位置的注意力权重，值（V）提供要汇总的信息。旋转位置编码（RoPE）作用于Q和K，使注意力分数能反映token之间的相对位置。前馈网络用SwiGLU门控变换各位置的向量。两个子层都先做RMSNorm，再把子层输出与它收到的输入相加。图3的两条旁路画出了这两次残差相加。[Qwen解码块实现](https://github.com/huggingface/transformers/blob/v4.37.2/src/transformers/models/qwen2/modeling_qwen2.py)
+
+![Qwen解码块的因果自注意力、SwiGLU前馈网络和两条残差连接](img9/case9-qwen-decoder-textbook.png){#fig:case9-qwen-decoder width=540px .center}
+
+*图3　单个Qwen解码块。加号表示将子层的输出与该子层的输入逐元素相加。*
+
+**表3　Qwen1.5与Qwen2.5的解码层和注意力头**
+
+| 模型 | 解码层数 | 隐藏维度 | Q头 / KV头 | 注意力方式 |
+| --- | ---: | ---: | ---: | --- |
+| Qwen1.5-0.5B-Chat | 24 | 1024 | 16 / 16 | 多头注意力（MHA） |
+| Qwen2.5-0.5B-Instruct | 24 | 896 | 14 / 2 | 分组查询注意力（GQA） |
+
+Qwen1.5的每个查询头有独立的一组键和值。Qwen2.5每7个查询头共享一组键和值，每层只需缓存2组KV头的数据。
+
+### 预填充、逐步解码与KV缓存
+
+处理提示词的阶段称为**预填充**。在常见实现中，模型一次处理提示序列，建立各层的K、V缓存，并得到第一个新token所需的分数。进入解码后，每步只为新输入的token计算各层的K和V，追加到缓存并读取前面保存的数据。KV缓存因此减少了对历史token的重复计算，所需的内存会随缓存容量增加。
+
+本案例的PyACL静态KV路径用单token计算图，提示词也逐token写入缓存。锁定的Qwen2.5 OM为24层分别准备K和V缓存，共48个缓存张量，每个张量的形状为`1×2×1024×64`，依次对应批大小、KV头数、缓存位置数和每头维度。这里的1024是该OM的固定窗口。一次请求能生成多长，还要看输入已占用的位置和服务的请求预算。[静态KV工件与张量说明](https://github.com/zhouxzh/Ascend310/blob/main/samples/case9/docs/10-8t-static-kv-release.md)
+
+例如，若提示使用38个token，`max_tokens=80`，模型在生成第41个token时自然停止，就可以在响应中看到`prompt_tokens=38`、`completion_tokens=41`和`finish_reason=stop`。用同样的方法可以读懂后文的板端长度测试。
+
 ## 发布模型与工件锁
 
 模型来自 [Qwen1.5-0.5B-Chat](https://huggingface.co/Qwen/Qwen1.5-0.5B-Chat)。程序不会根据模型名称自动下载任何版本，而是读取 `configs/release-model.json` 中的固定 revision、文件名、大小和 SHA-256。
 
 需要的工件包括：
+
+**表4　MindSpore模型工件清单**
 
 | 文件 | 用途 |
 | --- | --- |
@@ -88,7 +137,9 @@ card 0，Jieli USB 设备已不在当前系统中；连接 UGREEN 1080P 摄像�
 
 下载或离线导入都必须执行相同的完整性流程：
 
-![模型工件下载与原子校验流程](img9/case9_artifact_verification.png)
+![模型工件写入临时文件后校验，通过则原子改名，失败则清理并中止](img9/case9_artifact_verification.png){#fig:case9_artifact_verification width=540px .center}
+
+*图4　模型工件的下载与离线导入。以单个新文件为例，字节数和SHA-256均与工件锁一致后，程序才会用正式文件名保存它。*
 
 模型目录应位于源代码目录之外，例如 `/opt/ascend-edge-chat-data`。模型、日志、缓存和报告都不应提交到 Git。源代码使用 Apache-2.0；锁定的 Qwen revision 使用 [Tongyi Qianwen Research License Agreement](https://huggingface.co/Qwen/Qwen1.5-0.5B-Chat/blob/4d14e384a4b037942bb3f3016665157c8bcb70ea/LICENSE)，仅覆盖非商业用途；商业使用需要向模型发布方另行取得许可。不能从代码许可证推断模型使用权。
 
@@ -275,34 +326,42 @@ ASCEND_EDGE_CHAT_MODEL_SOURCE=hf \
 
 ## 教学模型的实测结果与原因
 
-下表是本案例已有板端证据的摘要。`observed-pass` 只说明机器和接口路径
-通过；它不等同于中文回答优秀。相反，`quality_status=failed` 也不等同于
-NPU 不能运行。
+### MindSpore教学模型
 
-| 模型 | 技术结果 | 质量结果 | 现象原因 |
-| --- | --- | --- | --- |
-| Qwen1.5 0.5B | 20T 机器门通过 | 待人工审核 | 默认基线，先用它验证环境和协议 |
-| Qwen1.5 1.8B | 20T 机器门通过 | 待人工审核 | 更大模型，速度和内存需要单独测量 |
-| Qwen2 0.5B/1.5B | 2026-10-18 20T：JSON/SSE、长度、10 次稳定性通过（Qwen2 0.5B）；Qwen2 1.5B 另有长输出证据 | 语义质量待人工复核 | 当前 20T 教学验收使用 Qwen2 0.5B；Qwen2-1.5B 已定位并修复缺失 ChatML 模板，不能把模板问题写成 NPU 加载失败 |
-| Qwen2.5 0.5B | 修正客户端超时后机器门通过 | 待审核 | 早期 30 秒超时误杀了测试，不能当作模型崩溃 |
-| Qwen2.5 1.5B | 低占用路径可运行；另有高占用 `Alloc failed` | 历史探测含 `U+FFFD`，语义质量待复核 | 内存占用路径和文本解码问题必须分开记录 |
-| TinyLlama 1.1B | 短请求可运行；长输出退化 | 中文语义质量待复核；历史长输出出现文本完整性/TBE 问题 | 主要面向英文，短 smoke 仍适合课堂复现边界 |
-| DeepSeek-R1 Distill 1.5B | 两板有 NPU/API 证据，速度较慢 | 中文语义质量待复核 | `<think>` 预算和模型行为影响结果，不代表没有 NPU 推理 |
-| Qwen3 0.6B | 未进入加载 | 未测试 | 当前 MindNLP 没有 loader，属于前置阻断 |
-| MiniCPM3 4B | 未测试 | 未测试 | 专用 loader、权重和内存门尚未完成 |
+下表比较Ascend310B1的20T记录与一块16GB Ascend310B4的8T复测。8T复测使用CANN 8.0.0、Python 3.9.25、MindSpore 2.4.10和MindNLP 0.4.1。表中的「请求」指传入的`max_tokens`，「生成」指实际返回的token数。
 
-学生应先复制原始响应，再分析 tokenizer、chat template、`finish_reason`、
-请求的 `max_tokens`、设备内存和 `npu-smi`。不要把中文质量表格改写成硬件兼容性结论。
+**表5　MindSpore教学模型在20T和16GB 8T上的实测**
+
+| 模型 | 20T Ascend310B1实测 | 16GB 8T Ascend310B4实测 |
+| --- | --- | --- |
+| Qwen1.5-0.5B-Chat | 统一环境下通过JSON、SSE和10次短请求验收 | JSON、SSE通过；长输出实测生成256 token，耗时149.807秒 |
+| Qwen1.5-1.8B-Chat | JSON、SSE和短请求稳定性通过 | 权重加载成功；首次请求8 token时出现内存分配错误`Alloc failed` |
+| Qwen2-0.5B-Instruct | JSON、SSE通过，短请求10/10；请求64 token时生成46 token后自然停止 | 请求8和64 token的JSON响应通过，两档均未出现替换字符`U+FFFD` |
+| Qwen2-1.5B-Instruct | 修正ChatML模板后实测生成64、128和192 token；请求256 token时worker在SSE结束前退出 | 请求8和32 token的JSON响应通过，两档均未出现`U+FFFD` |
+| Qwen2.5-0.5B-Instruct | 延长客户端超时后，JSON、SSE和短请求稳定性通过 | JSON生成通过，测试覆盖256 token请求 |
+| Qwen2.5-1.5B-Instruct | NPU占用较低时API生成通过；高占用时出现`Alloc failed`，历史回答出现`U+FFFD` | 中文生成32、64和96 token时文本完整；生成128 token时两次出现`U+FFFD`，同档英文正常 |
+| TinyLlama-1.1B-Chat | 短请求通过；历史长输出出现`U+FFFD`和TBE相关故障 | 英文请求8、32和64 token的JSON响应通过，未见替换字符或角色标记 |
+| DeepSeek-R1-Distill-Qwen-1.5B | 已完成NPU/API运行测试；历史短预算样本出现`<think>`前缀和事实错误 | 加载阶段出现TBE子进程错误，worker未就绪，未获得API响应 |
+
+各模型的人工语义评分仍待完成。复核回答时应保存原始JSON或SSE、实际生成的token数和`finish_reason`。例如，Qwen2.5-1.5B在8T上可以生成128 token，但中文输出出现了替换字符，应先检查分词和解码，再评价回答内容。[20T板端记录](https://github.com/zhouxzh/Ascend310/blob/main/samples/case9/docs/04-validation-and-limitations.md) · [8T长输出记录](https://github.com/zhouxzh/Ascend310/blob/main/samples/case9/docs/16-8t-16gb-mindspore-validation.md) · [8T模型实测矩阵](https://github.com/zhouxzh/Ascend310/blob/main/samples/case9/docs/17-8t-16gb-model-validation-matrix.md)
+
+### PyACL静态KV对照
+
+以下三组均使用Qwen2.5-0.5B-Instruct，但各自使用相应板卡的OM和测试环境。强制解码实验屏蔽了结束标记，用于测量连续生成的容量。
+
+**表6　Qwen2.5在两档板卡上的PyACL静态KV实测**
+
+| 板卡与测试方式 | 板端结果 |
+| --- | --- |
+| 8T公开B4 OM，独立发布验收 | JSON、SSE和网页对话通过，短请求10/10。另一次长度检查实测生成80 token，耗时225.071秒 |
+| 16GB 8T，本地B4 OM，隔离强制解码 | 实测生成256 token，耗时1969.424秒；512 token实验由操作者取消 |
+| 20T，B1离线候选OM，隔离强制解码 | 实测生成256 token，耗时1829.767秒；512 token实验未取得完整响应 |
+
+两次强制解码的256 token结果各自对应表中的隔离环境。日常对话的请求预算见下节。[8T公开包验收](https://github.com/zhouxzh/Ascend310/blob/main/samples/case9/docs/10-8t-static-kv-release.md) · [16GB 8T容量实验](https://github.com/zhouxzh/Ascend310/blob/main/samples/case9/docs/15-8t-16gb-static-kv-token-ceiling.md) · [20T容量实验](https://github.com/zhouxzh/Ascend310/blob/main/samples/case9/docs/14-20t-b1-static-kv-token-ceiling.md)
 
 ### 长度、文本完整性与中文语义质量
 
-`max_tokens` 是本轮**最多新生成多少 tokenizer token**，不是“最多多少汉字”。
-同一段中文可能被分成一个或多个 token；它还受 `prompt_tokens + max_tokens <=
-1024` 的上下文上限约束。20T 页面默认发出 `128`，普通 Qwen 教学 profile
-当前可选 `32/64/96/128/192/256`；8T 静态 KV 页面默认 `64`，用户可选
-`64/80`，低于 64 的档位只保留给内部协议和性能诊断，不在正常页面提供。如果模型没有在上限前输出 EOS，接口返回 `finish_reason=length`，页面会
-保留已生成文本并提示截断。这是长度门结果，不是模型崩溃，也不能直接作为中文
-质量差的证据。
+`max_tokens`是本轮最多生成的token数。同一段中文的token数由分词器决定。对于上下文长度为1024的配置，还须满足`prompt_tokens + max_tokens <= 1024`。8T和20T的共享MindSpore发布配置使用Qwen1.5-0.5B-Chat，模型目录设定默认32 token、上限256 token。其他教学模型按各自的配置限制请求预算。历史独立B4静态KV发布页面默认64 token，可选64或80 token。达到输出预算时，接口返回`finish_reason=length`，页面保留已生成文本并提示截断。
 
 8T 长度验收还使用固定问题“简单介绍一下昇腾310B”配合
 `max_tokens=80`。实测 prompt 为 38 token，completion 为 41 token，返回 54
@@ -319,8 +378,8 @@ prompt 分别完成了 80、128 和 256 token；256 token 耗时约 `1983.8 s`�
 的理论 context 上限是 `1024-55=969` token，但完整生成969 token 的耗时不适合
 作为发布交互，也不能把理论值写成已完整实测。
 
-20T MindSpore 路径的正式配置为默认128、平台上限256。相同长输出方法下，
-171-token prompt 完成256 token 用时 `143.984 s`。在临时测试 checkout 中把
+20T MindSpore的一次历史长输出测试中，171-token prompt完成256 token用时
+`143.984 s`。在临时测试checkout中把
 worker/gateway/profile 上限提高到1024后，同一 prompt 完成850 token 用时约
 `507.982 s`，又完成853 token 用时 `483.612 s`，`total_tokens=1024` 且 worker
 健康。因此该次20T测试的最大完成数是 `1024-171=853` token。8T 与20T的
@@ -396,6 +455,8 @@ python scripts/verify/output_budget_probe.py \
 
 本轮在 **Ascend310B1 / 20T** 的真实开发板上，对已经启动的 Ascend Edge Chat 服务执行最终验收。运行中的教学 profile 是 `qwen2-0.5b-instruct-mindspore`，不是正式发布默认的 Qwen1.5 profile；因此下面的结果只证明该 profile 和该软件组合在当前 20T 板上可运行，不代表其他模型或 8T 也通过。
 
+**表7　20T Qwen2-0.5B教学验收结果**
+
 | 项目 | 实测值 |
 | --- | --- |
 | SoC / 档位 | `Ascend310B1` / 20T |
@@ -430,11 +491,15 @@ Too many request bodies are being read
 
 ![20T 版 Ascend Edge Chat 前端页面](img9/case9-board-20t-ui.png)
 
+*图5　20T 版 Ascend Edge Chat 前端页面*
+
 **证据等级**：环境、worker、gateway、UI、JSON、SSE、10 次短稳定请求为 `observed-pass`（20T）；中文语义质量、长文质量和并发仍为 `untested`。8T 的结论只来自独立静态 KV 路径，不从本节继承。性能只记录单样本，不把 p50/p95 当成多轮基准。
 
 ### 2026-10-25 8T 发布链验收
 
 本轮在 **Ascend310B4 / 8T** 上验证了从公开 Hugging Face 工件到 `:8084 -> :7861 -> :7865` 的正式发布链。模型工件固定为 `zhouxzh/ascend310b-llm-om-zoo` revision `0f516070e1c0566e3c652d43c488cd3cfbad89a3`；基座 `Qwen/Qwen2.5-0.5B-Instruct` 的公开 checkpoint 另行固定到 revision `7ae557604adf67be50417f59c2c2f167def9a775`。
+
+**表8　8T Qwen2.5-0.5B静态KV发布验收结果**
 
 | 项目 | 实测值 |
 | --- | --- |
@@ -460,6 +525,8 @@ Too many request bodies are being read
 公开 HF 工件中的 B4 OM 可直接用于本次锁定的 CANN 8.0 运行环境。此前在另一台 B4 上从 ONNX 重新 ATC 得到的 OM SHA-256 为 `763961…cb507`，与本轮公开 OM `f6650e…40eb8` 不同；两者不能互相替代。正式路径固定公开 OM 哈希，重新转换的结果必须建立新的锁并用目标板完整验收。
 
 ![8T 版 Ascend Edge Chat 固定 ACL 后端页面](img9/case9-board-8t-ui.png)
+
+*图6　8T 版 Ascend Edge Chat 固定 ACL 后端页面*
 
 正式验收报告为 `machine_status=passed`。完整 JSON 哈希记录在[工程验收与限制说明](https://github.com/zhouxzh/Ascend310/blob/main/samples/case9/docs/04-validation-and-limitations.md)，读者应以报告的状态、协议和资源释放结果理解本次验收。
 由于外部命令执行器在 600 秒断开，脚本自带 cleanup trap 未收到完整退出流程；操作者按记录 PID 手动停止三个服务并验证端口、ACL 进程和 NPU 显存均已释放。报告本身在断开前已经写完。

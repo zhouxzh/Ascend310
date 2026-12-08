@@ -15,11 +15,15 @@
 
 摄像头拍到的是整幅画面，其中可能有手背、背景和模糊的手部区域。识别程序先定位手部，再从合格的掌心裁出感兴趣区域（Region of Interest，ROI）。浏览器负责发起分析请求和显示结果，开发板负责取帧、运行模型并查询模板库。
 
-![浏览器发起识别请求，开发板获取图像、调用模型并查询模板库](img4/palmprint-system-overview.png){width=500px .center}
+![浏览器发起识别请求，开发板获取图像、调用模型并查询模板库](img4/palmprint-system-overview.png){#fig:palmprint-system-overview width=500px .center}
+
+*图1　掌纹识别工作台的请求路径与模块分工*
 
 如果画面里没有手，程序会在哪一步停下来？
 
-![掌纹识别依次执行手部检测、掌心判断、ROI检查、特征提取和模板比较](img4/palmprint-minimal-loop.png){width=440px .center}
+![掌纹识别依次执行手部检测、掌心判断、ROI检查、特征提取和模板比较](img4/palmprint-minimal-loop.png){#fig:palmprint-minimal-loop width=500px .center}
+
+*图2　掌纹识别的最小处理流程*
 
 - 找不到手部区域时，跳过掌心判断和模板比较。
 - 找到手部区域后，先判断掌心是否朝向摄像头，再检查裁出的ROI能否用于提取掌纹特征。
@@ -30,6 +34,10 @@
 工作台是浏览器中的触控界面，服务则运行在开发板上。页面顶部显示设备连接和服务状态；左侧是「实时识别」「掌纹注册」「模型测试」「系统状态」四个入口；右侧主区域随当前入口切换。下面四张界面图来自一台Ascend310B1（20T）开发板。为避免把真实人物或掌纹录入教材，摄像头预览区域使用合成占位帧，其余服务状态和模型清单来自板端接口。
 
 ![20T工作台实时识别页，顶部显示服务状态，左侧显示四个功能入口，中部集中放置采集与模型参数](img4/palmprint-ui-live-20t.png){width=530px .center}
+
+*图3　20T掌纹工作台实时识别页*
+
+**表1　掌纹工作台各页面的用途**
 
 | 页面 | 什么时候使用 | 进入后先检查什么 |
 | --- | --- | --- |
@@ -62,6 +70,8 @@
 
 ## 三个模型分别做什么 {#src-experiment-case4-model-contracts}
 
+**表2　掌纹识别所用模型的输入和输出**
+
 | 模型 | 读取什么 | 给出什么 |
 | --- | --- | --- |
 | PicoDet-M416 | 缩放并填充后的彩色画面 | 手部候选框及检测分数 |
@@ -78,6 +88,8 @@
 
 PicoDet用ESNet作主干、CSP-PAN作颈部。NanoDet-Plus-M320对应的原版网络用ShuffleNetV2作主干、GhostPAN作颈部。本案例的两个单类别模型都在四个尺度上预测手部位置，输入的尺寸、通道顺序和输出张量的排列各有不同。 [PicoDet架构](https://arxiv.org/html/2111.00902) · [NanoDet-Plus配置](https://raw.githubusercontent.com/RangiLyu/nanodet/main/config/nanodet-plus-m_320.yml)
 
+**表3　PicoDet与NanoDet的手部检测接口**
+
 | 检测器 | 送入模型的图像 | 模型输出 |
 | --- | --- | --- |
 | PicoDet-M416 | 416×416，RGB | 四组分类分数和四组边框距离，共八个张量 |
@@ -85,19 +97,25 @@ PicoDet用ESNet作主干、CSP-PAN作颈部。NanoDet-Plus-M320对应的原版�
 
 每个网格点用8个值表示到边框一条边的距离分布，四条边共32个值。程序把这些分布解码为边框，再用非极大值抑制（NMS）去掉同一手部的重复候选。本案例只保留分数最高的手部框。
 
-![PicoDet-M416分开输出分类分数和边框距离，NanoDet-Plus-M320将各尺度的结果拼成一个张量](img4/palm-detector-architecture-overview.png){width=490px .center}
+![PicoDet-M416分开输出分类分数和边框距离，NanoDet-Plus-M320将各尺度的结果拼成一个张量](img4/palm-detector-architecture-overview.png){#fig:palm-detector-architecture-overview width=500px .center}
+
+*图4　PicoDet-M416与NanoDet-Plus-M320的输出结构*
 
 ### 检测框怎样回到原图 {#src-experiment-case4-detector-role}
 
 PicoDet-M416接收416×416的彩色图像。将640×480的图片等比例缩放到416×312，再在上下各补52像素，就能保留原图的宽高比。这个过程称为LetterBox。绘制检测框时，先减去填充偏移，再除以缩放比例，框才能落回原图中的正确位置。
 
-![LetterBox等比例缩放画面并填充，检测框再映射回原图](img4/palmprint-letterbox.png){width=550px .center}
+![LetterBox等比例缩放画面并填充，检测框再映射回原图](img4/palmprint-letterbox.png){#fig:palmprint-letterbox width=500px .center}
+
+*图5　LetterBox预处理与检测框坐标恢复*
 
 ### 掌心概率决定是否继续处理 {#src-experiment-case4-palm-gate}
 
 手背也可能被检测器框出。开启「执行掌心判断」后，EfficientNet-B0读取框内区域，输出“掌心”和“拒绝”两个原始分数。程序用softmax将分数转换为概率。掌心概率低于掌心阈值时，程序停止处理这个手部区域。
 
-![EfficientNet-B0由主干提取手部特征，再由分类头输出掌心与拒绝两类分数](img4/palm-reject-efficientnet-b0-architecture.png){width=500px .center}
+![EfficientNet-B0由主干提取手部特征，再由分类头输出掌心与拒绝两类分数](img4/palm-reject-efficientnet-b0-architecture.png){#fig:palm-reject-efficientnet-b0-architecture width=500px .center}
+
+*图6　基于EfficientNet-B0的掌心分类器*
 
 图中的MBConv是面向移动设备的卷积模块。它用逐通道卷积处理空间信息，再用1×1卷积混合通道。本例用七组MBConv逐步提取手部特征。分类头对各通道中的特征值分别求平均，每个通道得到一个数。这一步叫全局平均池化。全连接层再根据这些数算出两类分数。 [EfficientNet论文](https://arxiv.org/abs/1905.11946)
 
@@ -105,7 +123,9 @@ PicoDet-M416接收416×416的彩色图像。将640×480的图片等比例缩放�
 
 CCNet把灰度掌纹ROI编码成2048维向量。登记时，系统为同一掌侧保存多张样本的特征。查询时，系统用余弦相似度比较查询特征与模板特征，最高分候选达到身份阈值才判为匹配。更换特征模型后，要用新模型重新登记。
 
-![CCNet用三个不同尺度的Gabor分支提取特征，拼接后生成2048维归一化向量](img4/ccnet-palm-encoder-overview.png){width=460px .center}
+![CCNet用三个不同尺度的Gabor分支提取特征，拼接后生成2048维归一化向量](img4/ccnet-palm-encoder-overview.png){#fig:ccnet-palm-encoder-overview width=500px .center}
+
+*图7　CCNet的三尺度Gabor分支与特征输出*
 
 CCNet的三条分支使用不同大小的Gabor滤波器，提取不同尺度和方向的纹理。网络拼接各分支的输出，生成归一化到单位长度的特征向量。实验中的CompNet也使用Gabor滤波器，输出512维向量。 [CompNet项目](https://github.com/JonnyLewis/compnet)
 
@@ -117,6 +137,8 @@ CCNet的三条分支使用不同大小的Gabor滤波器，提取不同尺度和�
 
 ![20T工作台掌纹注册页，左侧为自动采集画面，右侧设置匿名人员、左右掌、注册方式和样本进度](img4/palmprint-ui-enrollment-20t.png){width=530px .center}
 
+*图8　20T掌纹工作台注册页*
+
 注册页左侧是采集画面与启动按钮，右侧是登记信息。系统自动生成人员编号，不需要填写姓名；「手掌侧别」必须由操作者确认。「自助自动保存」在采满5张后保存，「管理员审阅」则保留样本剔除和人工确认机会。开始后，数字1至5依次表示已入选的样本数量，而不是摄像头连拍帧数。
 
 1. 进入「掌纹注册」，选「新人员」「左掌」和「自助自动保存」。「显示名（可选）」留空，点击「开始自动采集」。画面中只放一只手，掌心朝向摄像头，略微改变手的姿势，直到采满5张合格样本。
@@ -124,11 +146,15 @@ CCNet的三条分支使用不同大小的Gabor滤波器，提取不同尺度和�
 3. 打开「掌纹模板管理」，确认同一编号下有左、右两份模板。
 4. 回到「实时识别」，重新采集左右掌画面，分别查询。
 
-![注册流程采集5张合格样本，掌面和左右侧由操作者核实](img4/palmprint-enrollment-flow.png){width=400px .center}
+![注册流程采集5张合格样本，掌面和左右侧由操作者核实](img4/palmprint-enrollment-flow.png){#fig:palmprint-enrollment-flow width=500px .center}
+
+*图9　掌纹注册的样本采集与校验流程*
 
 自动注册会检查画面是否清晰、手的位置是否稳定，以及新图与已选样本是否过于相似。采集前请确认镜头里是掌心，并核对左掌或右掌的选择。误录手背或选错左右侧时，删除错误的测试模板后重新登记。
 
 ### 记录每次查询的实际结果 {#src-experiment-case4-independent-queries}
+
+**表4　掌纹查询实验的观察记录**
 
 | 本次输入 | 观察位置 | 记录内容 |
 | --- | --- | --- |
@@ -144,7 +170,9 @@ CCNet的三条分支使用不同大小的Gabor滤波器，提取不同尺度和�
 
 ### 核对预览和判定是否来自同一帧 {#src-experiment-case4-same-frame}
 
-![浏览器请求后，服务按采集顺序取帧并返回同一帧的预览和识别结果](img4/palmprint-live-sequence.png){width=510px .center}
+![浏览器请求后，服务按采集顺序取帧并返回同一帧的预览和识别结果](img4/palmprint-live-sequence.png){#fig:palmprint-live-sequence width=500px .center}
+
+*图10　实时掌纹识别的采集与响应时序*
 
 服务按采集顺序处理图像，把同一帧的预览、检测框和判定一并返回。页面收到本次结果后再请求下一帧。
 
@@ -154,6 +182,8 @@ CCNet的三条分支使用不同大小的Gabor滤波器，提取不同尺度和�
 
 ![20T工作台的模型测试页，上方汇总模型清单和可运行数量，中间选择模型与数据集，下方按筛选条件列出每个候选的状态](img4/palmprint-ui-evaluation-20t.png){width=530px .center}
 
+*图11　20T掌纹工作台模型测试页*
+
 「模型测试」把模型清单和运行结果分开展示。页面上方的总数会随板端资产清单变化，不能把某个数字当作固定配置。「可运行」表示任务适配器、输入输出合同、模型文件、SoC和CANN条件都满足；它不等于识别准确率已经合格。模型比较前还要确认数据集显示为可用。截图中数据集的「unavailable」表示当前板没有展开对应数据，因此不能启动该组比较。
 
 选择模型时先看任务类型、模态和可执行文件。掌纹特征模型属于embedding任务，检测器属于检测任务，掌心分类器属于分类任务，三者不能互换。归档候选和文件未就绪的模型保留在清单中用于审计，但不会因为出现在页面上就成为当前可运行模型。
@@ -161,6 +191,8 @@ CCNet的三条分支使用不同大小的Gabor滤波器，提取不同尺度和�
 ### 系统状态页怎样定位服务层级 {#src-experiment-case4-system-status-page}
 
 ![20T工作台的系统状态页，显示CANN、NPU、摄像头、模型、数据集和模板状态](img4/palmprint-ui-system-20t.png){width=530px .center}
+
+*图12　20T掌纹工作台系统状态页*
 
 系统状态页把服务是否可达、模型文件是否就绪、摄像头是否检测到以及模板库是否有记录放在同一页。页面显示「服务正常」只说明接口和基础依赖可用；真正运行识别时仍要观察模型请求是否成功。图中20T开发板报告`Health Alarm`，这是设备健康告警。它需要记录并继续排查，但不应把页面告警直接解释成所有模型都不能运行；还要结合PyACL初始化、模型请求结果和具体错误判断。
 
@@ -191,11 +223,15 @@ ONNX保存网络结构和参数，昇腾模型转换工具ATC针对指定芯片�
 
 ![历史双类别检测的同模型双板耗时，三组记录中20T的P50均低于对应的8T](img4/palmprint-detector-board-latency.png){width=520px .center}
 
+*图13　历史双类别手部检测在8T与20T上的P50耗时*
+
 三组对照中，20T的P50比8T低18.8%（PicoDet XS-320）、14.9%（PicoDet XS-416）和33.9%（NanoDet Plus-M15-416）。
 
 另外，把课堂使用的三个模型分别在两块开发板上运行一次。模型用CANN 8.0.0的混合精度选项（`allow_mix_precision`）转换。计时从输入已传入设备后开始，包含ACL执行、同步和输出回传。模型加载、摄像头采集、图像解码和网页请求另计。
 
 ![课堂三个模型在8T和20T板上的单次ACL耗时对照](img4/palmprint-acl-smoke-latency.png){width=520px .center}
+
+*图14　三个课堂模型在8T与20T上的单次ACL耗时*
 
 20T的峰值算力更高，单次推理还要花时间读写特征图、调用运行时和等待同步。PicoDet XS的输入边长从320像素增至416像素后，两块板上的耗时都增加了。更大的特征图通常需要更多计算和读写，要判断各部分花了多少时间，可以分别给算子或各阶段计时。PicoDet-M416在课堂模型试运行中的板间差值约为0.78毫秒，每板只有一次测量，差值是否稳定还需复测。
 
@@ -205,6 +241,8 @@ ONNX保存网络结构和参数，昇腾模型转换工具ATC针对指定芯片�
 
 ![20T历史单类别评测中七个PicoDet变体的AP，M-416与L-320最高且相近](img4/palmprint-picodet-single-class-ap.png){width=520px .center}
 
+*图15　20T历史单类别评测中PicoDet各变体的AP*
+
 课堂默认使用M-416。它在这批测试中的AP最高，与L-320只差约0.0014。换一批图像时，两者的排序可能变化。
 
 ### NanoDet的检测成绩与转换误差 {#src-experiment-case4-nanodet-results}
@@ -213,11 +251,15 @@ ONNX保存网络结构和参数，昇腾模型转换工具ATC针对指定芯片�
 
 ![NanoDet Plus-M15-416从ONNX的0.681661降至两板OM的0.582934，Legacy-G-416两板OM AP为0.340921，原始ONNX AP未单列](img4/palmprint-nanodet-ap.png){width=520px .center}
 
+*图16　NanoDet权重的ONNX与两板OM检测AP*
+
 Plus-M15-416和Legacy-G-416分别是这组OM中AP最高和最低的变体，AP分别下降0.098727和0.307479。这组实验要求检测器区分左右掌，上一节的PicoDet实验只要求检测手部。比较PicoDet与NanoDet的检测质量时，应在同一组图像和标注上评测。
 
 **同一输入下的张量误差。** 另一次实验用CANN 8.0.0，以混合精度为8T和20T分别转换11个Legacy和5个Plus模型。两块板上的16个OM都能执行，输出均为有限数值。用同一输入比较ONNX和OM解码前的输出，相对容差设为0.03、绝对容差设为0.06，两块板上均为0/16通过。下图给出每个模型的最大绝对误差。
 
 ![16个NanoDet变体的两板最大绝对误差，8T和20T的实测值一致并分别以圆点和菱形表示](img4/palmprint-nanodet-conversion-error.png){width=540px .center}
+
+*图17　NanoDet各变体在两板上的最大绝对误差*
 
 Legacy G-416在两块板上都没能解码出检测框。其余模型能解码出候选框，解码前的输出仍全部超出容差。张量误差衡量转换前后模型输出的差异。前一组实验用人工标注框测量AP，回答的是检测框找得准不准。
 
@@ -226,6 +268,8 @@ Legacy G-416在两块板上都没能解码出检测框。其余模型能解码�
 **单类别NanoDet-Plus-M320的张量误差。** 8T和20T上的FP32与混合精度OM均完成转换和推理。逐元素比较同一输入下的OM与ONNX输出，四组结果均超出容差。绝对容差和相对容差都设为0.001。
 
 ![单类别NanoDet-Plus-M320在8T和20T、FP32与混合精度下的最大和平均绝对误差](img4/palmprint-nanodet-single-class-error.png){width=540px .center}
+
+*图18　单类别NanoDet-Plus-M320的转换误差*
 
 ### 为什么转换后仍能出框，但检测结果变了
 
@@ -237,6 +281,8 @@ PicoDet和NanoDet都用DFL预测网格点到框四条边的距离。本例的Pic
 
 ![左右掌NanoDet在CUDA上运行ONNX与在8T上运行两种精度OM的结果，AP75降幅大于AP50](img4/palmprint-nanodet-box-accuracy.png){width=540px .center}
 
+*图19　左右掌NanoDet的AP50与AP75*
+
 用三个固定样本比较时，这个左右掌模型在特征金字塔第一次双线性上采样前的平均绝对误差为0.0000268，上采样后增至0.007111，约为原来的265倍。将采用`half_pixel`坐标变换的Resize单独导出，在第二块8T板（Ascend310B4，CANN 8.0.0）上也测得约0.007111的平均绝对误差。这个配置为何产生偏差仍待查明。其他Legacy模型及采用LetterBox的单类别模型也需单独测试。
 
 **PicoDet的对照。** 在另一组左右掌检测实验中，PicoDet XS-320转成OM后，AP从0.643638变为0.637463。XS-416从0.657918变为0.657978。每个模型在8T与20T上的AP相同。两种模型的AP变化很小，解码前的输出误差均超过容差。部分NanoDet模型的输出超出容差时，AP也下降了。转换后应分别检查原始输出和解码后的检测结果。
@@ -247,6 +293,8 @@ PicoDet和NanoDet都用DFL预测网格点到框四条边的距离。本例的Pic
 
 ![三种掌心分类器分别比较准确率、掌心误拒率和拒绝类误接受率](img4/palmprint-palm-gate-metrics.png){width=540px .center}
 
+*图20　三种掌心分类器的准确率及两类错误率*
+
 LCNet-100在这批图片中把较少的掌心误判为拒绝，也把较多的拒绝类图片误判为掌心。实拍测试中，EfficientNet-B0曾把非掌心区域判为掌心。
 
 #### 同一张图在ONNX与OM上的判定
@@ -254,6 +302,8 @@ LCNet-100在这批图片中把较少的掌心误判为拒绝，也把较多的�
 在20T上，用同样的1556张ROI和同一阈值比较各模型转换前后的判定。EfficientNet-B0的1556次判定全部一致，LCNet-100和NanoDet ShuffleNetV2各有1次变化。LCNet-100把拒绝类误判为掌心的次数从15次降到14次，NanoDet ShuffleNetV2则从20次增到21次。比较ONNX和OM时要核对输入图像的像素。早期一次测试中，部分样本的编号相同，实际送入的图像却不同。
 
 ![三种掌心分类器在20T同图测试中的最大概率差和OM平均及P95耗时](img4/palmprint-palm-gate-conversion-latency.png){width=540px .center}
+
+*图21　三种掌心分类器在20T上的概率差与耗时*
 
 P95表示约95%的调用耗时不超过这个值。逐张处理ROI时，NanoDet ShuffleNetV2的P95为27.64毫秒，EfficientNet-B0为105.20毫秒。耗时较短的NanoDet ShuffleNetV2放行了更多拒绝类图像。这组计时包含ACL调用及输入输出拷贝。摄像头采集、JPEG解码与LetterBox另计。
 
@@ -263,6 +313,8 @@ P95表示约95%的调用耗时不超过这个值。逐张处理ROI时，NanoDet 
 
 ![五个CompNet权重在Tongji数据集上的闭集Rank-1与一对一EER，Tongji 600的Rank-1最高且EER最低](img4/palmprint-compnet-tongji-metrics.png){width=540px .center}
 
+*图22　CompNet各权重在Tongji数据集上的Rank-1与EER*
+
 这些权重用不同数据训练。图中的Rank-1只反映已登记手掌的检索结果。实际使用时能否拒绝未登记手掌，需要加入库外样本另做测试。
 
 #### 20T上的Tongji检索与阈值判定 {#src-experiment-case4-tongji-20t}
@@ -271,17 +323,23 @@ P95表示约95%的调用耗时不超过这个值。逐张处理ROI时，NanoDet 
 
 ![20T上CCNet与五个CompNet权重在Tongji子集上的Rank-1、EER和AUC](img4/palmprint-tongji-20t-subset.png){width=540px .center}
 
+*图23　CCNet与CompNet在20T Tongji子集上的识别指标*
+
 在这800次查询中，CCNet的Rank-1为20.63%，CompNet Tongji 600为99.50%。8T实验使用了规模不同的Tongji子集。要比较板型对识别结果的影响，需在两块板上使用同一模型和同一组样本。
 
 一对一验证要判断两张图的相似度是否达到阈值。先用校准组确定阈值，再用测试组计算误接受率（FAR）和误拒率（FRR）。CompNet Tongji 600在99.50%的查询中把正确模板排在第一位。按校准阈值做一对一验证时，误接受率为0.86%，误拒率为2.19%。
 
 ![20T历史Tongji子集在校准阈值下的误接受率和误拒率](img4/palmprint-tongji-20t-threshold-errors.png){width=520px .center}
 
+*图24　20T Tongji子集在校准阈值下的误接受率与误拒率*
+
 #### PolyU-B评测为什么要看退出状态 {#src-experiment-case4-polyu-exit}
 
 在20T的PolyU-B测试中，用100只手掌做了480次查询。IITD 460的Rank-1约为99.79%、EER约为1.35%，程序正常退出。另五个模型写出分数后，程序以退出码139异常结束，图中用叉号标出。评测是否完成，要同时看分数和程序退出状态。
 
 ![20T历史PolyU-B评测中六个模型的指标，IITD 460正常退出，其余五组以叉号标出异常退出](img4/palmprint-polyu-20t-exit-state.png){width=540px .center}
+
+*图25　20T历史PolyU-B模型评测结果与进程退出状态*
 
 ### 转换后的数值差异与执行耗时
 
@@ -291,13 +349,19 @@ P95表示约95%的调用耗时不超过这个值。逐张处理ROI时，NanoDet 
 
 ![20T上CCNet和五个CompNet模型的P50、P95及计入ROI处理后的P50](img4/palmprint-encoder-20t-latency.png){width=540px .center}
 
+*图26　20T板上掌纹特征编码与ROI处理耗时*
+
 **8T重复计时。** CompNet Tongji 600用混合精度在同一张ROI上运行。单线程预热50次，每轮计时500次，共5轮。汇总各轮中位数后，推理P50为6.21毫秒，计入ROI处理后为7.24毫秒。两块板的预热和重复次数不同。要比较板间加速比，应按相同设置重测。
 
 **8T与20T单次运行。** 12月5日，五个CompNet模型在两块板上各运行一次。各次输出均为有限数值，运行后卸载了模型。8T耗时为6.958至7.236毫秒，20T为3.986至4.204毫秒。若要估计学生从摄像头画面到网页判定要等多久，应对整个流程重复计时。
 
 ![五个CompNet模型在8T与20T上的单次推理耗时](img4/palmprint-compnet-board-smoke.png){width=520px .center}
 
+*图27　CompNet各模型在8T与20T上的单次推理耗时*
+
 ## 常见现象与检查方法 {#src-experiment-case4-troubleshooting}
+
+**表5　掌纹工作台常见故障排查**
 
 | 现象 | 先检查什么 |
 | --- | --- |
@@ -312,6 +376,8 @@ P95表示约95%的调用耗时不超过这个值。逐张处理ROI时，NanoDet 
 如果实时预览或检测异常，先保存下方纯色图。在「实时识别」的「采集输入」中选择「上传图像」，再依次点击「选择图像」和「识别图像」。若上传成功且画面中没有检测框，接着检查摄像头能否正常出图。排查完毕后，切回摄像头完成实时实验。
 
 ![用于排查上传检测的无手纯色图](img4/palmprint-no-hand.png){width=256px .center}
+
+*图28　上传检测排查使用的无手纯色输入*
 
 ## 根据画面判断识别停在哪一步 {#src-experiment-case4-transfer}
 

@@ -5,6 +5,13 @@
   margin-right: auto;
 }
 
+.textbook-table-caption {
+  caption-side: top;
+  padding-block: 0.35rem 0.6rem;
+  font-weight: 600;
+  text-align: center;
+}
+
 @media (max-width: 719px) {
   .vp-page table {
     table-layout: fixed;

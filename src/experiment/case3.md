@@ -14,6 +14,8 @@
 
 该 Web 工作站支持以下三类处理流程：
 
+**表1　智能电子琴的三种工作流**
+
 | 工作流 | 输入 | 神经网络 | 输出 | 适用场景 |
 | :--- | :--- | :--- | :--- | :--- |
 | 实时演奏 | 触摸屏钢琴或标准 MIDI 键盘 | Piano-DDSP OM | 实时扬声器声音 | 触控输入与具有力度、踏板和弯音控制的实体演奏 |
@@ -40,6 +42,8 @@
 
 最小配置用于完成触控演奏、浏览器操作和基本声音输出。
 
+**表2　最小演奏配置**
+
 | 器件 | 数量 | 接口 | 用途 | 替代要求 |
 | :--- | :---: | :--- | :--- | :--- |
 | Ascend 310B 开发板 | 1 | 以太网、HDMI、USB、音频 | 运行 FastAPI、PyACL、OM 推理和 CPU DSP | 必须具备可用 CANN/PyACL 和对应 SoC 的 OM 支持 |
@@ -55,6 +59,8 @@
 
 以下型号构成本案例的验证配置，但不代表唯一可用品牌。
 
+**表3　完整功能所需器件**
+
 | 器件 | 数量 | 验证型号 | 接口 | 在实验中的作用 |
 | :--- | :---: | :--- | :--- | :--- |
 | Ascend 310B 开发板 | 1 | [Orange Pi AIpro][ref-orange-pi] | USB、HDMI、网络 | OM 推理、音频、后端和触摸屏主机 |
@@ -69,6 +75,8 @@
 
 ### 可选扩展 {#src-experiment-case3-optional-bom}
 
+**表4　可选扩展器件与使用条件**
+
 | 扩展 | 用途 | 使用条件 |
 | :--- | :--- | :--- |
 | 蓝牙 A2DP 音箱 | 无线播放 | 先由开发板系统完成配对，并在 PulseAudio 中出现可用 sink；蓝牙延迟不作为低延迟验收路径 |
@@ -80,19 +88,27 @@
 
 ### 三条业务链 {#src-experiment-case3-three-flows}
 
-![Case 3 的实时钢琴、MIDI 文件渲染和麦克风音色转换三条业务链](./img3/case3-three-workflows.png)
+![实时钢琴、MIDI文件渲染和麦克风音色转换](./img3/case3-three-workflows-textbook.png){#fig:case3-three-workflows width=540px .center}
+
+*图1　实时钢琴、离线 MIDI 渲染与麦克风音色转换。*
 
 三条链路共享 NPU 和音频设备，但采用不同的时间模型。Piano-DDSP 每 `4 ms` 更新一次控制量；MIDI-DDSP 利用完整乐曲上下文离线生成 WAV；DDSP-VST 每 `20 ms` 处理一帧音高和响度控制。因此，三条链路需要分别设计状态管理、调度和缓冲策略。
 
 ### 硬件连接 {#src-experiment-case3-hardware-connection}
 
-![Ascend 310B 开发板与触摸屏、MIDI 键盘、USB 麦克风、音箱和开发电脑的硬件连接](./img3/case3-hardware-connections.png)
+![Ascend 310B开发板与触摸屏、MIDI和音频设备的接线](./img3/case3-hardware-connections-textbook.png){#fig:case3-hardware-connections width=540px .center}
+
+*图2　智能电子琴的硬件连接。*
 
 应按设备标识选择输入输出。程序不会在摄像头或音箱断开后静默切换到其他设备，也不会把 PulseAudio 输出监听源用作麦克风输入。显式路由可以避免意外回放系统声音、产生反馈或将测试信号发送到错误的音频设备。
 
 ### 开发电脑与开发板的职责边界 {#src-experiment-case3-runtime-boundary}
 
-![开发电脑与 Ascend 310B 开发板的职责边界](./img3/case3-runtime-boundary.png)
+![开发电脑和开发板的职责及部署路径](./img3/case3-runtime-boundary-textbook.png){#fig:case3-runtime-boundary width=540px .center}
+
+*图3　开发电脑与开发板的职责。*
+
+**表5　开发电脑与开发板的分工**
 
 | 操作 | 开发电脑 | Ascend 310B |
 | :--- | :---: | :---: |
@@ -154,9 +170,13 @@ x_{wet}[n] = x_{dry}[n] * r[n], \qquad
 y[n] = (1-m)x_{dry}[n] + m x_{wet}[n].
 $$
 
-![DDSP 从低速神经控制量到音频 DSP 输出的信号流程](./img3/case3-ddsp-synthesis-flow.png)
+![DDSP低速控制量、谐波噪声合成与音频输出](./img3/case3-ddsp-synthesis-flow-textbook.png){#fig:case3-ddsp-synthesis-flow width=540px .center}
+
+*图4　DDSP 控制量与音频合成。*
 
 ### 参数如何改变听感 {#src-experiment-case3-perception}
+
+**表6　DDSP控制量与听感**
 
 | 控制量 | 物理或听觉含义 | 常见异常 |
 | :--- | :--- | :--- |
@@ -181,7 +201,9 @@ $$
 
 这一分层结构兼顾了复音耦合与逐声部独立性：全局上下文反映踏板和同时发声音符对整体音色的影响，单声部循环状态保持各音符起音、持续和释放阶段的连续性。神经网络只预测声学控制量，谐波振荡、滤波噪声、相位累积与混响卷积由宿主端 DSP 完成，避免在高采样率上直接生成整段波形。
 
-![Piano-DDSP 的上下文网络、逐声部网络、循环状态和 CPU 合成边界](./img3/case3-piano-ddsp-architecture.png)
+![Piano-DDSP的全局上下文、逐声部状态与CPU音频合成](./img3/case3-piano-ddsp-architecture-textbook.png){#fig:case3-piano-ddsp-architecture width=540px .center}
+
+*图5　Piano-DDSP 的复音控制网络。*
 
 #### 训练策略 {#src-experiment-case3-piano-ddsp-training}
 
@@ -197,6 +219,8 @@ MAESTRO 提供时间对齐的钢琴音频与高精度 MIDI。训练时，MIDI �
 
 在共同的输入、状态和输出合同下，本案例训练并比较了四类结构：
 
+**表7　实时演奏模型的结构调整**
+
 | 结构方案 | 主要修改 | 研究目的 |
 | :--- | :--- | :--- |
 | GRU 与学习型冲激响应 | 复现基准上下文网络和单声部 GRU，预测 96 个谐波与 64 个噪声频带 | 建立与 DDSP-Piano 结构相近的因果基线 |
@@ -209,6 +233,8 @@ MAESTRO 提供时间对齐的钢琴音频与高精度 MIDI。训练时，MIDI �
 #### ONNX 导出合同 {#src-experiment-case3-piano-ddsp-onnx}
 
 训练后的 PyTorch 控制网络以 FP32、固定批量和单控制帧形式导出为 ONNX。下表以 GRU 与学习型冲激响应结构为例；FiLM 与反馈延迟网络结构保持相同的输入和循环状态语义，但将谐波、噪声及混响输出分别扩展为相应的控制维度。
+
+**表8　Piano-DDSP的ONNX输入和输出**
 
 | 方向 | 张量 | 形状 | 含义 |
 | :--- | :--- | :--- | :--- |
@@ -232,11 +258,15 @@ MAESTRO 提供时间对齐的钢琴音频与高精度 MIDI。训练时，MIDI �
 
 <!-- pdf-figure-here -->
 
-![MIDI-DDSP 从符号输入、Expression Generator、Synthesis Generator 到 CPU 音频域的层级结构](./img3/case3-midi-ddsp-architecture.png)
+![MIDI-DDSP的符号表情、帧级合成与逐声部混音](./img3/case3-midi-ddsp-architecture-textbook.png){#fig:case3-midi-ddsp-architecture width=540px .center}
+
+*图6　MIDI-DDSP 的表情与合成网络。*
 
 MIDI-DDSP 为已知完整乐曲的离线层级模型，不是物理 MIDI 键盘的低延迟模型。Expression Generator 先从最长 `32` 个 note/rest token 的上下文预测 `6` 维表情控制：`volume`、`vol_fluc`、`vibrato`、`brightness`、`attack` 和 `vol_peak_pos`。Synthesis Generator 再用 `64` 帧窗口、`250 Hz` 控制率生成音频控制量。[MIDI-DDSP 论文][ref-midi-ddsp-paper]和[官方仓库][ref-midi-ddsp-repo]解释了这种符号控制与音色合成的层级结构。
 
 stateful v2 把原始图拆成八个可独立转换和批处理的组件：
+
+**表9　MIDI-DDSP组件及输入输出**
 
 | 组件 | 关键输入输出 |
 | :--- | :--- |
@@ -255,7 +285,11 @@ stateful v2 把原始图拆成八个可独立转换和批处理的组件：
 
 DDSP-VST Effect 参考[上游 DDSP-VST 实现][ref-ddsp-vst]。其计算过程分为 Feature 与 Control 两级：Feature 模型从滑动音频窗口估计基频和响度表征，Control 模型结合循环状态生成谐波、噪声与幅度控制量。两级模型的分离使音频特征提取与乐器音色建模能够采用不同的状态更新方式。
 
-![DDSP-VST Effect 的实体音频输入、Feature OM、Control GRU 状态回路和 CPU 音频输出](./img3/case3-ddsp-vst-architecture.png)
+![DDSP-VST的Feature与Control网络、GRU回路及音频DSP](./img3/case3-ddsp-vst-architecture-textbook.png){#fig:case3-ddsp-vst-architecture width=540px .center}
+
+*图7　DDSP-VST 的 Feature 和 Control 网络。*
+
+**表10　DDSP-VST Feature与Control模型**
 
 | 模型 | 输入 | 输出 | 时率与作用 |
 | :--- | :--- | :--- | :--- |
@@ -265,6 +299,8 @@ DDSP-VST Effect 参考[上游 DDSP-VST 实现][ref-ddsp-vst]。其计算过程�
 Control 模型覆盖巴松、单簧管、长笛、口风琴、萨克斯、西塔琴、长号、小号、大号、小提琴和人声音色，共 11 类。不同音色共享相同的输入与状态合同，但通过各自的模型参数形成不同的谐波和噪声分布。
 
 ### 三套网络对比 {#src-experiment-case3-model-comparison}
+
+**表11　三套音频网络的结构与用途**
 
 | 特性 | Piano-DDSP | MIDI-DDSP | DDSP-VST Effect |
 | :--- | :--- | :--- | :--- |
@@ -282,6 +318,8 @@ Control 模型覆盖巴松、单簧管、长笛、口风琴、萨克斯、西塔
 ### 两类模型来源 {#src-experiment-case3-model-download}
 
 三套网络进入 Ascend 部署链之前具有两种不同来源，不能将其笼统表述为同一种“模型下载”过程。
+
+**表12　音频模型来源与导出方式**
 
 | 模型族 | 原始来源 | ONNX 的形成方式 | 本案例中的作用 |
 | :--- | :--- | :--- | :--- |
@@ -309,11 +347,15 @@ MIDI-DDSP 的转换更为复杂。Expression Generator 与 Synthesis Generator �
 
 ### ONNX 到 OM 的转换与验证 {#src-experiment-case3-atc-pipeline}
 
-![模型从来源确认、ONNX 语义验证、板端 ATC 转换到 PyACL 闭环检验的流程](./img3/case3-model-deployment-pipeline.png)
+![模型来源校验、ONNX验证、板端ATC转换与OM发布](./img3/case3-model-deployment-pipeline-textbook.png){#fig:case3-model-deployment-pipeline width=540px .center}
+
+*图8　从 ONNX 验证到 OM 发布。*
 
 ONNX 首先按照 [ONNX 官方规范][ref-onnx]检查计算图、张量名称、形状和数据类型，再由与开发板匹配的 CANN 工具链转换为 OM；ATC 参数及目标芯片配置应以 [Ascend CANN 官方文档][ref-ascend]为准。精度模式不是孤立的编译选项，而会改变循环状态和声学控制量的数值行为，因此不同网络应依据参考误差与实时预算分别确定，不能仅以转换成功或模型文件大小作为选择标准。
 
 验证分为四个相互衔接的层次：
+
+**表13　从ONNX到OM的各项验证**
 
 | 验证层次 | 核心问题 | 主要判据 |
 | :--- | :--- | :--- |
@@ -334,7 +376,9 @@ ONNX 首先按照 [ONNX 官方规范][ref-onnx]检查计算图、张量名称、
 
 后端以 FastAPI 为服务框架，将静态界面、请求响应、事件推送、文件产物和硬件控制组织在同一应用边界内。查询类请求用于获得模型、设备和会话快照，命令类请求负责启动或停止具有副作用的操作，WebSocket 则传递音符边沿、作业进度和实时指标。三类通信承担不同的时间语义，可避免用高频轮询近似短暂事件，也能防止将耗时渲染阻塞在一次 HTTP 请求中。
 
-![Case 3 FastAPI 后端的控制器、资源互斥、PyACL、事件和存储模块边界](./img3/case3-backend-architecture.png)
+![FastAPI后端的控制、互斥、执行、事件与存储](./img3/case3-backend-architecture-textbook.png){#fig:case3-backend-architecture width=540px .center}
+
+*图9　FastAPI 后端与音频资源协调。*
 
 MIDI-DDSP 渲染采用异步作业模型。输入 MIDI、声部分配、模型选择与合成参数共同确定一次渲染上下文，输出 WAV 与任务元数据构成可追溯的结果版本。关系数据库只承担索引和检索功能，原始 MIDI、音频产物及其元数据仍是实验记录的主体；这种安排既支持同一乐曲的多方案比较，也避免界面状态成为唯一的数据来源。
 
@@ -360,9 +404,13 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 
 噪声门先校准环境底噪，再用开启阈值、迟滞、保持、开启和关闭时间平滑门增益。默认只输出转换后的声音，输出增益为 `-18 dB`。持续过载会进入明确的安全静音，并在状态和 WebSocket 中报告；不会继续输出可能削波的声音。
 
-![DDSP-VST Effect 从目录查询、资源加锁和模型启动到有序停止释放的时序](./img3/case3-ddsp-vst-sequence.png)
+![DDSP-VST实时效果会话的启动、失败和有序停止](./img3/case3-ddsp-vst-sequence-textbook.png){#fig:case3-ddsp-vst-sequence width=540px .center}
+
+*图10　DDSP-VST 会话的启动与停止。*
 
 ### 通信语义 {#src-experiment-case3-api}
+
+**表14　控制命令与事件通信**
 
 | 通信形式 | 适用信息 | 设计依据 |
 | :--- | :--- | :--- |
@@ -387,6 +435,8 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 
 实时演奏和 MIDI 文件浏览都使用钢琴卷帘，但二者具有不同的时间模型：
 
+**表15　实时演奏和离线渲染的钢琴卷帘**
+
 | 卷帘类型 | 时间来源 | 绘制策略 | 性能边界 |
 | :--- | :--- | :--- | :--- |
 | 实时卷帘 | WebSocket 的音符边沿 | 缓存键位与网格，仅更新新增轨迹和当前按键 | 限制刷新率、像素密度与历史长度，空闲时停止绘制 |
@@ -408,6 +458,10 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 
 ![实时演奏工作区的触摸屏模式](./img3/case3-ui-touch-performance.png)
 
+*图11　实时演奏工作区的触摸屏模式*
+
+**表16　触摸屏演奏区控件**
+
 | 区域 | 控件 | 作用 | 正常状态 | 注意事项 |
 | :--- | :--- | :--- | :--- | :--- |
 | 统一会话栏 | 输入方式、当前音色、音频输出、延时档、开始/停止、Panic | 管理共享 Piano-DDSP 会话 | 截图为已连接、待机 | 会话运行、录音或切换时不能更换输入方式；Panic 用于释放悬挂音符 |
@@ -419,6 +473,10 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 ### 实时演奏 / MIDI 键盘 {#src-experiment-case3-ui-midi-keyboard}
 
 ![实时演奏工作区的 MIDI 键盘模式](./img3/case3-ui-midi-keyboard.png)
+
+*图12　实时演奏工作区的 MIDI 键盘模式*
+
+**表17　MIDI键盘演奏区控件**
 
 | 区域 | 控件 | 作用 | 正常状态 | 注意事项 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -432,6 +490,10 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 
 ![MIDI-DDSP 音频库页面](./img3/case3-ui-midi-ddsp-library.png)
 
+*图13　MIDI-DDSP 音频库页面*
+
+**表18　MIDI-DDSP音频库控件**
+
 | 区域 | 控件 | 作用 | 正常状态 | 注意事项 |
 | :--- | :--- | :--- | :--- | :--- |
 | 主标题 | 音频库/新建渲染 | 切换浏览与创建流程 | 音频库选中 | 两种流程不混在一个长页面 |
@@ -443,6 +505,10 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 ### MIDI-DDSP 新建渲染 {#src-experiment-case3-ui-render}
 
 ![MIDI-DDSP 新建渲染页面](./img3/case3-ui-midi-ddsp-render.png)
+
+*图14　MIDI-DDSP 新建渲染页面*
+
+**表19　MIDI-DDSP离线渲染控件**
 
 | 区域 | 控件 | 作用 | 正常状态 | 注意事项 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -458,6 +524,10 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 
 ![DDSP-VST 音色页面](./img3/case3-ui-ddsp-vst-tone.png)
 
+*图15　DDSP-VST 音色页面*
+
+**表20　DDSP-VST音色页控件**
+
 | 区域 | 控件 | 作用 | 正常状态 | 注意事项 |
 | :--- | :--- | :--- | :--- | :--- |
 | 顶部链路 | 输入、输出、运行/停止 | 明确真实设备路径 | 实体输入到所选音频输出，运行中 | 运行时不允许静默换设备 |
@@ -470,6 +540,10 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 
 ![DDSP-VST 输入门页面](./img3/case3-ui-ddsp-vst-gate.png)
 
+*图16　DDSP-VST 输入门页面*
+
+**表21　DDSP-VST输入门控件**
+
 | 区域 | 控件 | 作用 | 正常状态 | 注意事项 |
 | :--- | :--- | :--- | :--- | :--- |
 | 校准 | 重新校准 | 采集环境底噪并给出建议门限 | 显示底噪和门限 | 校准时应保持安静，不要讲话或播放声音 |
@@ -481,6 +555,10 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 ### DDSP-VST 效果 {#src-experiment-case3-ui-vst-effects}
 
 ![DDSP-VST 效果页面](./img3/case3-ui-ddsp-vst-effects.png)
+
+*图17　DDSP-VST 效果页面*
+
+**表22　DDSP-VST效果页控件**
 
 | 区域 | 控件 | 作用 | 正常状态 | 注意事项 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -498,7 +576,11 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 
 ![设备概览页面](./img3/case3-ui-devices-overview.png)
 
+*图18　设备概览页面*
+
 <!-- pdf-page-break -->
+
+**表23　设备概览页的验收要点**
 
 | 区域 | 正常状态 | 验收要点 |
 | :--- | :--- | :--- |
@@ -512,6 +594,10 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 
 ![音频输出与扬声器测试页面](./img3/case3-ui-devices-audio-output.png)
 
+*图19　音频输出与扬声器测试页面*
+
+**表24　音频输出与扬声器测试控件**
+
 | 区域 | 控件 | 作用 | 正常状态 | 注意事项 |
 | :--- | :--- | :--- | :--- | :--- |
 | 蓝牙音频 | 刷新、扫描、连接 | 管理板端已有蓝牙能力 | 控制器开启、设备可见 | 不在板端安装缺失的 `bluetoothctl` |
@@ -523,6 +609,10 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 ### 音频输入与麦克风测试 {#src-experiment-case3-ui-audio-input}
 
 ![音频输入与麦克风测试页面](./img3/case3-ui-devices-audio-input.png)
+
+*图20　音频输入与麦克风测试页面*
+
+**表25　音频输入与麦克风测试控件**
 
 | 区域 | 控件 | 作用 | 正常状态 | 注意事项 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -536,6 +626,10 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 
 ![MIDI 设备页面](./img3/case3-ui-devices-midi.png)
 
+*图21　MIDI 设备页面*
+
+**表26　MIDI设备管理控件**
+
 | 区域 | 控件 | 作用 | 正常状态 | 注意事项 |
 | :--- | :--- | :--- | :--- | :--- |
 | MIDI 清单 | MIDI 页签 | 枚举服务端输入端口 | 键数与可用状态可见 | 浏览器 Web MIDI 不是板端输入来源 |
@@ -547,7 +641,11 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 
 ![运行环境页面](./img3/case3-ui-devices-runtime.png)
 
+*图22　运行环境页面*
+
 <!-- pdf-page-break -->
+
+**表27　运行环境页控件**
 
 | 区域 | 控件 | 作用 | 正常状态 | 注意事项 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -558,6 +656,8 @@ Effect 的固定链路为：`48 kHz 双声道摄像头输入 -> 单声道 -> 16 
 | Python 环境 | 解释器与环境名称 | 核对服务使用的板端运行环境 | 环境与依赖合同一致 | 不在运行中隐式切换解释器 |
 
 ### 布局验收场景 {#src-experiment-case3-viewport-matrix}
+
+**表28　WebUI布局验收场景**
 
 | 使用场景 | 导航与布局策略 | 重点验收 |
 | :--- | :--- | :--- |
@@ -602,6 +702,8 @@ npm run test:e2e
 ```
 
 各 npm 命令的职责不同：
+
+**表29　开发电脑上的准备与测试命令**
 
 | 命令 | 作用 | 何时必须执行 |
 | :--- | :--- | :--- |
@@ -678,6 +780,8 @@ curl -fsS http://127.0.0.1:8765/api/v1/status
 
 ### 常见问题 {#src-experiment-case3-troubleshooting}
 
+**表30　电子琴常见故障排查**
+
 | 现象 | 优先检查 | 处理原则 |
 | :--- | :--- | :--- |
 | 页面正常但没有声音 | 会话状态、输出 ID、系统静音、合成增益、PCM 非零、underrun | 先用扬声器测试确认路由，再检查模型和 MIDI；不要同时提高系统音量和合成增益 |
@@ -696,6 +800,8 @@ curl -fsS http://127.0.0.1:8765/api/v1/status
 
 ### 测试矩阵 {#src-experiment-case3-test-matrix}
 
+**表31　电子琴各层测试覆盖范围**
+
 | 层级 | 工具 | 主要覆盖 |
 | :--- | :--- | :--- |
 | Python 单元与 API | pytest | MIDI 状态边沿、最小门长、资源冲突、索引重建、模型后端边界、监视源拒绝、参数边界和线程清理 |
@@ -710,6 +816,8 @@ curl -fsS http://127.0.0.1:8765/api/v1/status
 
 本节记录 8T 与 20T 两块开发板上的 WebUI 运行结果。完整验收记录见 [`samples/case3/docs/09-webui-acceptance.md`](https://github.com/zhouxzh/Ascend310/blob/main/samples/case3/docs/09-webui-acceptance.md)。
 
+**表32　8T与20T电子琴板的运行环境**
+
 | 项目 | 8T | 20T |
 | --- | --- | --- |
 | SoC | `Ascend310B4` | `Ascend310B1` |
@@ -717,6 +825,8 @@ curl -fsS http://127.0.0.1:8765/api/v1/status
 | 驱动 | 25.2.0 | 25.2.0 |
 | Python | 3.9.2 | 3.9.2 |
 | Health | Alarm（已知状态，不作为失败判据） | Alarm（同上） |
+
+**表33　8T与20T电子琴服务验收结果**
 
 | 项目 | 8T | 20T |
 | --- | --- | --- |
@@ -733,11 +843,17 @@ curl -fsS http://127.0.0.1:8765/api/v1/status
 
 ![8T 版 MIDI-DDSP Studio 前端页面](img3/case3-board-8t-ui.png)
 
+*图23　8T 版 MIDI-DDSP Studio 前端页面*
+
 ![20T 版 MIDI-DDSP Studio 前端页面](img3/case3-board-20t-ui.png)
+
+*图24　20T 版 MIDI-DDSP Studio 前端页面*
 
 ## 系统分层、总结与参考资料 {#src-experiment-case3-code-and-references}
 
 ### 软件分层 {#src-experiment-case3-directory-tree}
+
+**表34　电子琴软件模块的分工**
 
 | 层次 | 核心职责 | 与相邻层的边界 |
 | :--- | :--- | :--- |
