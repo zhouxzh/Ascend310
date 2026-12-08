@@ -1,0 +1,103 @@
+digraph msprof_workflow {
+  graph [
+    rankdir=TB,
+    newrank=true,
+    fontname="Noto Sans CJK SC",
+    fontsize=16,
+    fontcolor="#243746",
+    size="7.2,4.2",
+    ratio="compress",
+    dpi=300,
+    pad="0.12",
+    nodesep="0.50",
+    ranksep="0.46",
+    splines="line",
+    bgcolor="white"
+  ];
+  node [
+    fontname="Noto Sans CJK SC",
+    fontsize=16,
+    fontcolor="#243746",
+    margin="0.14,0.10",
+    width=2.75,
+    height=0.70,
+    shape=box,
+    style="rounded,filled",
+    fillcolor="white",
+    penwidth=1.2
+  ];
+  edge [
+    fontname="Noto Sans CJK SC",
+    fontsize=13,
+    color="#5D7180",
+    arrowsize=0.7,
+    penwidth=1.3
+  ];
+
+  subgraph cluster_prepare {
+    label="转换准备";
+    labeljust=c;
+    labelloc=t;
+    color="#B6CCE1";
+    fillcolor="#F0F6FC";
+    style="rounded,filled";
+    margin=14;
+    node [color="#6995BC"];
+    onnx [group=left, label=<<B>1. 核验ONNX</B><BR/>来源与SHA-256>];
+    atc [group=right, label=<<B>2. ATC转换</B><BR/>目标SoC与OM>];
+    { rank=same; onnx; atc; }
+    onnx -> atc;
+  }
+
+  subgraph cluster_smoke {
+    label="功能验证";
+    labeljust=c;
+    labelloc=t;
+    color="#B4D4C5";
+    fillcolor="#F0F8F4";
+    style="rounded,filled";
+    margin=14;
+    node [color="#6A9F86"];
+    smoke [group=right, label=<<B>3. PyACL烟测</B><BR/>验证推理链路>];
+    checks [group=left, label=<<B>4. 功能检查</B><BR/>加载、执行与释放>];
+    { rank=same; checks; smoke; }
+    smoke -> checks;
+  }
+
+  subgraph cluster_capture {
+    label="性能采集";
+    labeljust=c;
+    labelloc=t;
+    color="#DBC49C";
+    fillcolor="#FCF7ED";
+    style="rounded,filled";
+    margin=14;
+    node [color="#B99A60"];
+    capture [group=left, label=<<B>5. msprof采集</B><BR/>固定输入、预热与循环>];
+    retain [group=right, label=<<B>6. 归档证据</B><BR/>原始数据、摘要与命令>];
+    { rank=same; capture; retain; }
+    capture -> retain;
+  }
+
+  subgraph cluster_analysis {
+    label="性能分析";
+    labeljust=c;
+    labelloc=t;
+    color="#C8BEDA";
+    fillcolor="#F5F2F9";
+    style="rounded,filled";
+    margin=14;
+    node [color="#9A85B5"];
+    hotspot [group=right, label=<<B>7. 分析瓶颈</B><BR/>Timeline与算子统计>];
+    conclusion [group=left, label=<<B>8. 形成结论</B><BR/>结合应用摘要复核>];
+    { rank=same; conclusion; hotspot; }
+    hotspot -> conclusion;
+  }
+
+  // Alternate row direction so stage transitions stay vertical.
+  onnx -> checks -> capture -> conclusion [style=invis, weight=10];
+  atc -> smoke -> retain -> hotspot [style=invis, weight=10];
+  atc:s -> smoke:n;
+  checks:s -> capture:n;
+  retain:s -> hotspot:n;
+}

@@ -1,8 +1,12 @@
 # 第2章 CANN模型转换与ResNet50快速推理样例
 
-本目录配套[第2章 CANN软件栈核心组件解析](../../src/book/chapter2.md)，用一个
-ResNet50 分类流程演示 ATC 模型转换、`msame` 设备推理和 CPU 后处理。代码位于
-[`sample_resnet_quick_start/`](sample_resnet_quick_start/)。
+本目录配套[第2章 CANN软件栈核心组件解析](../../src/book/chapter2.md)，包含两条
+ResNet50 板端链路：
+
+- [`sample_resnet_quick_start/`](sample_resnet_quick_start/)：ATC转换、`msame`
+  设备推理和CPU后处理；
+- [`msprof_resnet50/`](msprof_resnet50/)：确定性输入、最小PyACL推理器和`msprof`
+  性能采集。
 
 需要先区分三类工作：
 

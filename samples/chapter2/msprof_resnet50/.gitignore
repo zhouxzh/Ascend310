@@ -1,0 +1,7 @@
+data/*.bin
+model/*.onnx
+model/*.om
+reports/*
+!reports/README.md
+__pycache__/
+*.pyc
