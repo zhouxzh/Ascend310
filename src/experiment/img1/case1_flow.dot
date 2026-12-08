@@ -1,93 +1,71 @@
-digraph Case1Flow {
-    graph [
-        rankdir=LR,
-        newrank=true,
-        fontname="Microsoft YaHei",
-        fontsize=15,
-        label="案例1：FastAPI、React 与昇腾 NPU 的数据流",
-        labelloc=t,
-        nodesep=0.28,
-        ranksep=0.60,
-        splines=polyline,
-        bgcolor="#FFFFFF"
-    ]
-    node [
-        shape=box,
-        style="filled,rounded",
-        fontname="Microsoft YaHei",
-        fontsize=11,
-        color="#333333",
-        margin="0.12,0.08"
-    ]
-    edge [fontname="Microsoft YaHei", fontsize=9, color="#4D4D4D"]
+digraph Case1Detailed {
+    // 使用 neato -n2 保留网格坐标及显式直角路径。坐标和路径点以 pt 为单位。
+    graph [layout=neato, size="6.65,4.9", pad=0.055, bgcolor=white, fontname="Microsoft YaHei"];
+    node [fontname="Microsoft YaHei", fontsize=10.5, fixedsize=true, margin=0,
+          style=filled, color="#35516A", fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.85, arrowsize=0.66];
 
-    H1 [shape=plaintext, fontname="Microsoft YaHei", fontsize=13, fontcolor="#0072B2", label="① 生命周期"]
-    H2 [shape=plaintext, fontname="Microsoft YaHei", fontsize=13, fontcolor="#E69F00", label="② 服务与界面"]
-    H3 [shape=plaintext, fontname="Microsoft YaHei", fontsize=13, fontcolor="#009E73", label="③ 采集与队列"]
-    H4 [shape=plaintext, fontname="Microsoft YaHei", fontsize=13, fontcolor="#CC79A7", label="④ 模型执行"]
-    H5 [shape=plaintext, fontname="Microsoft YaHei", fontsize=13, fontcolor="#56B4E9", label="⑤ 比对与事件"]
+    start [pos="49,318!", width=1.0000, height=0.3472, shape=ellipse, fillcolor="#EEF2F6", label="启动"];
+    init [pos="151,318!", width=1.3750, height=0.4167, shape=box, fillcolor="#E5EFFA", label="FastAPI 初始化\n数据库与 NPU"];
+    ready [pos="270,318!", width=1.3333, height=0.4722, shape=diamond, fillcolor="#FFF0CC", label="NPU 就绪？"];
+    cameraStart [pos="408,318!", width=1.4722, height=0.4167, shape=box, fillcolor="#E5EFFA", label="启动板端摄像头"];
+    end [pos="49,263!", width=1.0000, height=0.3472, shape=ellipse, fillcolor="#EEF2F6", label="服务结束"];
+    release [pos="151,263!", width=1.5000, height=0.5278, shape=box, fillcolor="#E5EFFA", label="停止任务、采集和视频流\n释放模型、缓冲区、ACL", fontsize=9];
+    unavailable [pos="270,263!", width=1.4444, height=0.4167, shape=box, fillcolor="#FBE7E4", label="页面仍可用\n推理接口返回 503"];
+    preview [pos="408,263!", width=1.4028, height=0.4444, shape=parallelogram, fillcolor="#E9F3FB", label="缓存 JPEG 帧\nMJPEG 预览"];
+    browser [pos="49,208!", width=1.2778, height=0.4444, shape=box, fillcolor="#E5EFFA", label="React 页面\n注册、抓拍、打卡"];
+    validate [pos="169,208!", width=1.4167, height=0.4444, shape=box, fillcolor="#E5EFFA", label="FastAPI 校验\n类型、大小、路径"];
+    queue [pos="292,208!", width=1.4028, height=0.4444, shape=box, fillcolor="#E5EFFA", label="单一硬件队列\n串行调度 NPU"];
+    camera [pos="408,208!", width=1.3889, height=0.4444, shape=parallelogram, fillcolor="#E9F3FB", label="板端摄像头帧"];
+    feature [pos="49,155!", width=1.2222, height=0.4306, shape=box, fillcolor="#E5EFFA", label="特征 OM\n112 × 112"];
+    crop [pos="169,155!", width=1.3750, height=0.4306, shape=box, fillcolor="#E5EFFA", label="裁剪最大人脸框\n检查坐标边界"];
+    detect [pos="292,155!", width=1.3611, height=0.4306, shape=box, fillcolor="#E5EFFA", label="检测 OM\n640 × 640"];
+    skip [pos="408,155!", width=1.3889, height=0.4306, shape=box, fillcolor="#FBE7E4", label="自动考勤无人脸\n跳过本帧"];
+    compare [pos="49,101!", width=1.3333, height=0.4306, shape=box, fillcolor="#E5EFFA", label="SQLite 用户向量\n取最高余弦相似度"];
+    matched [pos="169,101!", width=1.4167, height=0.4722, shape=diamond, fillcolor="#FFF0CC", label="超过阈值？"];
+    write [pos="292,101!", width=1.4028, height=0.4306, shape=box, fillcolor="#DFF3EA", label="写入 SQLite 考勤\n自动考勤继续取帧"];
+    reply [pos="408,101!", width=1.4306, height=0.4306, shape=parallelogram, fillcolor="#E9F3FB", label="JSON 响应\n结果或错误"];
+    register [pos="49,48!", width=1.3333, height=0.5278, shape=box, fillcolor="#DFF3EA", fontsize=9.5, label="注册：存头像和特征\n写入并返回用户"];
+    auto [pos="169,48!", width=1.4028, height=0.4722, shape=diamond, fillcolor="#FFF0CC", label="自动考勤？"];
+    enroll [pos="292,48!", width=1.4028, height=0.4167, shape=box, fillcolor="#DFF3EA", label="教学自动登记\n保存用户及向量"];
+    exitText [pos="177,292!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="退出信号"];
+    yesReady [pos="324,328!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="是"];
+    noReady [pos="281,289!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="否"];
+    previewLabel [pos="90,243!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="MJPEG 预览"];
+    http [pos="110,229!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="HTTP"];
+    apiQueue [pos="229,229!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="有效请求"];
+    autoIn [pos="353,229!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="自动考勤"];
+    returnFrame [pos="434,184!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="下一帧"];
+    allow [pos="228,112!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="是"];
+    noMatch [pos="181,77!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="否"];
+    autoYes [pos="227,60!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="是"];
+    manualReply [pos="354,122!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="手动请求"];
+    manual [pos="267,16!", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=9.5, label="否　手动打卡返回 match=false"];
 
-    Start [shape=oval, fillcolor="#0072B2", fontcolor=white, label="启动"]
-    Init [fillcolor="#56B4E9", label="FastAPI lifespan\n数据库与运行时"]
-    Ready [shape=diamond, fillcolor="#F0E442", label="模型与摄像头\n是否就绪？"]
-    Degraded [fillcolor="#E69F00", label="降级状态\n推理接口 503"]
-    Stop [shape=diamond, fillcolor="#F0E442", label="收到退出信号？"]
-    Release [fillcolor="#999999", fontcolor=white, label="停止摄像头与流\n释放 OM、buffer、ACL"]
-    End [shape=oval, fillcolor="#0072B2", fontcolor=white, label="结束"]
-
-    React [fillcolor="#E69F00", label="React 界面\n注册、抓拍、打卡"]
-    Validate [fillcolor="#E69F00", label="FastAPI 校验\n类型、大小、路径"]
-    Response [fillcolor="#56B4E9", label="JSON 响应\n结果或错误"]
-
-    Camera [fillcolor="#009E73", fontcolor=white, label="摄像头帧"]
-    Cache [fillcolor="#009E73", fontcolor=white, label="JPEG 缓存"]
-    Queue [fillcolor="#F0E442", label="单一硬件队列\n串行提交任务"]
-
-    Detect [fillcolor="#CC79A7", fontcolor=white, label="检测 OM\n640×640"]
-    Crop [fillcolor="#56B4E9", label="最大框裁剪\n边界约束"]
-    Feature [fillcolor="#D55E00", fontcolor=white, label="特征 OM\n112×112"]
-
-    Vectors [fillcolor="#56B4E9", label="SQLite\n用户向量"]
-    Similarity [fillcolor="#56B4E9", label="余弦相似度\n最高候选"]
-    Decision [shape=diamond, fillcolor="#F0E442", label="超过阈值？"]
-    Event [fillcolor="#009E73", fontcolor=white, label="考勤事件\n已知用户或教学登记"]
-
-    {rank=same; H1; Start; Init; Ready; Stop; Release; End}
-    {rank=same; H2; React; Validate; Response; Degraded}
-    {rank=same; H3; Camera; Cache; Queue}
-    {rank=same; H4; Detect; Crop; Feature}
-    {rank=same; H5; Vectors; Similarity; Decision; Event}
-
-    H1 -> H2 [style=invis, weight=100]
-    H2 -> H3 [style=invis, weight=100]
-    H3 -> H4 [style=invis, weight=100]
-    H4 -> H5 [style=invis, weight=100]
-
-    Start -> Init [constraint=false]
-    Init -> Ready [constraint=false]
-    Ready -> React [label="是", constraint=false]
-    Ready -> Degraded [label="否", constraint=false]
-    Degraded -> React [style=dashed, label="页面可用", constraint=false]
-    React -> Validate [label="HTTP", constraint=false]
-    Validate -> Queue [label="注册/打卡", constraint=false]
-    Queue -> Detect [constraint=false]
-    Detect -> Crop [constraint=false]
-    Crop -> Feature [constraint=false]
-    Feature -> Vectors [constraint=false]
-    Vectors -> Similarity [constraint=false]
-    Similarity -> Decision [constraint=false]
-    Decision -> Event [label="是；或自动登记", constraint=false]
-    Decision -> Response [label="否：手动请求", constraint=false]
-    Event -> Response [constraint=false]
-    Response -> React [style=dashed, label="JSON", constraint=false]
-
-    Init -> Camera [style=dashed, label="启动采集", constraint=false]
-    Camera -> Cache [constraint=false]
-    Cache -> Queue [style=dashed, label="自动考勤", constraint=false]
-    Cache -> React [style=dashed, label="MJPEG", constraint=false]
-
-    Init -> Stop [style=dashed, constraint=false]
-    Stop -> Camera [label="否", style=dashed, constraint=false]
-    Stop -> Release [label="是", constraint=false]
-    Release -> End [constraint=false]
+    start -> init [pos="e,101.5,318 85,318 85,318 94.9,318 94.9,318"];
+    init -> ready [pos="e,222,318 200.5,318 200.5,318 215.4,318 215.4,318"];
+    init -> release [pos="e,151,282 151,303 151,303 151,288.6 151,288.6", style=dashed];
+    release -> end [pos="e,85,263 97,263 97,263 91.6,263 91.6,263"];
+    ready -> cameraStart [pos="e,355,318 318,318 318,318 348.4,318 348.4,318"];
+    ready -> unavailable [pos="e,270,278 270,301 270,301 270,284.6 270,284.6"];
+    cameraStart -> camera [pos="e,446,208 461,318 461,318 472,318 472,318 472,318 472,208 472,208 472,208 452.6,208 452.6,208", style=dashed];
+    camera -> preview [pos="e,408,247 408,224 408,224 408,240.4 408,240.4"];
+    preview -> browser [pos="e,49,224 370,263 370,263 349,263 349,263 349,263 349,236 349,236 349,236 49,236 49,236 49,236 49,230.6 49,230.6", style=dashed];
+    browser -> validate [pos="e,118,208 95,208 95,208 111.4,208 111.4,208"];
+    validate -> queue [pos="e,241.5,208 220,208 220,208 234.9,208 234.9,208"];
+    camera -> queue [pos="e,342.5,208 370,208 370,208 349.1,208 349.1,208"];
+    queue -> detect [pos="e,292,170.5 292,192 292,192 292,177.1 292,177.1"];
+    detect -> crop [pos="e,218.5,155 243,155 243,155 225.1,155 225.1,155"];
+    crop -> feature [pos="e,93,155 119.5,155 119.5,155 99.6,155 99.6,155"];
+    detect -> skip [pos="e,358,155 341,155 341,155 351.4,155 351.4,155"];
+    skip -> camera [pos="e,408,192 408,170.5 408,170.5 408,185.4 408,185.4", style=dashed];
+    feature -> compare [pos="e,49,116.5 49,139.5 49,139.5 49,123.1 49,123.1"];
+    feature -> register [pos="e,1,48 5,155 5,155 -6,155 -6,155 -6,155 -6,48 -6,48 -6,48 -5.6,48 -5.6,48"];
+    compare -> matched [pos="e,118,101 97,101 97,101 111.4,101 111.4,101"];
+    matched -> write [pos="e,241.5,101 220,101 220,101 234.9,101 234.9,101"];
+    write -> reply [pos="e,370,101 342.5,101 342.5,101 363.4,101 363.4,101"];
+    matched -> auto [pos="e,169,65 169,84 169,84 169,71.6 169,71.6"];
+    auto -> enroll [pos="e,241.5,48 219.5,48 219.5,48 234.9,48 234.9,48"];
+    enroll -> write [pos="e,292,85.5 292,63 292,63 292,78.9 292,78.9"];
+    auto -> reply [pos="e,408,85.5 169,31 169,31 169,7 169,7 169,7 408,7 408,7 408,7 408,78.9 408,78.9"];
 }

@@ -1,40 +1,56 @@
-digraph tracking_pipeline {
-	rankdir=TB;
-	splines=polyline;
-	nodesep=0.35;
-	ranksep=0.45;
+digraph Case2Program {
+    // 使用 neato -n2 固定坐标。圆形 A 是逐帧循环的接点。
+    graph [layout=neato, rankdir=TB, size="7.2,4.2", dpi=160, pad=0.06,
+           bgcolor=white, fontname="Microsoft YaHei"];
+    node [fontname="Microsoft YaHei", fontsize=10.5, shape=box, width=1.5,
+          height=0.4444, margin=0, fixedsize=true, style=filled, fillcolor="#E5EFFA",
+          color="#35516A", fontcolor="#172B3D", penwidth=0.85];
+    edge [fontname="Microsoft YaHei", color="#41536A", penwidth=0.9, arrowsize=0.65];
 
-	graph [
-		fontname="Noto Sans CJK SC",
-		bgcolor="white",
-		label="MobileNet-SSD + DeepSORT\n目标跟踪流程",
-		labelloc="t",
-		fontsize=18
-	];
+    start [pos="62,274!", label="启动\n解析运行参数", shape=ellipse, fillcolor="#EEF2F6"];
+    device [pos="190,274!", label="使用 NPU？", shape=diamond, fillcolor="#FFF0CC", height=0.5556];
+    cpu [pos="318,300!", label="加载 ONNX\nONNX Runtime"];
+    npu [pos="318,248!", label="加载 OM\nAscend ACL"];
+    source [pos="446,274!", label="打开摄像头\n或本地视频", shape=parallelogram, width=1.6, fillcolor="#E9F3FB"];
+    again [pos="62,199!", label="A", shape=circle, width=0.2778, height=0.2778, fillcolor="#EEF2F6"];
+    read [pos="62,154!", label="读到视频帧？", shape=diamond, fillcolor="#FFF0CC", height=0.5556];
+    pre [pos="190,154!", label="缩放、归一化\n生成 NCHW 张量"];
+    infer [pos="318,154!", label="执行 SSD 推理"];
+    decode [pos="446,154!", label="解码、阈值筛选\n非极大值抑制"];
+    release [pos="62,91!", label="释放资源并退出", shape=ellipse, fillcolor="#EEF2F6"];
+    output [pos="190,91!", label="绘制框或轨迹编号\n按参数保存或显示", fillcolor="#DFF3EA"];
+    track [pos="318,91!", label="筛选跟踪类别\n预测、匹配和更新", fillcolor="#DFF3EA"];
+    mode [pos="446,91!", label="跟踪模式？", shape=diamond, fillcolor="#FFF0CC", height=0.5556];
+    quit [pos="190,29!", label="按 q 退出？", shape=diamond, fillcolor="#FFF0CC", height=0.5556];
+    repeat [pos="318,29!", label="A", shape=circle, width=0.2778, height=0.2778, fillcolor="#EEF2F6"];
 
-	node [
-		shape=box,
-		style="rounded,filled",
-		fontname="Noto Sans CJK SC",
-		fontsize=11,
-		color="#4C78A8",
-		fillcolor="#EAF2FB",
-		width=2.6,
-		margin="0.14,0.10"
-	];
+    headingA [pos="254,334!", label="（a）加载模型与打开视频源", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=12];
+    headingB [pos="254,207!", label="（b）逐帧检测、跟踪与退出", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=12];
+    cpuLabel [pos="240,310!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    npuLabel [pos="240,237!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    frameYes [pos="126,166!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    frameNo [pos="75,125!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    modeYes [pos="382,103!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    modeNo [pos="420,55!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    quitYes [pos="106,39!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    quitNo [pos="279,41!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    next [pos="375,29!", label="读取下一帧", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
 
-	edge [
-		color="#4C78A8",
-		penwidth=1.4,
-		arrowsize=0.8
-	];
-
-	input [label="视频输入\n摄像头/本地视频"];
-	detect [label="目标检测\nMobileNet-SSD"];
-	postprocess [label="检测结果后处理\n筛选、NMS、坐标解码"];
-	predict [label="轨迹预测\n卡尔曼滤波"];
-	associate [label="数据关联\n匈牙利匹配\nIoU/外观特征"];
-	output [label="轨迹输出\n目标 ID 与轨迹信息"];
-
-	input -> detect -> postprocess -> predict -> associate -> output;
+    start -> device [pos="e,136,274 116,274 116,274 129.5,274 129.5,274"];
+    device -> cpu [pos="e,264,300 218,284 218,284 230,284 230,284 230,284 230,300 230,300 230,300 257.5,300 257.5,300"];
+    device -> npu [pos="e,264,248 218,264 218,264 230,264 230,264 230,264 230,248 230,248 230,248 257.5,248 257.5,248"];
+    cpu -> source [pos="e,399,274 372,300 372,300 386,300 386,300 386,300 386,274 386,274 386,274 392.5,274 392.5,274"];
+    npu -> source [pos="372,248 372,248 386,248 386,248 386,248 386,274 386,274", arrowhead=none];
+    again -> read [pos="e,62,174 62,189 62,189 62,180.5 62,180.5"];
+    read -> pre [pos="e,136,154 116,154 116,154 129.5,154 129.5,154"];
+    read -> release [pos="e,62,107 62,134 62,134 62,113.5 62,113.5"];
+    pre -> infer [pos="e,264,154 244,154 244,154 257.5,154 257.5,154"];
+    infer -> decode [pos="e,392,154 372,154 372,154 385.5,154 385.5,154"];
+    decode -> mode [pos="e,446,111 446,138 446,138 446,117.5 446,117.5"];
+    mode -> track [pos="e,372,91 392,91 392,91 378.5,91 378.5,91"];
+    track -> output [pos="e,244,91 264,91 264,91 250.5,91 250.5,91"];
+    mode -> output [pos="e,219,75 446,71 446,71 446,65 446,65 446,65 219,65 219,65 219,65 219,68.5 219,68.5"];
+    output -> quit [pos="e,190,49 190,75 190,75 190,55.5 190,55.5"];
+    quit -> release [pos="e,62,75 136,29 136,29 62,29 62,29 62,29 62,68.5 62,68.5"];
+    quit -> repeat [pos="e,308,29 244,29 244,29 301.5,29 301.5,29"];
 }

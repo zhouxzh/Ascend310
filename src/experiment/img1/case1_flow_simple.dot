@@ -1,54 +1,29 @@
-digraph Case1FlowSimple {
-    graph [
-        rankdir=TB,
-        fontname="Microsoft YaHei",
-        fontsize=14,
-        label="案例1：边缘人脸考勤的 FastAPI—NPU 流程",
-        labelloc=t,
-        nodesep=0.55,
-        ranksep=0.65,
-        bgcolor="#FFFFFF"
-    ]
+digraph Case1UserWorkflow {
+    // 坐标以 pt 为单位，通过 neato -n2 保留直角连线。
+    graph [layout=neato, size="6.65,4.9", pad=0.08, bgcolor=white];
+    node [fontname="Microsoft YaHei", fontsize=11, fixedsize=true, margin=0,
+          shape=box, style=filled, fillcolor="#E5EFFA", color="#35516A",
+          fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.85, arrowsize=0.66];
 
-    node [
-        shape=box,
-        style="filled,rounded",
-        fontname="Microsoft YaHei",
-        fontsize=12,
-        color="#333333"
-    ]
-    edge [fontname="Microsoft YaHei", fontsize=10, color="#4D4D4D"]
+    register [pos="55,108!", width=1.5278, height=0.5000,
+              label="用户管理\n提交姓名和样本"];
+    checkin [pos="180,108!", width=1.5000, height=0.5000,
+             label="手动打卡\n上传或拍摄图像"];
+    match [pos="299,108!", width=1.3056, height=0.5833, shape=diamond,
+           fillcolor="#FFF0CC", label="匹配成功？"];
+    records [pos="419,108!", width=1.5000, height=0.5000,
+             fillcolor="#DFF3EA", label="考勤记录\n核对今日最近记录"];
+    retry [pos="299,43!", width=1.5556, height=0.5000,
+           fillcolor="#FBE7E4", label="核对用户登记\n重新选择或拍摄图像"];
+    yes [pos="353,121!", shape=plaintext, style="", fixedsize=false,
+         width=0, height=0, fontsize=10, label="是"];
+    no [pos="310,78!", shape=plaintext, style="", fixedsize=false,
+        width=0, height=0, fontsize=10, label="否"];
 
-    Start [shape=oval, fillcolor="#0072B2", fontcolor=white, label="服务启动"]
-    Init [fillcolor="#56B4E9", label="FastAPI lifespan\n数据库、模型与运行时检查"]
-    UI [fillcolor="#E69F00", label="React 界面\n注册、抓拍、手动打卡、记录"]
-    Camera [fillcolor="#009E73", fontcolor=white, label="摄像头采集\n维护最近帧"]
-    Queue [fillcolor="#F0E442", label="单一硬件工作队列\n串行访问摄像头与 NPU"]
-    Detect [fillcolor="#CC79A7", fontcolor=white, label="检测模型\n缩放、推理、后处理"]
-    Embed [fillcolor="#D55E00", fontcolor=white, label="特征模型\n对齐、推理、输出向量"]
-    Match [fillcolor="#56B4E9", label="余弦相似度\n与 SQLite 用户向量比对"]
-    Record [fillcolor="#009E73", fontcolor=white, label="考勤事件\nSQLite 本地保存"]
-    Stream [fillcolor="#E69F00", label="JPEG 缓存\nMJPEG 预览"]
-    Health [fillcolor="#F0E442", label="API 响应\nready / degraded / 业务结果"]
-    Stop [fillcolor="#999999", fontcolor=white, label="停止任务、摄像头、模型与 ACL"]
-    End [shape=oval, fillcolor="#0072B2", fontcolor=white, label="服务结束"]
-
-    Start -> Init
-    Init -> Queue
-    Init -> UI [style=dashed, label="静态资源"]
-    Queue -> Camera
-    Camera -> Queue [label="当前帧"]
-    Queue -> Detect
-    Detect -> Embed [label="检测到人脸"]
-    Detect -> Camera [style=dashed, label="无人脸或无效框"]
-    Embed -> Match
-    Match -> Record [label="注册或匹配通过"]
-    Match -> Health [label="未匹配 / 错误"]
-    Record -> Health
-    Camera -> Stream [style=dashed, label="JPEG 缓存"]
-    Stream -> UI [style=dashed, label="/video_feed"]
-    UI -> Queue [style=dashed, label="HTTP 任务"]
-    Health -> UI [style=dashed, constraint=false]
-    Init -> Stop [style=dashed, label="退出信号"]
-    Stop -> End
+    register -> checkin [pos="e,126,108 110,108 110,108 119.4,108 119.4,108"];
+    checkin -> match [pos="e,252,108 234,108 234,108 245.4,108 245.4,108"];
+    match -> records [pos="e,365,108 346,108 346,108 358.4,108 358.4,108"];
+    match -> retry [pos="e,299,61 299,87 299,87 299,67.6 299,67.6"];
+    retry -> checkin [pos="e,180,90 243,43 243,43 180,43 180,43 180,43 180,83.4 180,83.4"];
 }

@@ -1,0 +1,92 @@
+digraph FaceEncoder {
+    // neato -n2 保留固定布局；模块与残差旁路均来自本地 w600k_mbf.onnx。
+    graph [layout=neato, size="6.65,4.9", pad=0.08, bgcolor=white, outputorder=edgesfirst];
+    node [fontname="Microsoft YaHei", fontsize=10, fontcolor="#173049"];
+    edge [color="#526A80", penwidth=0.9, arrowsize=0.65];
+
+    title_a [pos="235,264!", shape=plaintext, fontsize=12, label=<<B>（a）人脸特征编码器</B>>];
+    title_b [pos="235,127!", shape=plaintext, fontsize=12, label=<<B>（b）残差阶段 1 的一个残差块</B>>];
+
+    // 立体框用于区分空间特征图；框的大小不表示严格比例。
+    node [shape=box3d, style=filled, fillcolor="#DDECF7", color="#537FA3",
+          fixedsize=true, margin=0, label=""];
+    face [pos="35,180!", width=0.70, height=0.83, fillcolor="#E2E8F0", color="#64748B"];
+    stem [pos="100,180!", width=0.65, height=0.70];      // 节点 0–3，张量 339
+    stage28 [pos="166,180!", width=0.65, height=0.57];    // 节点 4–32，张量 397
+    stage14 [pos="232,180!", width=0.65, height=0.48];    // 节点 33–73，张量 473
+    stage7 [pos="298,180!", width=0.65, height=0.40];     // 节点 74–90，张量 505
+    channels [pos="364,180!", width=0.62, height=0.34,
+              fillcolor="#FAE9C8", color="#A18147"];     // 节点 91–94，张量 513
+    embedding [pos="431,180!", width=0.65, height=0.26, shape=box,
+               fillcolor="#D8EDE3", color="#4C8975"];    // 节点 95–97，张量 516
+
+    node [shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0];
+    face_note [pos="35,229!", label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0">
+        <TR><TD HEIGHT="16"><B>人脸输入</B></TD></TR>
+        <TR><TD HEIGHT="16">3×112×112</TD></TR>
+        <TR><TD HEIGHT="16">&#160;</TD></TR>
+    </TABLE>>];
+    stem_note [pos="100,229!", label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0">
+        <TR><TD HEIGHT="16"><B>初始卷积</B></TD></TR>
+        <TR><TD HEIGHT="16">128×56×56</TD></TR>
+        <TR><TD HEIGHT="16">&#160;</TD></TR>
+    </TABLE>>];
+    stage28_note [pos="166,229!", label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0">
+        <TR><TD HEIGHT="16"><B>残差阶段 1</B></TD></TR>
+        <TR><TD HEIGHT="16">128×28×28</TD></TR>
+        <TR><TD HEIGHT="16">下采样 + 4 块</TD></TR>
+    </TABLE>>];
+    stage14_note [pos="232,229!", label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0">
+        <TR><TD HEIGHT="16"><B>残差阶段 2</B></TD></TR>
+        <TR><TD HEIGHT="16">256×14×14</TD></TR>
+        <TR><TD HEIGHT="16">下采样 + 6 块</TD></TR>
+    </TABLE>>];
+    stage7_note [pos="298,229!", label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0">
+        <TR><TD HEIGHT="16"><B>残差阶段 3</B></TD></TR>
+        <TR><TD HEIGHT="16">256×7×7</TD></TR>
+        <TR><TD HEIGHT="16">下采样 + 2 块</TD></TR>
+    </TABLE>>];
+    channels_note [pos="364,229!", label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0">
+        <TR><TD HEIGHT="16"><B>通道变换</B></TD></TR>
+        <TR><TD HEIGHT="16">64×7×7</TD></TR>
+        <TR><TD HEIGHT="16">&#160;</TD></TR>
+    </TABLE>>];
+    embedding_note [pos="431,229!", label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0">
+        <TR><TD HEIGHT="16"><B>向量投影</B></TD></TR>
+        <TR><TD HEIGHT="16">512 维特征</TD></TR>
+        <TR><TD HEIGHT="16">&#160;</TD></TR>
+    </TABLE>>];
+
+    face -> stem [pos="e,76.6,180 60.2,180 60.2,180 70.1,180 70.1,180"];
+    stem -> stage28 [pos="e,142.6,180 123.4,180 123.4,180 136.1,180 136.1,180"];
+    stage28 -> stage14 [pos="e,208.6,180 189.4,180 189.4,180 202.1,180 202.1,180"];
+    stage14 -> stage7 [pos="e,274.6,180 255.4,180 255.4,180 268.1,180 268.1,180"];
+    stage7 -> channels [pos="e,341.68,180 321.4,180 321.4,180 335.18,180 335.18,180"];
+    channels -> embedding [pos="e,407.6,180 386.32,180 386.32,180 401.1,180 401.1,180"];
+
+    // 节点 9–14：529 同时送往 Conv_9 和 Add_14；卷积分支的末端为张量 538。
+    node [shape=box, style=filled, color="#537FA3", fillcolor="#E5EFF8",
+          fixedsize=true, fontsize=10, width=1.0, height=0.43];
+    block_input [pos="36,91!", width=0.61, label="输入 x",
+                 fillcolor="#EAF0F5", color="#64748B"];
+    split [pos="72,91!", shape=point, width=0.045, height=0.045,
+           fillcolor="#526A80", color="#526A80", label=""];
+    expand [pos="127,91!", width=1.05, label="1×1 卷积\nPReLU"];
+    spatial [pos="220,91!", width=1.18, label="3×3 逐通道卷积\nPReLU"];
+    project [pos="310,91!", width=0.94, label="1×1 卷积\n线性投影"];
+    add [pos="374,91!", shape=circle, width=0.30, height=0.30,
+         fillcolor="#FAE9C8", color="#A18147", fontsize=13, label="+"];
+    block_output [pos="431,91!", width=0.71, label="输出 y",
+                  fillcolor="#D8EDE3", color="#4C8975"];
+    shortcut_note [pos="221,63!", shape=plaintext, style="", fixedsize=false,
+                   width=0, height=0, fontsize=9.5, label="恒等旁路"];
+
+    block_input -> split [dir=none, pos="57.96,91 57.96,91 72,91 72,91"];
+    split -> expand [pos="e,89.2,91 72,91 72,91 82.7,91 82.7,91"];
+    expand -> spatial [pos="e,177.52,91 164.8,91 164.8,91 171.02,91 171.02,91"];
+    spatial -> project [pos="e,276.16,91 262.48,91 262.48,91 269.66,91 269.66,91"];
+    project -> add [pos="e,363.2,91 343.84,91 343.84,91 356.7,91 356.7,91"];
+    add -> block_output [pos="e,405.44,91 384.8,91 384.8,91 398.94,91 398.94,91"];
+    split -> add [color="#806336",
+        pos="e,374,80.2 72,91 72,91 72,52 72,52 72,52 374,52 374,52 374,52 374,73.7 374,73.7"];
+}

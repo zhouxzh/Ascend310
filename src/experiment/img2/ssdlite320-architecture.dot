@@ -1,0 +1,30 @@
+digraph Case2SSDLite {
+    // 使用 neato -n2 保留节点网格及直角路径。
+    graph [layout=neato, size="7.2,4.2", dpi=160, pad=0.06,
+           bgcolor=white, fontname="Microsoft YaHei"];
+    node [fontname="Microsoft YaHei", fontsize=10.5, shape=box, fixedsize=true,
+          width=1.54, height=0.48, margin=0, style=filled, color="#35516A",
+          fillcolor="#E5EFFA", fontcolor="#172B3D", penwidth=0.85];
+    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+
+    image [pos="62,220!", label="输入图像\n1 × 3 × 320 × 320", fillcolor="#EEF2F6"];
+    tap20 [pos="192,220!", label="MobileNetV3-Large\n112 × 20 × 20"];
+    tap10 [pos="322,220!", label="后续主干层\n960 × 10 × 10"];
+    extra [pos="452,220!", label="四个额外下采样块\n5、3、2、1", fillcolor="#E7EAFB"];
+    features [pos="322,139!", label="六个尺度的特征图", fillcolor="#E7EAFB", width=1.8];
+    loc [pos="192,82!", label="位置回归头\n逐通道卷积、逐点卷积", fillcolor="#DFF3EA", width=1.7];
+    cls [pos="452,82!", label="类别预测头\n逐通道卷积、逐点卷积", fillcolor="#FDF0D5", width=1.7];
+    boxes [pos="192,28!", label="boxes\n1 × 4 × 3234", fillcolor="#DFF3EA"];
+    scores [pos="452,28!", label="scores\n1 × 81 × 3234", fillcolor="#FDF0D5"];
+
+    image -> tap20 [pos="e,136.6,220 117.4,220 117.4,220 130.1,220 130.1,220"];
+    tap20 -> tap10 [pos="e,266.6,220 247.4,220 247.4,220 260.1,220 260.1,220"];
+    tap10 -> extra [pos="e,396.6,220 377.4,220 377.4,220 390.1,220 390.1,220"];
+    tap20 -> features [pos="192,202.7 192,202.7 192,173 192,173 192,173 322,173 322,173", arrowhead=none];
+    tap10 -> features [pos="e,322,156.3 322,202.7 322,202.7 322,162.8 322,162.8"];
+    extra -> features [pos="452,202.7 452,202.7 452,173 452,173 452,173 322,173 322,173", arrowhead=none];
+    features -> loc [pos="e,192,99.3 322,121.7 322,121.7 322,111 322,111 322,111 192,111 192,111 192,111 192,105.8 192,105.8"];
+    features -> cls [pos="e,452,99.3 322,121.7 322,121.7 322,111 322,111 322,111 452,111 452,111 452,111 452,105.8 452,105.8"];
+    loc -> boxes [pos="e,192,45.3 192,64.7 192,64.7 192,51.8 192,51.8"];
+    cls -> scores [pos="e,452,45.3 452,64.7 452,64.7 452,51.8 452,51.8"];
+}

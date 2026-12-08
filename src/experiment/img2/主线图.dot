@@ -1,38 +1,39 @@
-digraph mainline {
-	rankdir=TB;
-	splines=polyline;
-	nodesep=0.3;
-	ranksep=0.4;
+digraph Case2Tracking {
+    // 使用 neato -n2 固定节点网格与直角连线。
+    graph [layout=neato, rankdir=TB, size="7.2,4.2", dpi=160, pad=0.06,
+           bgcolor=white, fontname="Microsoft YaHei"];
+    node [fontname="Microsoft YaHei", fontsize=10.5, shape=box, width=1.5,
+          height=0.4444, margin=0, fixedsize=true, style=filled, fillcolor="#E5EFFA",
+          color="#35516A", fontcolor="#172B3D", penwidth=0.85];
+    edge [fontname="Microsoft YaHei", color="#41536A", penwidth=0.9, arrowsize=0.65];
 
-	graph [
-		fontname="Noto Sans CJK SC",
-		bgcolor="white",
-		label="跟踪质量主线",
-		labelloc="t",
-		fontsize=18
-	];
+    input [pos="66,300!", label="筛选跟踪类别\n整理本帧检测框"];
+    predict [pos="194,300!", label="卡尔曼滤波\n预测已有轨迹"];
+    compat [pos="322,300!", label="计算 IoU 矩阵\n排除类别冲突"];
+    assign [pos="450,300!", label="匈牙利匹配\n筛除低 IoU 配对"];
+    both [pos="450,242!", label="都有未匹配项？", shape=diamond, fillcolor="#FFF0CC", height=0.5556];
+    center [pos="322,242!", label="按中心距离\n补做一次匹配"];
+    update [pos="66,242!", label="更新匹配轨迹\n平滑框和分数", fillcolor="#DFF3EA"];
+    newTrack [pos="66,159!", label="为未匹配检测框\n创建新轨迹", fillcolor="#DFF3EA"];
+    expire [pos="194,159!", label="删除超期轨迹"];
+    empty [pos="322,104!", label="本帧不绘制轨迹", fillcolor="#FBE7E4"];
+    visible [pos="322,159!", label="有可绘制轨迹？", shape=diamond, fillcolor="#FFF0CC", height=0.5556];
+    output [pos="450,159!", label="绘制轨迹框\n编号和拖尾", shape=parallelogram, width=1.6, fillcolor="#E9F3FB"];
+    yesBoth [pos="387,254!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    noBoth [pos="404,205!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    yesOut [pos="390,171!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    noOut [pos="335,130!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
 
-	node [
-		shape=box,
-		style="rounded,filled",
-		fontname="Noto Sans CJK SC",
-		fontsize=12,
-		color="#4C78A8",
-		penwidth=1.2,
-		width=2.6,
-		margin="0.16,0.12"
-	];
-
-	edge [
-		color="#4C78A8",
-		penwidth=1.5,
-		arrowsize=0.8
-	];
-
-	detect [label="检测质量", fillcolor="#EAF2FB"];
-	observe [label="跟踪观测质量", fillcolor="#E8F6F0"];
-	associate [label="关联稳定性", fillcolor="#FFF3D6"];
-	track [label="轨迹稳定性", fillcolor="#FCE8E6"];
-
-	detect -> observe -> associate -> track;
+    input -> predict [pos="e,140,300 120,300 120,300 133.5,300 133.5,300"];
+    predict -> compat [pos="e,268,300 248,300 248,300 261.5,300 261.5,300"];
+    compat -> assign [pos="e,396,300 376,300 376,300 389.5,300 389.5,300"];
+    assign -> both [pos="e,450,262 450,284 450,284 450,268.5 450,268.5"];
+    both -> center [pos="e,376,242 396,242 396,242 382.5,242 382.5,242"];
+    center -> update [pos="e,120,242 268,242 268,242 126.5,242 126.5,242"];
+    both -> update [pos="e,91,226 450,222 450,222 450,215 450,215 450,215 91,215 91,215 91,215 91,219.5 91,219.5"];
+    update -> newTrack [pos="e,66,175 66,226 66,226 66,181.5 66,181.5"];
+    newTrack -> expire [pos="e,140,159 120,159 120,159 133.5,159 133.5,159"];
+    expire -> visible [pos="e,268,159 248,159 248,159 261.5,159 261.5,159"];
+    visible -> empty [pos="e,322,120 322,139 322,139 322,126.5 322,126.5"];
+    visible -> output [pos="e,403,159 376,159 376,159 396.5,159 396.5,159"];
 }
