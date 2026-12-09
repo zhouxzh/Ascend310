@@ -1,7 +1,7 @@
 import { defineClientConfig } from "vuepress/client";
 
 const presentationHtmlPath =
-  /^\/Ascend310\/presentation\/(?:\d{2}-|legacy-\d{2}-)[^/]+\.html(?:$|[?#])/u;
+  /^(?:\/Ascend310)?\/presentation\/(?:\d{2}-|legacy-\d{2}-)[^/]+\.html$/u;
 
 export default defineClientConfig({
   enhance() {
@@ -25,7 +25,11 @@ export default defineClientConfig({
         if (!(target instanceof Element)) return;
 
         const anchor = target.closest<HTMLAnchorElement>("a[href]");
-        if (!anchor || !presentationHtmlPath.test(new URL(anchor.href).pathname)) {
+        if (
+          !anchor ||
+          anchor.origin !== window.location.origin ||
+          !presentationHtmlPath.test(anchor.pathname)
+        ) {
           return;
         }
 
