@@ -21,7 +21,7 @@ footer: "案例 2：目标跟踪检测"
 <div class="source">依据：<a href="https://310b.cn/experiment/case2.html">src/experiment/case2.md</a>；实现：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case2/README.md"><code>samples/case2</code></a></div>
 
 <!--
-本案例先做单帧检测，再把检测结果送入DeepSORT风格跟踪器。课程重点是职责边界、身份关联和证据等级。
+本案例先做单帧检测，再把检测结果送入DeepSORT风格跟踪器。课程重点是职责边界、身份关联和各阶段的验证结果。
 -->
 
 ---
@@ -33,14 +33,14 @@ footer: "案例 2：目标跟踪检测"
 - 分清检测与跟踪各自回答的问题
 - 理解 SSD 解码、NMS 与轨迹生命周期
 - 用同一协议设计基准与参数实验
-- 说明单帧截图的证据边界
+- 说明单帧截图的结论范围
 
-> 本讲主线：检测 → 跟踪 → 基准 → 边界
+> 本讲步骤：检测目标 → 关联轨迹 → 设计基准 → 说明未验证项
 
 <div class="source">教材：<a href="https://310b.cn/experiment/case2.html"><code>src/experiment/case2.md</code></a></div>
 
 <!--
-先给出本讲路线图；后续每一段都对应这里的一行，最后回到路线收束。
+
 -->
 ---
 
@@ -50,6 +50,49 @@ footer: "案例 2：目标跟踪检测"
 # 01
 
 ## 检测、跟踪与轨迹
+
+---
+
+<!-- _class: center -->
+
+## 为什么视频里还要做跟踪
+
+- 以道路视频为例，统计通过路口的车辆时，同一辆车通常会出现在几十帧里。逐帧数框会反复计数。
+- 跟踪器给同一辆车沿用一个轨迹编号。要统计过线次数，可以检查每条轨迹是否从计数线的一侧移动到另一侧。
+- 两辆车交叉、目标暂时被遮住或检测器漏掉一帧时，编号可能中断或互换。这些现象可以用同一段视频反复观察。
+
+---
+
+<!-- _class: center -->
+
+## 多目标跟踪的方法演进
+
+| 方法 | 怎样把当前帧的框接到旧轨迹 |
+| --- | --- |
+| 运动预测 | 根据已经观察到的位置和速度，估计目标下一帧在哪里 |
+| SORT | 用卡尔曼滤波预测位置，再综合各轨迹和检测框的匹配代价进行一对一分配 |
+| DeepSORT | 加入外观特征，给交叉和遮挡后的匹配增加一项判断依据 |
+
+本案例使用运动预测和几何匹配理解基本流程。外观重识别需要额外提取特征，长时间遮挡后的身份恢复也需要单独测量。
+
+<div class="source">依据：案例2正文「用检测框预测和更新轨迹」。</div>
+
+---
+
+<!-- _class: center -->
+
+## 预测框怎样接到当前帧的检测框
+
+假设上一帧有轨迹7和轨迹12。卡尔曼滤波先预测它们在当前帧的位置。检测器此时给出了框A和框B。
+
+| 预测轨迹 | 与框A的IoU | 与框B的IoU |
+| --- | ---: | ---: |
+| 轨迹7 | **0.72** | 0.18 |
+| 轨迹12 | 0.24 | **0.67** |
+
+IoU是重叠面积除以并集面积，越接近1表示框重叠越多。本例可把A接到轨迹7、B接到轨迹12，再用检测位置更新轨迹。多辆车同时入镜时，用匈牙利算法从所有候选配对中选择一组一对一匹配。
+
+<div class="source">表中数字为课堂示例。</div>
 
 ---
 
@@ -90,9 +133,9 @@ footer: "案例 2：目标跟踪检测"
 
 <!-- _class: visual -->
 
-## 案例主线是“检测到跟踪”
+## 案例流程是“检测到跟踪”
 
-![案例2检测跟踪主线](../experiment/img2/主线图.png)
+![案例2检测跟踪流程](../experiment/img2/主线图.png)
 
 <div class="source">图片：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/experiment/img2/主线图.png"><code>src/experiment/img2/主线图.png</code></a>；出处：<a href="https://310b.cn/experiment/case2.html#src-experiment-case2-h62"><code>src/experiment/case2.md</code>「运行检测与跟踪」</a></div>
 
@@ -117,6 +160,31 @@ footer: "案例 2：目标跟踪检测"
 <!--
 深度可分离卷积降低计算量，SSD多尺度检测兼顾大小目标。骨干模型选择需要在速度与表达能力之间取舍。
 -->
+
+---
+
+<!-- _class: center -->
+
+## MobileNet各版本怎样降低计算量
+
+| 版本 | 主要结构变化 |
+| --- | --- |
+| v1 | 逐通道卷积处理空间信息，逐点卷积混合通道 |
+| v2 | 增加倒残差与线性投影，条件满足时保留捷径 |
+| v3 | 在部分块中加入SE通道重标定，本案例使用v3-Large |
+| v4 | 用通用倒残差块组合不同位置的逐通道卷积，部分变体加入注意力 |
+
+<div class="source">依据：案例2正文「MobileNet各版本的结构对照」。</div>
+
+---
+
+<!-- _class: visual -->
+
+## 默认检测网络的结构
+
+![MobileNetV3-Large主干、六级特征图与两个检测头](../experiment/img2/ssdlite320-architecture.png)
+
+<div class="source">案例2正文图6。六级特征图分别接位置回归头和类别预测头。</div>
 
 ---
 
@@ -156,7 +224,7 @@ footer: "案例 2：目标跟踪检测"
 <div class="source">教材：<a href="https://310b.cn/experiment/case2.html#src-experiment-case2-h17"><code>src/experiment/case2.md</code>「DeepSORT作为跟踪后端的选择依据」</a></div>
 
 <!--
-本案例保留DeepSORT的运动预测、匹配和生命周期主线，但不包含外观ReID。长时间遮挡和身份重识别必须另行验证。
+本案例保留DeepSORT的运动预测、匹配和生命周期流程，但不包含外观ReID。长时间遮挡和身份重识别必须另行验证。
 -->
 
 ---
@@ -202,7 +270,7 @@ footer: "案例 2：目标跟踪检测"
 
 <!-- _class: center -->
 
-## 检测到跟踪的桥接只有一份合同
+## 检测结果传给跟踪器时必须保持统一格式
 
 1. 检测后端统一预处理与模型执行。
 2. 解码器输出框、分数和类别。
@@ -222,7 +290,7 @@ detection_app和tracking_app共享检测前半段。跟踪验证必须包含检�
 
 # 02
 
-## 板端窗口与证据边界
+## 板端窗口与结论范围
 
 ---
 
@@ -242,7 +310,7 @@ detection_app和tracking_app共享检测前半段。跟踪验证必须包含检�
 
 <!-- _class: center -->
 
-## 截图证据卡：单帧窗口不是基准
+## 截图记录：单帧窗口不是基准
 
 | 字段 | 值 |
 |---|---|
@@ -278,7 +346,7 @@ detection_app和tracking_app共享检测前半段。跟踪验证必须包含检�
 
 单帧计时只是运行时显示，没有预热次数、循环数、重复轮次或统计口径。
 
-<div class="source">证据边界：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/capture-manifest.json"><code>case2-tracking-window</code> evidenceBoundary</a></div>
+<div class="source">结论范围：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/capture-manifest.json"><code>case2-tracking-window</code> evidenceBoundary</a></div>
 
 <!--
 将截图结论压缩成两列。任何性能数字必须来自预先定义的多次实验，不能抄窗口中的单帧数字当基准。
@@ -354,18 +422,18 @@ python scripts/tracking_app.py --device npu --source clip.mp4 \
 
 <!-- _class: center -->
 
-## 后端和模型合同先于画面
+## 后端和模型说明先于画面
 
 - `--device npu`只接受对应OM，CPU路径不能作为NPU证据。
 - `ssd320_*`通常输入320×320，`ssd300_*`通常输入300×300。
 - 预处理必须与训练一致：BGR/RGB、归一化、HWC/CHW。
-- NMS阈值和最大检测数属于输出合同的一部分。
+- NMS阈值和最大检测数属于输出规格的一部分。
 - 输入源断开、模型缺失或ACL失败必须明确退出。
 
 <div class="source">样例：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case2/README.md"><code>samples/case2/README.md</code> 模型准备、常用参数</a></div>
 
 <!--
-模型文件、后端、输入尺寸和预处理必须成套。同名模型的OM格式不同，不能仅凭文件名判断合同。
+模型文件、后端、输入尺寸和预处理必须成套。同名模型的OM格式不同，不能仅凭文件名判断要求。
 -->
 
 ---
@@ -377,12 +445,12 @@ python scripts/tracking_app.py --device npu --source clip.mp4 \
 | 层级 | 通过条件 |
 |---|---|
 | 单帧检测 | NPU后端、模型、输出框和分段日志 |
-| 连续检测 | 固定视频无崩溃，输出视频可复核 |
+| 连续检测 | 固定视频无崩溃，输出视频可重新检查 |
 | 跟踪 | 检测框成功转换并产生稳定ID |
 | 参数实验 | 单变量、同片段、原始指标 |
 | 性能 | 预热、循环、重复、P50/P95和资源状态 |
 
-课堂交付：截图证据卡、检测视频、跟踪视频、参数表和原始指标；单帧截图不能替代后四项。
+课堂交付：截图记录、检测视频、跟踪视频、参数表和原始指标；单帧截图不能替代后四项。
 
 <div class="source">教材：<a href="https://310b.cn/experiment/case2.html#src-experiment-case2-h58"><code>src/experiment/case2.md</code>「如何评价这个案例方案」</a></div>
 
