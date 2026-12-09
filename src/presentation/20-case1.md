@@ -35,12 +35,12 @@ footer: "案例 1：智能考勤机"
 - 用最小证据验证 8T 前端与推理
 - 明确教学演示不是生产身份认证
 
-> 本讲主线：采集 → 检测 → 比对 → 事件
+> 本讲步骤：采集图像 → 检测人脸 → 提取特征 → 记录事件
 
 <div class="source">教材：<a href="https://310b.cn/experiment/case1.html"><code>src/experiment/case1.md</code></a></div>
 
 <!--
-先给出本讲路线图；后续每一段都对应这里的一行，最后回到路线收束。
+
 -->
 ---
 
@@ -50,6 +50,88 @@ footer: "案例 1：智能考勤机"
 # 01
 
 ## 系统链路与边界
+
+---
+
+<!-- _class: center -->
+
+## 为什么用人脸做考勤
+
+- 刷卡记录的是卡片的使用，人脸考勤尝试根据摄像头图像找到已登记的人员。
+- 登记时建立人脸模板。打卡时在模板库中查找最相似的候选，匹配后才写入考勤记录。
+- 光照、姿态、遮挡和多人入镜都会影响结果。这个教学样例适合从单人、正面、光线均匀的场景开始。
+
+<!--
+让学生想一想：同一个人换一张照片，两张图的像素会一样吗？怎样判断两张图是不是同一人？
+-->
+
+---
+
+<!-- _class: center -->
+
+## 人脸识别如何从像素走向特征
+
+| 阶段 | 代表方法 | 怎样比较两张人脸 |
+| --- | --- | --- |
+| 1991年 | Eigenfaces | 用主成分分析把人脸图像投影到低维空间，再比较投影结果 |
+| 2015年 | FaceNet | 用深度网络学习向量，使同一人的图像在特征空间中更接近 |
+| 2019年 | ArcFace | 在训练中引入角度间隔，增强不同身份在特征空间中的区分度 |
+
+本案例沿用深度特征比对的思路，用MobileFaceNet提取向量，再用余弦相似度查找已登记人员。
+
+<div class="source">参考：Turk与Pentland（1991）；Schroff等（2015）；Deng等（2019）。</div>
+
+---
+
+<!-- _class: center -->
+
+## 人脸识别如何判断身份
+
+- **检测人脸**。SCRFD-500MF从整帧图像找出候选框，样例选取面积最大的框。
+- **准备人脸图像**。把框内图像裁剪、缩放到112×112，再归一化。关键点对齐是常见做法，本案例采用边界框裁剪。
+- **提取特征**。MobileFaceNet把人脸编码成512维向量。登记时保存向量，打卡时用同一个模型再提取一次。
+
+<div class="source">依据：案例1正文的人脸识别原理与网络结构。</div>
+
+---
+
+<!-- _class: visual -->
+
+## MobileFaceNet怎样生成512维特征
+
+![MobileFaceNet的下采样、残差阶段和特征输出](../experiment/img1/case1-face-encoder.png)
+
+<div class="source">案例1正文图2。卷积和残差块逐层提取特征，特征图经线性投影得到512维向量。</div>
+
+<!--
+从输入读到输出。下采样缩小特征图，残差连接让块的输入沿捷径与分支结果相加。最后的512个数用于比较人脸。
+-->
+
+---
+
+<!-- _class: center -->
+
+## 从特征向量到考勤结果
+
+- **训练阶段**。ArcFace用角度间隔帮助网络拉开不同身份的特征。部署后，特征网络负责输出向量。
+- **比对阶段**。CPU计算查询向量与已登记模板的余弦相似度。向量方向越接近，得分越高。
+- **打卡判断**。若两个候选分别得0.80和0.28，先取0.80。最高分严格大于样例阈值0.5才匹配，等于0.5也返回未匹配。
+
+<div class="source">依据：案例1正文「人脸匹配与打卡阈值」。</div>
+
+---
+
+<!-- _class: visual -->
+
+## 考勤程序怎样调用两个模型
+
+![考勤请求进入统一队列，经过人脸检测、特征提取与条件分支](../experiment/img1/case1_flow.png)
+
+<div class="source">案例1正文图3。顺着请求、推理队列和考勤分支阅读。</div>
+
+<!--
+请学生从手动打卡请求出发，指出检测和特征提取在哪里执行，匹配失败时程序在哪里返回。
+-->
 
 ---
 
@@ -67,7 +149,7 @@ footer: "案例 1：智能考勤机"
 
 陌生人自动登记只是展示完整数据流的教学分支，不是已授权的生产注册。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#问题背景与系统边界"><code>src/experiment/case1.md</code>「问题背景与系统边界」</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#问题背景与系统边界"><code>src/experiment/case1.md</code>「为什么把考勤放在开发板上」</a></div>
 
 <!--
 先明确不做什么，再讲怎么做。尤其不能把陌生人自动登记解释为合规身份注册。
@@ -77,14 +159,14 @@ footer: "案例 1：智能考勤机"
 
 <!-- _class: visual -->
 
-## 一张图看清四条主线
+## 从用户登记到核对今日考勤
 
-![案例1系统流程](../experiment/img1/case1_flow_simple.png)
+![浏览器中的用户登记、手动打卡和记录核对流程](../experiment/img1/case1_flow_simple.png)
 
-<div class="source">图片：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/experiment/img1/case1_flow_simple.png"><code>src/experiment/img1/case1_flow_simple.png</code></a>；出处：<a href="https://310b.cn/experiment/case1.html#教程定位"><code>src/experiment/case1.md</code>「教程定位」</a></div>
+<div class="source">图片：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/experiment/img1/case1_flow_simple.png"><code>src/experiment/img1/case1_flow_simple.png</code></a>；出处：<a href="https://310b.cn/experiment/case1.html#教程定位"><code>src/experiment/case1.md</code>「先认识智能考勤机」</a></div>
 
 <!--
-按采集、硬件推理、服务与存储、浏览器界面四条线带读。图中每条线都要有各自证据，不能用一个页面截图代替全部。
+按用户管理、手动打卡、今日最近记录的顺序演示。匹配失败时，请学生先核对用户是否已登记，再更换图像重试。
 -->
 
 ---
@@ -105,7 +187,7 @@ footer: "案例 1：智能考勤机"
 
 <!-- _class: center -->
 
-## 截图证据卡：只证明前端已加载
+## 截图记录：只证明前端已加载
 
 | 字段 | 值 |
 |---|---|
@@ -157,25 +239,25 @@ footer: "案例 1：智能考勤机"
 
 <!-- _class: center -->
 
-## 一次请求的串行主线
+## 一次请求的处理顺序
 
 1. FastAPI 接收并限制 multipart 或 base64 图像。
 2. OpenCV 解码，拒绝空图和不合法输入。
 3. 检测 OM 输出候选框，经阈值、缩放和 NMS 后裁剪最大人脸。
 4. 特征 OM 输出向量，主机计算余弦相似度。
-5. 只有符合合同和阈值时才写入事件，否则返回明确错误。
+5. 只有符合输入输出规格和阈值时才写入事件，否则返回明确错误。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#一次图像请求的逻辑顺序"><code>src/experiment/case1.md</code>「一次图像请求的逻辑顺序」</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#一次图像请求的逻辑顺序"><code>src/experiment/case1.md</code>「注册和打卡怎样处理照片」</a></div>
 
 <!--
-这条串行主线用于教学。无脸、空框、越界或尺寸为零时必须在对应层失败，不能把整张图当成有效身份输入。
+这条处理顺序用于教学。无脸、空框、越界或尺寸为零时必须在对应层失败，不能把整张图当成有效身份输入。
 -->
 
 ---
 
 <!-- _class: center -->
 
-## 两个模型各有固定张量合同
+## 两个模型各有固定张量要求
 
 | 角色 | ONNX准备文件 | OM运行文件 | 固定输入 |
 |---|---|---|---|
@@ -187,23 +269,23 @@ footer: "案例 1：智能考勤机"
 <div class="source">样例：<a href="https://github.com/zhouxzh/Ascend310/blob/main/samples/case1/docs/01-model-contract.md"><code>samples/case1/docs/01-model-contract.md</code></a>；教材：<a href="https://310b.cn/experiment/case1.html#模型与张量要求"><code>src/experiment/case1.md</code>「模型与张量要求」</a></div>
 
 <!--
-模型文件名不能证明网络来源或输出语义。必须同时检查ONNX、OM描述和板端数值，布局或归一化改变后要重跑合同检查。
+模型文件名不能证明网络来源或输出语义。必须同时检查ONNX、OM描述和板端数值，布局或归一化改变后要重跑规格检查。
 -->
 
 ---
 
 <!-- _class: center -->
 
-## 四道证据门不能互相替代
+## 四项验证不能互相替代
 
-| 门槛 | 需要留下什么 |
+| 检查项 | 需要留下什么 |
 |---|---|
 | 文件检查 | ONNX可解析、路径存在、文件可读 |
-| 合同检查 | 输入形状、输出数量、dtype与后处理一致 |
+| 规格检查 | 输入形状、输出数量、dtype与后处理一致 |
 | 转换检查 | ATC命令、日志与目标SoC |
 | 运行检查 | ACL加载、单次推理和资源释放 |
 
-只有完成对应门槛，才能在文档中写“已验证”。
+只有完成对应检查，才能在文档中写“已验证”。
 
 <div class="source">教材：<a href="https://310b.cn/experiment/case1.html#从-onnx-到-om"><code>src/experiment/case1.md</code>「从ONNX到OM」</a></div>
 
@@ -215,12 +297,12 @@ footer: "案例 1：智能考勤机"
 
 <!-- _class: center -->
 
-## PyACL资源必须形成闭环
+## PyACL资源必须按生命周期创建和释放
 
 - 启动时完成 ACL 初始化、设备、Context 和 Stream 创建。
 - 加载检测与特征 OM，并读取模型描述。
 - 输入、输出 Dataset 和 Device buffer 由硬件工作线程管理。
-- 请求结束后按合同解释输出，数据库与相似度计算留在主机侧。
+- 请求结束后按输出说明解释结果，数据库与相似度计算留在主机侧。
 - 停止时按 Stream、Context、Device、`acl.finalize` 的逆序释放。
 
 <div class="source">教材：<a href="https://310b.cn/experiment/case1.html#pyacl-运行时与资源生命周期"><code>src/experiment/case1.md</code>「PyACL运行时与资源生命周期」</a></div>
@@ -242,9 +324,9 @@ footer: "案例 1：智能考勤机"
 | 硬件线程 | 摄像头、两个 OM、PyACL资源 | 网络协议与页面渲染 |
 | SQLite | 用户、特征和事件 | 云端同步与多人权限 |
 
-模型缺失、加载失败或输出合同不满足时，推理接口返回HTTP `503`。
+模型缺失、加载失败或输出规格不满足时，推理接口返回HTTP `503`。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#fastapi-与-react-的协作边界"><code>src/experiment/case1.md</code>「FastAPI与React的协作边界」</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#fastapi-与-react-的协作边界"><code>src/experiment/case1.md</code>「网页怎样与服务端通信」</a></div>
 
 <!--
 FastAPI使用ASGI不代表硬件调用应并发化。OpenCV、PyACL和sqlite3都是阻塞调用，应通过单一工作队列协调。
@@ -280,7 +362,7 @@ FastAPI使用ASGI不代表硬件调用应并发化。OpenCV、PyACL和sqlite3都
 - 日志不写完整特征、原始图像或调试堆栈。
 - 测试使用合成或经同意的图像，结束后删除。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#数据存储与隐私边界"><code>src/experiment/case1.md</code>「数据存储与隐私边界」</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#数据存储与隐私边界"><code>src/experiment/case1.md</code>「保存哪些数据，谁能访问」</a></div>
 
 <!--
 即使embedding存成BLOB，也不会自动获得匿名性。截图和课堂材料不得包含真实人脸、姓名、特征或数据库内容。
@@ -290,7 +372,7 @@ FastAPI使用ASGI不代表硬件调用应并发化。OpenCV、PyACL和sqlite3都
 
 <!-- _class: center -->
 
-## 失败状态也是界面合同的一部分
+## 失败状态也是界面要求的一部分
 
 | 状态 | 页面应表达 | 后端语义 |
 |---|---|---|
@@ -302,7 +384,7 @@ FastAPI使用ASGI不代表硬件调用应并发化。OpenCV、PyACL和sqlite3都
 
 “页面能打开”和“推理已就绪”是两个独立状态。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#api-资源"><code>src/experiment/case1.md</code>「API资源」</a></div>
+<div class="source">教材：<a href="https://310b.cn/experiment/case1.html#api-资源"><code>src/experiment/case1.md</code>「服务端接口」</a></div>
 
 <!--
 当前8T截图正是降级页面：前端加载成功，但File not found、服务异常、服务降级和视频流不可用同时可见。
@@ -310,7 +392,7 @@ FastAPI使用ASGI不代表硬件调用应并发化。OpenCV、PyACL和sqlite3都
 
 ---
 
-<!-- _class: center -->
+<!-- _class: center terminal-commands -->
 
 ## 用合成图完成注册和手动打卡
 
@@ -341,7 +423,7 @@ curl "$BASE_URL/api/attendance"
 | 层级 | 通过条件 |
 |---|---|
 | 静态 | Python语法、目录与接口测试 |
-| 模型 | ONNX合同与ATC日志 |
+| 模型 | ONNX要求与ATC日志 |
 | ACL | 两个OM各完成一次真实推理 |
 | API | health、用户、打卡、记录和错误状态 |
 | UI | 导航、上传、抓拍、MJPEG与状态展示 |
@@ -366,7 +448,7 @@ curl "$BASE_URL/api/attendance"
 | 交付物 | 必须说明 |
 |---|---|
 | 功能链 | 采集、检测、特征、比对、存储、界面 |
-| 模型卡 | 两个OM的输入输出合同 |
+| 模型卡 | 两个OM的输入输出规格 |
 | 服务卡 | API、单worker和资源生命周期 |
 | UI证据 | manifest id、8T档位、视口、字节与哈希 |
 | 边界 | 未连接的API、摄像头、NPU与隐私限制 |
