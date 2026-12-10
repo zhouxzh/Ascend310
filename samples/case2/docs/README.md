@@ -11,12 +11,14 @@
 | [05-runtime-and-operation.md](05-runtime-and-operation.md) | 摄像头/视频、显示、保存和计时 |
 | [06-validation-and-troubleshooting.md](06-validation-and-troubleshooting.md) | 验证边界和统一问题台账 |
 | [07-review.md](07-review.md) | 模型资产、接口和证据边界审查 |
+| [08-web-deployment-and-board-acceptance.md](08-web-deployment-and-board-acceptance.md) | 网页使用、固定版本部署与三块板的实测记录 |
 
 ## 代码入口
 
 ```text
 scripts/detection_app.py          检测
 scripts/tracking_app.py           检测 + 跟踪
+scripts/tracking_web.py           局域网实时跟踪预览
 scripts/download_models.py        模型下载
 scripts/convert_onnx_to_om.py     ONNX → OM
 ssdlite/                          backend、decoder、预处理/后处理

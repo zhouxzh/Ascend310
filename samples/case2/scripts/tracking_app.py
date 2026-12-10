@@ -61,7 +61,7 @@ def parse_track_classes(track_classes_arg: str, labels: List[str]) -> Optional[L
     return sorted(set(class_ids))
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run real-time SSD detection with simple IOU-based tracking.")
     parser.add_argument("--device", choices=["cpu", "npu"], default="npu", help="Inference backend.")
     parser.add_argument("--device-id", type=int, default=0, help="Ascend device id when --device=npu.")
@@ -85,7 +85,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--track-size-smoothing", type=float, default=0.8, help="Track box size smoothing factor in [0, 1). Higher means more stable but less responsive.")
     parser.add_argument("--track-score-smoothing", type=float, default=0.7, help="Track score smoothing factor in [0, 1). Higher means less score flicker.")
     parser.add_argument("--track-classes", default="", help="Comma-separated class names or ids to track, for example 'person,bus' or '1,6'.")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def build_tracker(args: argparse.Namespace) -> DeepSORT:
@@ -104,8 +104,12 @@ def prepare_tracking_runtime(args: argparse.Namespace, model_dir: Path):
     allowed_track_class_ids = parse_track_classes(args.track_classes, labels)
     model_path = resolve_model_path(args.model, args.backbone, model_dir, args.device)
     backend = create_backend(args.device, model_path, args.device_id)
-    capture_context = open_capture_context(args.source, args.camera_profile, args.camera_mjpeg)
     tracker = build_tracker(args)
+    try:
+        capture_context = open_capture_context(args.source, args.camera_profile, args.camera_mjpeg)
+    except Exception:
+        backend.release()
+        raise
     return labels, allowed_track_class_ids, model_path, backend, capture_context, tracker
 
 

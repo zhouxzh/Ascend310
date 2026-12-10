@@ -94,6 +94,19 @@ case2/
 
 ## 快速开始
 
+### 局域网实时预览
+
+在开发板的样例目录中激活`ascend`和CANN。安装Web依赖`fastapi`与`uvicorn`，并确认摄像头当前未被考勤服务或其他跟踪进程占用。已有可用的`opencv-python-headless`时保留该包。
+
+```bash
+export PYTHONNOUSERSITE=1
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+python scripts/tracking_web.py --host 0.0.0.0 --port 5002 --device npu \
+  --model models/ssd320_mobilenetv3_large_100.om --source 0 --camera-mjpeg
+```
+
+同一可信局域网的浏览器打开`http://<开发板IP>:5002/`。网页显示USB摄像头画面、检测框和跟踪ID，支持暂停浏览器预览。服务启动后会持续处理视频，退出服务时释放摄像头。
+
 ### 安装依赖
 
 仓库根目录下的依赖文件名当前是 `requirements.txt`。

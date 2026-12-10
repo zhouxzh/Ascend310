@@ -1452,33 +1452,34 @@ python scripts/tracking_app.py --device npu --source 0 --track-center-distance-t
 1. 先按前文把 MobileNet-SSD、NMS、卡尔曼滤波和数据关联的原理主线理清。
 2. 再结合当前仓库代码，对照本节总结理解这些优化为什么能够改善实时效果。
 
+## 在浏览器查看实时跟踪 {#src-experiment-case2-web}
+
+开发板读取USB摄像头，在NPU上检测目标，由跟踪器分配ID，并将标注后的画面发给浏览器。让一个目标缓慢移动，观察检测框是否跟随，以及连续可见时ID是否保留。
+
+从指定GitHub提交下载样例，再从`hf-mirror.com`下载固定修订版ONNX，按板型用ATC生成OM。已有可用的`opencv-python-headless`时保留该包。[固定版本部署步骤](https://github.com/zhouxzh/Ascend310/blob/main/samples/case2/docs/08-web-deployment-and-board-acceptance.md)
+
+进入板端的`samples/case2`，激活`ascend`和CANN。用`v4l2-ctl --list-devices`选定USB摄像头索引，确认设备已释放，再启动网页服务。
+
+```bash
+python scripts/tracking_web.py --host 0.0.0.0 --port 5002 --device npu \
+  --model models/ssd320_mobilenetv3_large_100.om --source 0 --camera-mjpeg
+```
+
+在同一可信局域网内访问`http://开发板IP:5002/`。页面显示「NPU · 实时」后，即可查看检测框和跟踪ID。「暂停预览」会暂停当前浏览器取帧。实验结束后，在启动服务的终端按`Ctrl+C`释放摄像头。
+
 ## 板端实测记录 {#src-experiment-case2-board-evidence}
 
-本节记录 8T 与 20T 两块开发板上的实际运行结果。完整验收记录见 [`samples/case2/docs/06-validation-and-troubleshooting.md`](https://github.com/zhouxzh/Ascend310/blob/main/samples/case2/docs/06-validation-and-troubleshooting.md)。本案例没有浏览器前端，因此没有 UI 截图，不能把“日志中没有 OpenCV 窗口”解释为 UI 通过。
+三块开发板分别将同一份默认SSDLite320模型转换为OM，再用同一段24帧视频测试NPU检测与跟踪。两种输出视频在各板均成功解码24帧。
 
-**表2　8T与20T目标跟踪板的运行环境**
+**表2　三套板端环境的目标检测与跟踪验收**
 
-| 项目 | 8T | 20T |
-| --- | --- | --- |
-| SoC | `Ascend310B4` | `Ascend310B1` |
-| CANN | 8.0.0 | 8.0.0 |
-| 驱动 | 25.2.0 | 25.2.0 |
-| Python | 3.9.2 | 3.9.2 |
-| Health | Alarm（已知状态，不作为失败判据） | Alarm（同上） |
+| NPU与算力 | CANN／驱动 | ATC | 检测输出 | 跟踪输出 |
+| --- | --- | --- | --- | --- |
+| Ascend 310B4／8T | 7.0.0／23.0.0 | 通过 | 24帧 | 24帧 |
+| Ascend 310B4／8T | 8.0.0／25.2.0 | 通过 | 24帧 | 24帧 |
+| Ascend 310B1／20T | 8.0.0／25.2.0 | 通过 | 24帧 | 24帧 |
 
-**表3　8T与20T目标跟踪服务验收结果**
-
-| 项目 | 8T | 20T |
-| --- | --- | --- |
-| `detection_app` | exit 0 | exit 0 |
-| `tracking_app` | exit 0 | exit 0 |
-| NPU 模型 | 加载成功 | 加载成功 |
-| 输入解析 | 768×576，10 fps | 768×576，10 fps |
-| 输出形状 | `(1,4,3234)` + `(1,81,3234)` | `(1,4,3234)` + `(1,81,3234)` |
-| 输出视频 | 已生成到板端 `/tmp` | 已生成到板端 `/tmp` |
-
-**证据等级**：检测与跟踪链路、NPU 模型加载为 `observed-pass`。
-**本轮未验证**：检测/跟踪精度评估、真实摄像头输入、浏览器界面（本案例无前端）。
+20T板另做了USB摄像头验收。实时跟踪检查中，ID 1连续保持240帧，期间未观察到无效框或同帧重复ID。随后从局域网浏览器收到640×480画面，并验证了暂停与恢复预览。两块8T板本轮完成了文件输入验收。[三块开发板的验收结果](https://github.com/zhouxzh/Ascend310/blob/main/samples/case2/docs/08-web-deployment-and-board-acceptance.md#三块开发板的验收结果)
 
 ## 章节总结 {#src-experiment-case2-h92}
 

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>目标跟踪检测</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101719; color: #eef5f3; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1120px; margin: auto; padding: clamp(20px, 4vw, 52px); }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: clamp(23px, 4vw, 38px); font-weight: 680; letter-spacing: -.04em; }
+    #state { border: 1px solid #40534f; border-radius: 20px; padding: 7px 12px; color: #b5cdc6; white-space: nowrap; }
+    #state[data-live="true"] { color: #90efc9; background: #16352d; border-color: #2d6756; }
+    .viewer { border: 1px solid #30433f; border-radius: 16px; overflow: hidden; background: #182122; }
+    .screen { position: relative; display: grid; place-items: center; background: #090f10; aspect-ratio: 4 / 3; max-height: 70vh; }
+    .screen img { width: 100%; height: 100%; min-height: 0; object-fit: contain; position: absolute; }
+    .screen p { margin: 0; padding: 20px; color: #a1b8b1; text-align: center; }
+    dl { display: grid; grid-template-columns: 2fr 1fr 1fr; margin: 0; padding: 16px 22px; gap: 16px; }
+    dt { color: #a1b8b1; font-size: .82rem; }
+    dd { margin: 5px 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    button { margin-top: 16px; padding: 9px 14px; border: 1px solid #506862; border-radius: 8px; background: #202e2d; color: inherit; cursor: pointer; }
+    button:hover { background: #29413b; }
+    @media (max-width: 520px) { dl { grid-template-columns: 1fr 1fr; } dl div:first-child { grid-column: 1 / -1; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>目标跟踪检测</h1>
+      <span id="state" role="status">正在连接</span>
+    </header>
+    <section class="viewer" aria-label="跟踪预览">
+      <div class="screen">
+        <p id="message">等待摄像头画面</p>
+        <img id="video" alt="带目标框和跟踪 ID 的实时画面" hidden>
+      </div>
+      <dl>
+        <div><dt>模型</dt><dd id="model">—</dd></div>
+        <div><dt>画面尺寸</dt><dd id="size">—</dd></div>
+        <div><dt>处理帧率</dt><dd id="fps">—</dd></div>
+      </dl>
+    </section>
+    <button id="pause" type="button" aria-pressed="false">暂停预览</button>
+  </main>
+  <script>
+    const byId = id => document.getElementById(id);
+    const video = byId('video');
+    const message = byId('message');
+    const state = byId('state');
+    const pause = byId('pause');
+    let paused = false;
+    let frame = 0;
+    let objectUrl;
+    let nextStatus = 0;
+
+    function showState(label, isLive = false) {
+      state.textContent = label;
+      state.dataset.live = String(isLive);
+    }
+
+    pause.addEventListener('click', () => {
+      paused = !paused;
+      pause.setAttribute('aria-pressed', String(paused));
+      pause.textContent = paused ? '恢复预览' : '暂停预览';
+      showState(paused ? '预览已暂停' : '正在连接');
+      nextStatus = 0;
+    });
+
+    async function poll() {
+      try {
+        if (paused || document.hidden) return;
+        if (Date.now() >= nextStatus) {
+          const response = await fetch('/api/status', { cache: 'no-store' });
+          if (!response.ok) throw new Error('status');
+          const status = await response.json();
+          if (paused) return;
+          if (status.state === 'error') {
+            showState('视频不可用');
+            video.hidden = true;
+            message.hidden = false;
+            message.textContent = '摄像头或模型运行异常，请查看开发板日志。';
+            return;
+          }
+          showState(status.state === 'live' ? `${status.device.toUpperCase()} · 实时` : '正在启动', status.state === 'live');
+          byId('model').textContent = status.model ?? '—';
+          byId('size').textContent = status.width ? `${status.width} × ${status.height}` : '—';
+          byId('fps').textContent = status.fps == null ? '—' : `${status.fps} FPS`;
+          if (status.frames < frame) frame = 0;
+          nextStatus = Date.now() + 1000;
+        }
+        const response = await fetch(`/api/frame?after=${frame}`, { cache: 'no-store' });
+        if (response.status === 204) return;
+        if (!response.ok) throw new Error('frame');
+        const blob = await response.blob();
+        if (paused) return;
+        frame = Number(response.headers.get('X-Frame-Number'));
+        const previous = objectUrl;
+        objectUrl = URL.createObjectURL(blob);
+        video.onload = () => {
+          if (previous) URL.revokeObjectURL(previous);
+          video.hidden = false;
+          message.hidden = true;
+        };
+        video.src = objectUrl;
+      } catch {
+        showState('连接中断');
+        nextStatus = 0;
+      } finally {
+        setTimeout(poll, document.hidden || paused ? 400 : 90);
+      }
+    }
+
+    poll();
+  </script>
+</body>
+</html>

@@ -44,4 +44,4 @@ python scripts/tracking_app.py --device cpu --source demo/vtest.avi --track-clas
 - 摄像头输入需要设备权限；
 - 输出视频写入用户指定路径，失败时应保留错误；
 - 退出时释放 capture、writer、窗口和 backend；
-- 当前没有网络服务、认证或远程 API。
+- 命令行入口负责本地运行。局域网实时预览使用`scripts/tracking_web.py`，部署和停止方法见[网页部署与三板验收](08-web-deployment-and-board-acceptance.md)。
