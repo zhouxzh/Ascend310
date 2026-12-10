@@ -87,8 +87,7 @@ python -m py_compile app.py face_attendance/*.py
 
 ### 开发板环境
 
-在 Ascend 310B 上加载与设备匹配的 CANN 环境，然后准备模型。若已有经验证的
-OM，可跳过 ATC，但仍要完成文件、合同和 ACL 烟测：
+在 Ascend 310B 上加载与设备匹配的 CANN 环境：
 
 ```bash
 source /usr/local/miniconda3/etc/profile.d/conda.sh
@@ -97,12 +96,9 @@ export PYTHONNOUSERSITE=1
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 cd samples/case1
 python -m pip install -r requirements.txt
-python scripts/prepare_models.py
-python scripts/check_onnx.py
-python scripts/check_onnx_out.py
 ```
 
-模型准备和 ATC 只在开发板执行。模型文件位于 `models/`，不会由 Git 跟踪。
+运行 `python scripts/prepare_models.py --download-only` 下载 ONNX，或[从 Hugging Face 镜像下载并校验固定版本](docs/01-model-contract.md#从-hugging-face-下载-onnx)。按[模型下载与转换指南](docs/08-onnx-to-om.md)选择 8T 或 20T 的参数，在目标板生成并安装两份 OM。已有同配置且验收通过的本地 OM 时，可核验摘要后复用。模型文件不纳入 Git。
 
 ### 构建和启动界面
 

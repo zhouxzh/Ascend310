@@ -8,5 +8,8 @@
 | [03-board-acceptance.md](03-board-acceptance.md) | 板端验收流程、证据和历史摘要 |
 | [04-troubleshooting.md](04-troubleshooting.md) | 统一测试问题台账 |
 | [05-review.md](05-review.md) | 案例安全、实现和证据边界审查 |
+| [06-cann7-board-deployment.md](06-cann7-board-deployment.md) | 310B4 与 CANN 7.0.0 的 OM 转换、离线部署和验收 |
+| [07-ascend310b4-cann8-deployment.md](07-ascend310b4-cann8-deployment.md) | 310B4 与 CANN 8.0.0 的 ATC 转换、预编译 OM 下载和部署 |
+| [08-onnx-to-om.md](08-onnx-to-om.md) | 下载并校验 ONNX，分别为 8T 与 20T 板转换和验收 OM |
 
 快速运行入口见 [`../README.md`](../README.md)。

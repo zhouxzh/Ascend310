@@ -14,6 +14,28 @@
 `prepare_models.py` 可以下载或定位 ONNX 并构造 ATC 命令。若目录中使用了不同
 文件名，应通过命令行参数或配置显式指定，不要仅修改文档中的名称。
 
+## 从 Hugging Face 下载 ONNX
+
+在开发板的 `samples/case1` 目录运行以下命令。固定提交来自第三方镜像，文件摘要已在板端验证。任一下载或校验失败时，停止转换。
+
+```bash
+set -e
+mkdir -p models
+test ! -e models/det_500m.onnx
+test ! -e models/w600k_mbf.onnx
+base=https://hf-mirror.com/deepghs/insightface/resolve/4e1f33d3fe0e50a0945f3a53ab94ae8977ae7ddb/buffalo_s
+curl -fL "$base/det_500m.onnx" -o models/det_500m.onnx.part
+curl -fL "$base/w600k_mbf.onnx" -o models/w600k_mbf.onnx.part
+sha256sum -c <<'EOF'
+5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a  models/det_500m.onnx.part
+9cc6e4a75f0e2bf0b1aed94578f144d15175f357bdc05e815e5c4a02b319eb4f  models/w600k_mbf.onnx.part
+EOF
+mv -n models/det_500m.onnx.part models/det_500m.onnx
+mv -n models/w600k_mbf.onnx.part models/w600k_mbf.onnx
+```
+
+已有同名 ONNX 时，先核对其摘要。这些预训练权重适用于非商业研究，相关限制见 [InsightFace 上游条款](https://github.com/deepinsight/insightface#license)。
+
 ## 输入合同
 
 | 模型 | 形状 | 类型 | 当前前处理 |
