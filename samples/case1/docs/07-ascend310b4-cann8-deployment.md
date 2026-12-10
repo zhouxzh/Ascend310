@@ -67,3 +67,14 @@ CASE1_CAMERA_INDEX=0 python app.py --host 127.0.0.1 --port 5000
 ```
 
 在另一终端检查 `curl -fsS http://127.0.0.1:5000/api/health`。预期 `status=ok`、`ready=true`、`camera_ready=true`。同时确认页面能打开且 `/video_feed` 有数据。摄像头索引按板端实际节点设置。需要从受控局域网访问时，可显式更改监听地址。
+
+## 已验收的转换产物
+
+以下是2026-12-09由310B4 / 8T板使用CANN 8.0.0生成，并在同板通过PyACL推理的产物。检测器输入为 `1×3×640×640`，特征提取器输入为 `1×3×112×112`，输出为512维向量。
+
+| OM归档文件 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `face_detection_ascend310b4-8t-cann8.0.om` | 2781674 | `735c629cfba911b748c84cd2e705b925442e073cd74ded3f1095a8978422e67c` |
+| `face_recognition_ascend310b4-8t-cann8.0.om` | 8356953 | `fdc70468b4d46951f162f1b87840f0a16b1ed10a4d1e5803f28315b874a18ba4` |
+
+2026-12-10使用上述OM重新验收。USB摄像头对应 `/dev/video2`。使用 `CASE1_CAMERA_INDEX=2` 启动后，健康接口为 `ok`，MJPEG返回HTTP 200并读到视频数据。对应推理计时见[板端推理耗时](09-om-inference-performance.md)。

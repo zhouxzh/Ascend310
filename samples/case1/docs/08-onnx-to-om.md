@@ -4,16 +4,17 @@
 
 ## 选择目标板型
 
-在目标板上运行 `npu-smi info`，查看 SoC 型号，再核对本机安装的 CANN 和驱动。本文使用以下两套组合。板型或软件版本不同，应重新转换并独立验证。
+在目标板上运行 `npu-smi info`，查看 SoC 型号，再核对本机安装的 CANN 和驱动。板型或软件版本不同，应重新转换并独立验证。
 
 | NPU 与算力 | CANN Toolkit | NPU 驱动 | ATC 的 `--soc_version` | 归档后缀 |
 | --- | --- | --- | --- | --- |
 | Ascend 310B4 / 8T | 7.0.0 | 23.0.0 | `Ascend310B4` | `ascend310b4-8t-cann7.0` |
+| Ascend 310B4 / 8T | 8.0.0 | 25.2.0 | `Ascend310B4` | `ascend310b4-8t-cann8.0` |
 | Ascend 310B1 / 20T | 8.0.0 | 25.2.0 | `Ascend310B1` | `ascend310b1-20t-cann8.0` |
 
 ## 在开发板转换
 
-先进入包含 `app.py` 的样例部署目录，并把校验过的 ONNX 放进该目录的 `models/`。下例默认使用 8T / CANN 7.0；若使用 20T / CANN 8.0，将 `soc` 和 `tag` 改成表中对应值。任务目录须为当前登录用户在项目 `workspaces/case1/` 下的独立目录。
+先进入包含 `app.py` 的样例部署目录，并把校验过的 ONNX 放进该目录的 `models/`。下例默认使用 8T / CANN 7.0。使用其他组合时，将 `soc` 和 `tag` 改成表中对应值。任务目录须为当前登录用户在项目 `workspaces/case1/` 下的独立目录。
 
 ```bash
 set -e
@@ -82,3 +83,5 @@ CASE1_CAMERA_INDEX=0 python app.py --host 127.0.0.1 --port 5000
 | 20T / CANN 8.0 | `observed-pass`，纯色图产生 0 个检测框和 512 维有限数值特征 | HTTP 200，`ready=true` | `blocked`，无视频设备节点，`camera_ready=false`，MJPEG 返回 503 |
 
 四份归档的本地 SHA-256 与板端转换产物一致。摄像头复测条件见[排障台账](04-troubleshooting.md)。本轮未测识别准确率和性能。
+
+随后将同一只USB摄像头分别接到两块板的 `/dev/video0`。两块板各读取3帧，重启考勤服务后 `camera_ready=true`，MJPEG返回HTTP 200并收到视频数据。20T板在接入摄像头后也重新通过了两份OM的纯色图推理。摄像头接入后的结果按板分别记录，和无设备时的结果对应。另一次独立的推理计时见[板端推理耗时](09-om-inference-performance.md)。

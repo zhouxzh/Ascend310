@@ -11,5 +11,6 @@
 | [06-cann7-board-deployment.md](06-cann7-board-deployment.md) | 310B4 与 CANN 7.0.0 的 OM 转换、离线部署和验收 |
 | [07-ascend310b4-cann8-deployment.md](07-ascend310b4-cann8-deployment.md) | 310B4 与 CANN 8.0.0 的 ATC 转换、预编译 OM 下载和部署 |
 | [08-onnx-to-om.md](08-onnx-to-om.md) | 下载并校验 ONNX，分别为 8T 与 20T 板转换和验收 OM |
+| [09-om-inference-performance.md](09-om-inference-performance.md) | 三套板端环境的单张图推理耗时与复测命令 |
 
 快速运行入口见 [`../README.md`](../README.md)。

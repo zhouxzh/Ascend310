@@ -26,15 +26,9 @@
 
 把检测、识别和记录都放在开发板上，摄像头画面就可以在本地处理。开发板也要同时读视频、运行模型、响应网页和写数据库。比如两个浏览器同时发起打卡时，推理请求会排队，预览仍可读取已经缓存的画面。
 
-**表1　考勤实验覆盖的环节**
+实验可以从板端USB摄像头取帧，也可以从浏览器提交单张图片。昇腾NPU执行检测和特征提取，板端程序用余弦相似度从登记库中选出最相近的候选。用户信息、特征和考勤事件保存在SQLite中，通过FastAPI接口提供给React页面。
 
-| 环节 | 样例能做什么 | 未纳入本次实验 |
-| --- | --- | --- |
-| 图像采集 | 板端 USB 摄像头采集；浏览器也可提交单张图像 | 摄像头质量、光照和姿态的全面评测 |
-| 模型推理 | 在昇腾 NPU 上执行已转换的检测和特征模型 | 重新训练模型或证明某一公开基准上的精度 |
-| 身份比对 | 在主机内存中计算余弦相似度并选取最高候选 | 法律意义上的身份认证或活体认证 |
-| 数据保存 | SQLite 保存用户、特征和事件元数据 | 云端同步、多人权限和长期档案管理 |
-| 网页操作 | FastAPI提供接口，React显示页面 | 公网访问、登录验证和高可用集群 |
+这条流程适用于本地课堂演示。实际用于考勤前，还需验证不同光照和姿态下的识别效果，并加入活体检测、访问控制和记录管理。
 
 系统默认只监听本机地址。需要从实验室的另一台电脑访问时，可显式指定监听地址，仅让受信任的实验设备接入。照片、特征和考勤记录都应按实验要求保管。
 
@@ -49,6 +43,10 @@
 ### 样例使用的特征网络
 
 模型准备脚本使用InsightFace的`buffalo_s`模型包。模型目录列出两个模型：检测器SCRFD-500MF和识别网络MBF@WebFace600K。后者属于MobileFaceNet系列。下图将`w600k_mbf.onnx`中相邻的运算合并成模块，特征图尺寸按「通道数×高度×宽度」标注，省略批次维。
+
+**SCRFD-500MF怎样找脸。** 主干网络先从整幅图像提取特征，再把深层特征上采样并与较高分辨率的特征相加。预测头在三个尺度上分别预测人脸分数、边界框距离和五点坐标。步幅8的特征图保留较多空间位置，便于覆盖小脸；步幅16和32提供较粗尺度的预测。[SCRFD论文](https://arxiv.org/abs/2105.04714)
+
+**MobileFaceNet怎样描述一张脸。** 特征提取器处理裁剪后的人脸图像。残差块用逐通道卷积处理空间信息，用逐点卷积混合通道，再把局部特征汇成一个512维向量。样例将这个向量交给主机，以余弦相似度查询已登记的人脸。[MobileFaceNets论文](https://arxiv.org/abs/1804.07573)
 
 ![人脸特征编码器与残差块结构](img1/case1-face-encoder.png){#fig:case1-face-encoder width=100% .center}
 
@@ -86,16 +84,17 @@ ArcFace是一种用于训练人脸识别网络的损失函数。训练时先将�
 
 ### 两个模型文件各做什么 {#文件角色}
 
-准备模型时使用ONNX文件，在开发板上运行时加载对应的OM文件。
-
-**表2　人脸检测和特征模型文件**
-
-| 用途 | ONNX 文件（准备阶段） | OM 文件（运行阶段） | 处理结果 |
-| --- | --- | --- | --- |
-| 人脸检测 | `models/det_500m.onnx` | `models/face_detection.om` | 候选框与分数，供主机后处理 |
-| 特征提取 | `models/w600k_mbf.onnx` | `models/face_recognition.om` | 人脸特征向量 |
+人脸检测模型由`models/det_500m.onnx`转换为`models/face_detection.om`，为主机提供解码候选框所需的分数和距离。特征提取模型由`models/w600k_mbf.onnx`转换为`models/face_recognition.om`，输出用于匹配的512维人脸特征向量。
 
 检测模型的ONNX文件有九个输出。步幅8、16、32各有一个分数张量、一个边界框距离张量和一个五点坐标张量。当前`decode_bbox`只读取前六个输出，即三组分数和三组框距离。如果换用另一个导出的ONNX文件，先使用`check_onnx.py`和`check_onnx_out.py`核对输出张量的数量、形状和顺序，再用板端样本验证解码结果。
+
+| 步幅 | 特征图网格 | 候选数 | 每个候选的输出 |
+| --- | --- | ---: | --- |
+| 8 | 80 × 80 | 12800 | 1个分数、4个框距离、10个关键点坐标值 |
+| 16 | 40 × 40 | 3200 | 1个分数、4个框距离、10个关键点坐标值 |
+| 32 | 20 × 20 | 800 | 1个分数、4个框距离、10个关键点坐标值 |
+
+以步幅8为例，输入边长640除以步幅8得到80个网格位置，每个位置预测两个候选，因此共有12800个分数。用这条关系可以检查导出模型是否符合后处理预期。
 
 ### 图像预处理与特征向量
 
@@ -105,7 +104,11 @@ ArcFace是一种用于训练人脸识别网络的损失函数。训练时先将�
 
 ### 从 ONNX 到 OM
 
-ONNX是用于交换模型的文件格式，OM是昇腾运行时加载的离线模型文件。模型准备脚本会下载或查找本地ONNX文件，检查模型的输入和输出，再在开发板上调用ATC生成OM。模型转换和PyACL推理都要在开发板的CANN环境中完成。模型文件、照片、数据库和板端报告保存在实验设备上。
+ONNX是用于交换模型的文件格式，OM是昇腾运行时加载的离线模型文件。先[下载并校验固定版本的两个ONNX](https://github.com/zhouxzh/Ascend310/blob/main/samples/case1/docs/01-model-contract.md#从-hugging-face-下载-onnx)，再按[板型选择ATC命令](https://github.com/zhouxzh/Ascend310/blob/main/samples/case1/docs/08-onnx-to-om.md#在开发板转换)。检测模型固定输入为`input.1:1,3,640,640`，特征模型固定为`input.1:1,3,112,112`。转换和PyACL推理都在目标板的CANN环境中执行。模型文件、照片、数据库和板端报告保存在实验设备上。
+
+归档OM时，在文件名中写明板型、算力和CANN版本，例如`face_detection_ascend310b4-8t-cann7.0.om`。安装到样例时，程序统一读取`models/face_detection.om`和`models/face_recognition.om`。
+
+本案例使用InsightFace的预训练权重，仅用于非商业研究。公开教程提供ONNX获取与板端转换步骤。[InsightFace模型许可](https://github.com/deepinsight/insightface#license)
 
 可以按顺序定位问题：
 
@@ -138,7 +141,7 @@ FastAPI启动时先初始化SQLite，再启动运行时。NPU工作线程调用`
 
 网页上的登记、打卡和记录查询分别调用下表中的接口。排查失败时，可以直接调用对应接口，查看响应中的`error`字段。
 
-**表3　考勤服务接口**
+**表1　考勤服务接口**
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
@@ -202,6 +205,47 @@ SQLite保存用户名、人脸特征、头像文件名和考勤事件。BLOB只�
 
 ## 怎样检查考勤机能否运行 {#实验步骤与证据记录}
 
+### 获取源码、构建界面并启动
+
+在开发机的工作目录中获取固定版本，并构建网页。
+
+```bash
+git clone https://github.com/zhouxzh/Ascend310.git ascend-attendance
+cd ascend-attendance
+git checkout --detach d081bef5bd2c2f83c9001743bebdada7483f6247
+cd samples/case1/frontend
+npm ci
+npm test
+npm run build
+```
+
+在开发板上，从GitHub下载同一提交的源码归档，解压样例到独立的版本化部署目录。下面以20T板为例，8T板将`tier`设为`8t`。
+
+```bash
+tier=20t
+revision=d081bef5bd2c2f83c9001743bebdada7483f6247
+release=/home/HwHiAiUser/Documents/Ascend310/deployments/case1/$tier/$revision
+set -o pipefail
+test "$(realpath -m "$release")" = "$release" &&
+  test ! -e "$release" &&
+  mkdir -p "$release" &&
+  curl -fsSL "https://codeload.github.com/zhouxzh/Ascend310/tar.gz/$revision" |
+  tar -xz -C "$release" --strip-components=1 "Ascend310-$revision/samples/case1"
+```
+
+将开发机生成的`frontend/dist`复制到板端的`$release/samples/case1/frontend/dist`。进入板端的`samples/case1`，使用与设备匹配的CANN和`ascend`环境。
+
+```bash
+source /usr/local/miniconda3/etc/profile.d/conda.sh
+conda activate ascend
+export PYTHONNOUSERSITE=1
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+cd "$release/samples/case1"
+python -m pip install -r requirements.txt
+```
+
+按上文下载、校验并转换两份ONNX。两份OM安装到`models/`后，执行`python app.py --host 127.0.0.1 --port 5000`，再从板端访问`http://127.0.0.1:5000/`。完整操作见[样例运行指南](https://github.com/zhouxzh/Ascend310/tree/d081bef/samples/case1)。
+
 ### 开发机上的纯 Python 检查
 
 在开发机上，可以先核对样例目录和Python语法。若要检查接口怎样处理错误，可查看`tests/test_api_contract.py`，其中的模拟运行时可以直接返回指定状态，方便观察FastAPI的响应。
@@ -260,33 +304,33 @@ curl -F 'image=@synthetic-face.jpg' \
 
 ## 板端实测记录 {#src-experiment-case1-board-evidence}
 
-下表摘录了8T（Ascend310B4）和20T（Ascend310B1）的板端运行记录。检查步骤及其他轮次的结果见[`samples/case1/docs/03-board-acceptance.md`](https://github.com/zhouxzh/Ascend310/blob/main/samples/case1/docs/03-board-acceptance.md)。
+### 模型转换与摄像头验收
 
-**表4　8T与20T考勤板的运行环境**
+2026年12月9日至10日，在三套环境上使用相同的两份ONNX生成OM。三套产物分别用PyACL加载，在纯色图上执行检测和特征提取，得到0个人脸框和512维有限数值向量。本轮板端记录来自离线部署。模型的精确字节数、摘要和转换命令见[模型转换记录](https://github.com/zhouxzh/Ascend310/blob/main/samples/case1/docs/08-onnx-to-om.md)。
 
-| 项目 | 8T | 20T |
-| --- | --- | --- |
-| SoC | `Ascend310B4` | `Ascend310B1` |
-| CANN | 8.0.0 | 8.0.0 |
-| 驱动 | 25.2.0 | 25.2.0 |
-| Python | 3.9.2 | 3.9.2 |
-| Health | Alarm（已知状态，不作为失败判据） | Alarm（同上） |
+**表2　三套板端环境的OM转换与推理结果**
 
-**表5　8T与20T考勤服务验收结果**
+| 板型 | CANN / 驱动 | 检测OM（MB） | 特征OM（MB） | ATC与PyACL烟测 |
+| --- | --- | ---: | ---: | --- |
+| Ascend 310B4 / 8T | 7.0.0 / 23.0.0 | 2.83 | 8.35 | 通过 |
+| Ascend 310B4 / 8T | 8.0.0 / 25.2.0 | 2.78 | 8.36 | 通过 |
+| Ascend 310B1 / 20T | 8.0.0 / 25.2.0 | 2.78 | 8.36 | 通过 |
 
-| 项目 | 8T | 20T |
-| --- | --- | --- |
-| USB 摄像头节点 | `/dev/video2`、`/dev/video3` | `/dev/video0`、`/dev/video1` |
-| 实际读取 | 3 帧，480×640×3 | 3 帧，480×640×3 |
-| 摄像头索引 | `CASE1_CAMERA_INDEX=2` | `CASE1_CAMERA_INDEX=0` |
-| `/api/health` | `status=ok`、`camera_ready=true` | `status=ok`、`camera_ready=true` |
-| 模型加载 | 两个 OM 均加载成功 | 两个 OM 均加载成功 |
-| 真实识别日志 | 本次未出现识别记录 | 出现同一用户的识别记录 |
-| API/布局测试 | 10 passed，4.39s | 10 passed，2.89s |
+同一只USB摄像头逐块接入测试。8T/CANN 7.0与20T/CANN 8.0使用`/dev/video0`，8T/CANN 8.0使用`/dev/video2`。三套环境均读取到视频帧，健康接口显示模型和摄像头就绪，MJPEG收到实际画面。设备索引取决于板端枚举顺序，每次接入后可通过`v4l2-ctl --list-devices`确认。
 
-在这次8T测试中，`/dev/video0`是ISP虚拟节点，USB摄像头对应`/dev/video2`。样例通过`CASE1_CAMERA_INDEX`选择设备。两块板都读到了视频帧，通过了健康检查，加载了模型并显示了页面（`observed-pass`）。
+### 人脸检测模型的推理耗时 {#src-experiment-case1-detection-timing}
 
-20T的日志出现了同一用户的匹配记录，8T在这次测试中没有匹配记录。测试未保存真实人脸截图，也未测量识别准确率、多人或遮挡及不同姿态下的表现，以及长时间运行的稳定性。
+在三套板端环境中，用`msprof`对人脸检测OM采集性能数据。每套环境使用相同的固定输入张量（1×3×640×640），串行执行24次推理。采集前，各板的AICore占用率均为0%。
+
+**表3　三套板端环境的人脸检测模型耗时**
+
+| 板型 | CANN | 设备迭代中位数（ms） | `aclmdlExecute`调用均值（ms） | 每次推理的数据复制耗时均值（ms） |
+| --- | --- | ---: | ---: | ---: |
+| Ascend 310B4 / 8T | 7.0 | 7.065 | 9.476 | 1.939 |
+| Ascend 310B4 / 8T | 8.0 | 15.340 | 17.582 | 2.139 |
+| Ascend 310B1 / 20T | 8.0 | 9.314 | 11.451 | 3.816 |
+
+这些数据对应各自的板型、CANN与转换产物。设备迭代使用中位数，API与数据复制使用均值，三列不能直接相加。采集从预处理完成后的张量开始，范围限于检测模型推理及其数据复制。采集命令、CANN 7.0的API统计方法与报告位置见[推理性能记录](https://github.com/zhouxzh/Ascend310/blob/main/samples/case1/docs/09-om-inference-performance.md)。
 
 ![8T版考勤机界面（摄像头接入前）](img1/case1-board-8t-home.png){#fig:case1-board-8t-home}
 

@@ -84,7 +84,9 @@ function runDsh(dshArgs, options = {}) {
 			'lib',
 			'cli.js'
 		);
-		if (existsSync(exe) && existsSync(cli)) {
+		// Electron can load the entry point inside its ASAR even though Node's
+		// filesystem cannot inspect that virtual path.
+		if (existsSync(exe) && existsSync(join(installRoot, 'resources', 'app.asar'))) {
 			return spawnSync(exe, ['--expose-internals', cli, ...dshArgs], {
 				...options,
 				env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }

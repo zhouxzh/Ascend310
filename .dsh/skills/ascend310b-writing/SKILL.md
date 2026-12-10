@@ -29,8 +29,9 @@ description: Ascend310 教材写作总路由和跨对象发布门。用于判断
 | LaTeX/PDF 生成与渲染检查 | `ascend310b-writing-latex` | 当前内容 skill |
 | Markdown 语法、链接、图片、标点 | `ascend310b-writing-markdown` | 当前内容 skill |
 | Graphviz 系统图、流程图 | `ascend310b-writing-dot` | 当前内容 skill |
+| ONNX/神经网络结构图 | `ascend310b-writing-network-diagrams` | dot / neural-diagram / diagram-design |
 | TikZ 神经网络结构图 | `ascend310b-writing-neural-diagram` | latex / diagram-design |
-| 通用技术图形构建 | `diagram-design` | dot / neural-diagram / patent-disclosure |
+| 通用技术图形构建 | `diagram-design` | dot / neural-diagram / network-diagrams / patent-disclosure |
 | 中文教材学术论证或润色 | `ascend310b-writing-academic` | theory / case |
 | 英文科学论文写作、证据或投稿 | `paper-evidence` / `scientific-writing` / `nature-polishing` | paper-latex-cn / latex-paper-en |
 
@@ -45,6 +46,7 @@ description: Ascend310 教材写作总路由和跨对象发布门。用于判断
 - VuePress、navbar、sidebar 和生成区块：`ascend310b-writing-vuepress`
 - LaTeX 构建和产物验收：`ascend310b-writing-latex`
 - Graphviz 画布、字体和引用：`ascend310b-writing-dot`
+- ONNX结构提取、网络拓扑与模型适配：`ascend310b-writing-network-diagrams`
 - 中文教材论证、claim/evidence 和润色：`ascend310b-writing-academic`
 - 课程教学矩阵：`ascend310b-curriculum-planning` 的 `docs/curriculum_plan.md`
 - 样例 README 运行/部署段：`ascend310b-writing-docs`
