@@ -48,6 +48,8 @@ description: 昇腾 310B（Ascend 310B1/310B4）程序调试工作流。当用�
 | service | 启动脚本、`/api/health`、真实推理请求 | 端口通但推理失败 |
 | performance | P50/P95、msprof、闭环时延 | 单次快但闭环慢 |
 
+需要采集设备迭代、算子或数据复制耗时时，使用 [ascend310b-msprof](../ascend310b-msprof/SKILL.md)。
+
 `Health: Alarm` 只是诊断字段，不能单独作为阻塞条件；要报的是具体失败。
 
 ## 报告纪律

@@ -178,7 +178,7 @@ ascend_probe target=ascend-c0742bfddd7a
 
 ### Skill 安装
 
-插件 tarball 会携带当前版本的 14 个 310B skill，完整清单见 [`tools/README.md`](../README.md)。DSH 不会从已安装插件自动复制 skill。推荐在仓库根目录运行 `npm run skills:sync`，用 `npm run skills:check` 验证 `.dsh/skills/` 与本插件及可用的外部 `dsh-writing-suite` 源文件一致；如果需要用户级安装，可将本插件 `skills/` 目录复制到 `$DSH_HOME/skills/`：
+插件 tarball 携带 [310B 技能目录](skills/)，含 [msprof 性能分析](skills/ascend310b-msprof/SKILL.md)。DSH 不会从已安装插件自动复制 skill。推荐在仓库根目录运行 `npm run skills:sync`，用 `npm run skills:check` 验证 `.dsh/skills/` 与本插件及可用的外部 `dsh-writing-suite` 源文件一致；如果需要用户级安装，可将本插件 `skills/` 目录复制到 `$DSH_HOME/skills/`：
 
 ```powershell
 $plugin = "<教材仓库根目录>\tools\dsh-plugin-ascend310b-debug"
