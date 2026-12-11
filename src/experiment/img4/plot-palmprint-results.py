@@ -103,27 +103,26 @@ NANODET_LABELS = (
 )
 
 
-def format_axis(ax, label):
-    ax.set_xlabel(label, loc="right", color=INK, labelpad=7)
+def format_axis(ax, xlabel, ylabel="模型"):
+    ax.set_xlabel(xlabel, loc="center", color=INK, labelpad=7)
+    ax.set_ylabel(ylabel, loc="center", color=INK, labelpad=7)
     ax.set_axisbelow(True)
     ax.tick_params(axis="both", length=0, pad=7, colors=INK)
     ax.invert_yaxis()
 
 
 def save(fig, name):
+    fig.tight_layout(pad=1.05)
     for suffix in ("png", "pdf"):
         fig.savefig(FIGURES / f"{name}.{suffix}", dpi=180, facecolor="white")
     plt.close(fig)
 
 
-def plot_latency(rows, title, subtitle, metric, extent, decimals, name):
+def plot_latency(rows, metric, extent, decimals, name):
     labels, eight, twenty = zip(*rows)
     y = range(len(labels))
 
-    fig, ax = plt.subplots(figsize=(7.0, 2.4 + 0.25 * len(labels)))
-    fig.subplots_adjust(left=0.34, right=0.97, bottom=0.23, top=0.70)
-    fig.text(0.035, 0.90, title, fontsize=16, color=INK)
-    fig.text(0.035, 0.79, subtitle, fontsize=10, color=INK)
+    fig, ax = plt.subplots(figsize=(7.0, 1.9 + 0.25 * len(labels)))
     ax.hlines(y, twenty, eight, color="#9CAEC0", linewidth=2)
     ax.scatter(eight, y, marker="o", s=55, color=BLUE, label="8T", zorder=3)
     ax.scatter(twenty, y, marker="D", s=45, color=ORANGE, label="20T", zorder=3)
@@ -146,10 +145,7 @@ def plot_conversion_errors():
     if len(model_ids) * 2 != len(artifacts) or len(set(model_ids)) != len(model_ids):
         raise ValueError("The NanoDet table does not cover the inventory exactly")
 
-    fig, ax = plt.subplots(figsize=(7.0, 5.55))
-    fig.subplots_adjust(left=0.35, right=0.96, bottom=0.13, top=0.79)
-    fig.text(0.035, 0.94, "NanoDet转换后的输出误差", fontsize=16, color=INK)
-    fig.text(0.035, 0.885, "同一输入下比较ONNX与OM · 两块板均有16个模型超出容差", fontsize=10, color=INK)
+    fig, ax = plt.subplots(figsize=(7.0, 5.0))
     for tier, marker, color, offset in (
         ("8t", "o", BLUE, -0.18),
         ("20t", "D", ORANGE, 0.18),
@@ -178,20 +174,15 @@ def plot_conversion_errors():
         if tick.get_text() in {"Legacy G-416", "Plus ConvNeXt-Nano-640"}:
             tick.set_fontweight("bold")
     format_axis(ax, "相对 ONNX 输出的最大绝对误差")
-    fig.text(0.035, 0.018, "Legacy G-416未出框；Plus ConvNeXt-Nano-640误差最大。", fontsize=9.5, color=INK)
     save(fig, "palmprint-nanodet-conversion-error")
 
 
-def plot_metrics(rows, panels, title, subtitle, name, left=0.30, failed=()):
+def plot_metrics(rows, panels, name, failed=(), ylabel="模型"):
     labels = [row[0] for row in rows]
     y = range(len(labels))
-    fig, axes = plt.subplots(1, len(panels), figsize=(7, 2.45 + 0.21 * len(labels)), squeeze=False)
-    fig.subplots_adjust(left=left, right=0.96, bottom=0.18, top=0.67, wspace=0.34)
-    fig.text(0.035, 0.91, title, fontsize=16, color=INK)
-    fig.text(0.035, 0.80, subtitle, fontsize=10, color=INK)
+    fig, axes = plt.subplots(1, len(panels), figsize=(7, 1.85 + 0.21 * len(labels)), squeeze=False)
     for index, (ax, (heading, limits, ticks, decimals)) in enumerate(zip(axes[0], panels)):
         values = [row[index + 1] for row in rows]
-        ax.set_title(heading, loc="left", fontsize=10, color=INK, pad=7)
         rounding = Decimal(1).scaleb(-decimals)
         for value, row in zip(values, y):
             color = ORANGE if row in failed else BLUE
@@ -206,15 +197,12 @@ def plot_metrics(rows, panels, title, subtitle, name, left=0.30, failed=()):
         ax.set_xticks(ticks)
         ax.set_ylim(-0.5, len(labels) - 0.5)
         ax.set_yticks(y, labels if index == 0 else [""] * len(labels))
-        format_axis(ax, "")
+        format_axis(ax, heading, ylabel if index == 0 else "")
     save(fig, name)
 
 
 def plot_nanodet_ap():
-    fig, ax = plt.subplots(figsize=(7, 2.8))
-    fig.subplots_adjust(left=0.29, right=0.96, bottom=0.22, top=0.68)
-    fig.text(0.035, 0.90, "NanoDet转换前后的双类别检测AP", fontsize=16, color=INK)
-    fig.text(0.035, 0.79, "历史双类别测试 · 8T和20T的OM AP分别保留", fontsize=10, color=INK)
+    fig, ax = plt.subplots(figsize=(7, 2.2))
     ax.scatter([0.681661], [0], marker="s", s=40, color=INK, label="ONNX", zorder=3)
     for offset, color, marker, label in ((-0.13, BLUE, "o", "8T OM"), (0.13, ORANGE, "D", "20T OM")):
         ax.scatter([0.582934, 0.340921], [offset, 1 + offset],
@@ -224,7 +212,6 @@ def plot_nanodet_ap():
                     va="center", ha="right", fontsize=9, color=INK)
     ax.annotate("0.681661", (0.681661, 0), xytext=(7, 0), textcoords="offset points",
                 va="center", fontsize=9, color=INK)
-    ax.text(0.46, 1, "ONNX AP未单列", va="center", fontsize=9, color="#4E5E70")
     ax.set_yticks([0, 1], ["Plus-M15-416", "Legacy-G-416"])
     ax.set_xlim(0, 0.83)
     ax.set_ylim(-0.55, 1.55)
@@ -240,68 +227,53 @@ def main():
               ("EfficientNet-B0", "palm-reject-efficientnet-b0"), ("CCNet", "ccnet"))
     acl_rows = [(label, acl[model, "8t"], acl[model, "20t"]) for label, model in models]
     with sns.axes_style("whitegrid", WHITEGRID), plt.rc_context({"font.size": 10, "pdf.fonttype": 42}):
-        plot_latency(P50, "同一模型在8T与20T上的检测耗时", "历史双类别检测记录 · 同一模型板间配对",
-                     "P50（毫秒）", 30, 3, "palmprint-detector-board-latency")
-        plot_latency(acl_rows, "课堂模型的双板单次试运行", "CANN 8.0.0 · ACL执行、同步和输出回传",
-                     "单次耗时（毫秒）", 50, 2, "palmprint-acl-smoke-latency")
-        plot_latency(COMPNET_SMOKE, "五个CompNet模型的单次耗时", "12月5日 · 每个模型在两块板上各执行一次",
-                     "单次耗时（毫秒）", 8.5, 3, "palmprint-compnet-board-smoke")
-        plot_metrics(PICODET_AP, [("COCO边框AP", (0.63, 0.683), [0.63, 0.64, 0.65, 0.66, 0.67, 0.68], 4)],
-                     "PicoDet单类别检测质量", "20T历史测试 · 1542张图像、1543个标注框",
-                     "palmprint-picodet-single-class-ap", left=0.20)
+        plot_latency(P50, "P50（毫秒）", 30, 3, "palmprint-detector-board-latency")
+        plot_latency(acl_rows, "单次耗时（毫秒）", 50, 2, "palmprint-acl-smoke-latency")
+        plot_latency(COMPNET_SMOKE, "单次耗时（毫秒）", 8.5, 3, "palmprint-compnet-board-smoke")
+        plot_metrics(PICODET_AP, [("COCO 边框 AP", (0.63, 0.683), [0.63, 0.64, 0.65, 0.66, 0.67, 0.68], 4)],
+                     "palmprint-picodet-single-class-ap")
         plot_nanodet_ap()
         plot_conversion_errors()
         plot_metrics(NANODET_SINGLE, [
             ("最大绝对误差", (0.238, 0.2465), [0.238, 0.242, 0.246], 6),
             ("平均绝对误差", (0.02320, 0.02357), [0.0232, 0.0233, 0.0234, 0.0235], 6),
-        ], "NanoDet-Plus-M320原始张量对照", "四组结果均超出容差 · 横轴放大以显示差异",
-                     "palmprint-nanodet-single-class-error", left=0.23)
+        ], "palmprint-nanodet-single-class-error", ylabel="推理配置")
         plot_metrics(SEED43_AP, [
             ("AP50–95", (0.5, 1.0), [0.5, 0.7, 0.9], 4),
             ("AP50", (0.5, 1.0), [0.5, 0.7, 0.9], 4),
             ("AP75", (0.5, 1.0), [0.5, 0.7, 0.9], 4),
-        ], "左右掌NanoDet转换后的框定位质量", "直接缩放输入 · 1600张图像 · 三图使用同一AP刻度",
-                     "palmprint-nanodet-box-accuracy", left=0.20)
+        ], "palmprint-nanodet-box-accuracy", ylabel="推理配置")
         plot_metrics(GATE, [
             ("准确率（%）", (98, 99.9), [98, 99], 2),
             ("掌心误拒率（%）", (0, 1.07), [0, 0.5, 1], 2),
             ("拒绝类误接受率（%）", (0, 3.15), [0, 1, 2, 3], 2),
-        ], "掌心分类器的准确率和错误率", "20T历史测试 · 694张掌心ROI、862张拒绝类ROI",
-                     "palmprint-palm-gate-metrics", left=0.32)
+        ], "palmprint-palm-gate-metrics")
         plot_metrics(GATE_PAIRED, [
             ("最大概率差", (0, 0.034), [0, 0.01, 0.02, 0.03], 6),
             ("OM平均耗时（ms）", (0, 120), [0, 50, 100], 2),
             ("OM P95（ms）", (0, 120), [0, 50, 100], 2),
-        ], "掌心分类器的转换误差与耗时", "20T同图配对 · 耗时含单张ROI推理及输入输出拷贝",
-                     "palmprint-palm-gate-conversion-latency", left=0.30)
+        ], "palmprint-palm-gate-conversion-latency")
         plot_metrics(COMPNET, [
             ("闭集Rank-1（%）", (92, 99), [92, 94, 96, 98], 2),
             ("一对一EER（%）", (1.8, 3.65), [2, 2.5, 3, 3.5], 2),
-        ], "五个CompNet权重在Tongji数据集上的表现", "8T历史测试 · 测试集包含480个掌身份",
-                     "palmprint-compnet-tongji-metrics", left=0.27)
+        ], "palmprint-compnet-tongji-metrics")
         identity_panels = [
             ("闭集Rank-1（%）", (0, 103), [0, 50, 100], 2),
             ("一对一EER（%）", (0, 50), [0, 20, 40], 2),
             ("一对一AUC", (0.5, 1.012), [0.5, 0.75, 1.0], 4),
         ]
-        plot_metrics(TONGJI_20T, identity_panels, "20T历史子集的Tongji识别结果",
-                     "20个身份用于校准 · 80个身份用于测试 · 800次查询",
-                     "palmprint-tongji-20t-subset", left=0.25)
+        plot_metrics(TONGJI_20T, identity_panels, "palmprint-tongji-20t-subset")
         threshold_rows = [(label, far, frr) for label, _, _, _, far, frr in TONGJI_20T]
         plot_metrics(threshold_rows, [
             ("误接受率FAR（%）", (0, 50), [0, 20, 40], 2),
             ("误拒率FRR（%）", (0, 50), [0, 20, 40], 2),
-        ], "按校准阈值判定的Tongji验证错误", "20T历史子集 · 在独立测试身份上统计",
-                     "palmprint-tongji-20t-threshold-errors", left=0.25)
-        plot_metrics(POLYU_20T, identity_panels, "20T历史PolyU-B评测与退出状态",
-                     "480次查询 · 圆点：正常退出 · 叉号：写出指标后异常退出（139）",
-                     "palmprint-polyu-20t-exit-state", left=0.25, failed=(0, 1, 3, 4, 5))
+        ], "palmprint-tongji-20t-threshold-errors")
+        plot_metrics(POLYU_20T, identity_panels, "palmprint-polyu-20t-exit-state", failed=(0, 1, 3, 4, 5))
         plot_metrics(ENCODER_20T, [
             ("模型P50（ms）", (0, 40), [0, 15, 30], 3),
             ("模型P95（ms）", (0, 40), [0, 15, 30], 3),
             ("ROI编码P50（ms）", (0, 40), [0, 15, 30], 3),
-        ], "CCNet与CompNet的20T历史耗时", "固定ROI · 预热10次 · 每轮100次，共3轮",
-                     "palmprint-encoder-20t-latency", left=0.25)
+        ], "palmprint-encoder-20t-latency")
 
 
 if __name__ == "__main__":
