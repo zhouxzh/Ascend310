@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -93,14 +95,27 @@ def font() -> ImageFont.ImageFont:
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     label_font = font()
+    previous_manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    source_revisions = {
+        asset["id"]: asset["sourceRevision"]
+        for asset in previous_manifest["assets"]
+        if "sourceRevision" in asset
+    }
     records = []
     for entry in ENTRIES:
         source_path = SOURCE_DIR / entry["source"]
         output_path = OUTPUT_DIR / entry["output"]
-        if not source_path.is_file():
-            raise FileNotFoundError(source_path)
+        source_name = source_path.relative_to(ROOT).as_posix()
+        source_revision = source_revisions.get(entry["id"])
+        if source_revision:
+            source_bytes = subprocess.check_output(
+                ["git", "cat-file", "blob", f"{source_revision}:{source_name}"],
+                cwd=ROOT,
+            )
+        else:
+            source_bytes = source_path.read_bytes()
 
-        with Image.open(source_path) as image:
+        with Image.open(BytesIO(source_bytes)) as image:
             source_width, source_height = image.size
             prepared = image.convert("RGB")
             draw = ImageDraw.Draw(prepared)
@@ -120,8 +135,9 @@ def main() -> None:
         records.append(
             {
                 "id": entry["id"],
-                "source": str(source_path.relative_to(ROOT)).replace("\\", "/"),
-                "sourceSha256": sha256(source_path),
+                "source": source_name,
+                **({"sourceRevision": source_revision} if source_revision else {}),
+                "sourceSha256": hashlib.sha256(source_bytes).hexdigest(),
                 "output": str(output_path.relative_to(ROOT)).replace("\\", "/"),
                 "outputSha256": sha256(output_path),
                 "outputBytes": output_path.stat().st_size,

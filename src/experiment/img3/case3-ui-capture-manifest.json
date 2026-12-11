@@ -1,0 +1,66 @@
+{
+  "capture_date": "2026-12-11",
+  "board": "Ascend310B4 / 8T",
+  "deployment": "c2d05a1-browser-audio-debug",
+  "frontend_entry": "assets/index-BmKBGFm1.js",
+  "browser": "Microsoft Edge / Playwright",
+  "scope": "WebUI 操作示例。DDSP-VST 音色页显示已选的 USB 摄像头麦克风和浏览器输出。输入门与效果页保留较早的界面截图。",
+  "captures": [
+    {
+      "file": "case3-ui-touch-performance.png",
+      "bytes": 97949,
+      "width": 1600,
+      "height": 1000,
+      "sha256": "46ca96dfb159b28def3e28b47a9f8cd4bec529b0b5c7e026d3deed88c3d64e5e"
+    },
+    {
+      "file": "case3-ui-computer-keyboard.png",
+      "bytes": 103080,
+      "width": 1600,
+      "height": 1000,
+      "sha256": "3991c4bddf6cf1f87d3694feb2057d9d0a2da4b2bccaebb82c9af6f4ba3e68c8"
+    },
+    {
+      "file": "case3-ui-midi-keyboard.png",
+      "bytes": 99821,
+      "width": 1600,
+      "height": 1000,
+      "sha256": "873d729c1e143d7ee740ad5857422f43a4888ecd6dc95e97b47c6649efed0f2d"
+    },
+    {
+      "file": "case3-ui-midi-ddsp-library.png",
+      "bytes": 118446,
+      "width": 1600,
+      "height": 1000,
+      "sha256": "7f9ec59e9e50edce9f09affa6b95f29fda576a142d049f3d74a086c9aee9455d"
+    },
+    {
+      "file": "case3-ui-midi-ddsp-render.png",
+      "bytes": 170159,
+      "width": 1600,
+      "height": 1000,
+      "sha256": "2602a888f3619acb13895a9035495fbfce396565e05b122d171e437028e39f25"
+    },
+    {
+      "file": "case3-ui-ddsp-vst-tone.png",
+      "bytes": 108180,
+      "width": 1600,
+      "height": 1000,
+      "sha256": "4e87b7886fdd7258c2d4a9add3ae11144661c7d5ab7edd88c0c4c6111dcd4cb0"
+    },
+    {
+      "file": "case3-ui-ddsp-vst-gate.png",
+      "bytes": 125057,
+      "width": 1600,
+      "height": 1000,
+      "sha256": "06e36302b2be64f82d42e108d13f6d99fc83be658ee344b71ea412d57fb2479c"
+    },
+    {
+      "file": "case3-ui-ddsp-vst-effects.png",
+      "bytes": 116254,
+      "width": 1600,
+      "height": 1000,
+      "sha256": "08934f1cc1a55d4f88182df9ed1abce8e0b88ab550425062234bd509ac87a04e"
+    }
+  ]
+}

@@ -415,3 +415,78 @@ reports/ascend20t/all_models_runtime/SHA256SUMS.txt            # 结果文件哈
 cd ~/Documents/case3_ascend20t_all_models
 bash tools/run_ascend20t_prebuilt_models.sh --force
 ```
+
+## Case 3 历史板端实测
+
+### 三类 DDSP 模型的实测结果
+
+| 模型 | 实测条件 | 测得结果 |
+| --- | --- | --- |
+| Piano-DDSP | 2026-07-31 板端使用 `model-suite-v1.0.1-gru-unrolled-fp32-origin`，每个变体连续对照 10,000 帧 | 四个变体的数值对照均通过，单帧 NPU P99 为 1.177–1.312 ms。 |
+| MIDI-DDSP | 8T 开发板，Google URMP stateful v2 batched，使用 `ddsp-test.mid` 重新渲染，任务 `a619aa08d391` | 生成 12.936 s 音频，整曲渲染约 16.6 s。F0 解码组件的 43 次调用中，P95 为 45.237 ms。 |
+| DDSP-VST | Ascend310B4，CANN 8.0.0，混合精度 Feature 与 Violin Control，1,000 帧 | Feature P95 为 10.207 ms，Feature 与 Control 合计 P95 为 11.321 ms，基频最大绝对误差为 0.141 Hz。 |
+
+Piano-DDSP 统计单帧 NPU 耗时，MIDI-DDSP 同时记录整曲渲染和组件调用耗时，DDSP-VST 统计单音变声链路的两个模型。复现时应按各自的工作负载比较数据。详细条件和指标见 [Piano-DDSP 模型与实时合同](https://github.com/zhouxzh/Ascend310/blob/main/samples/case3/docs/04-piano-ddsp.md)和[模型与 OM 部署文档](https://github.com/zhouxzh/Ascend310/blob/main/samples/case3/docs/03-om-deployment.md)。
+
+### DDSP-VST Control 在 8T 与 20T 板上的复测
+
+2026-12-11，两块板均在 `ascend` 环境（Python 3.9.25）中使用 PyACL 运行同一个混合精度 Violin Control OM，文件 SHA-256 为 `ad03f404012ddbadc0a98272615d25eaaac135a2766d4430f631fbb5554bd41a`。两板使用相同的固定输入，GRU 初始状态为零，每帧将输出状态送入下一帧。预热 30 帧后，统计 300 帧模型调用的耗时。
+
+| 开发板 | P50 | P95 | 输出检查 |
+| --- | ---: | ---: | --- |
+| Ascend310B4 / 8T | 0.664 ms | 0.716 ms | 所有输出均为有限值，最后一帧幅度为 0.111179。 |
+| Ascend310B1 / 20T | 0.465 ms | 0.546 ms | 所有输出均为有限值，最后一帧幅度为 0.111179。 |
+
+这组数据的计时范围是 Control 的 PyACL 调用，包含输入输出传输。
+
+### 8T 与 20T 的三条模型链路实测
+
+2026-12-11，两块板使用 `ascend` 环境（Python 3.9.25）和同一组固定版本 OM。20T 在版本化目录 `84d121d-b4-compat-debug` 上运行兼容调试版，模型来自公开的 310B4 运行包，已在 310B1 上实测。下表比较的是相同二进制模型在两块板上的运行结果。
+
+| 测试项目 | Ascend310B4 / 8T | Ascend310B1 / 20T |
+| --- | --- | --- |
+| Piano-DDSP（FiLM-FDN）闭环 | 单帧 P95 1.087 ms，P99 1.138 ms，末帧基频 261.626 Hz | 单帧 P95 0.909 ms，P99 1.002 ms，末帧基频 261.626 Hz |
+| MIDI-DDSP 整曲渲染 | 耗时 16.438 s，生成 12.936 s WAV，PCM16 峰值 2280 | 耗时 15.959 s，生成 12.936 s WAV，PCM16 峰值 2438 |
+| DDSP-VST Feature＋Control 闭环 | Feature P95 10.136 ms，Control P95 1.048 ms，同帧合计 P95 11.163 ms | Feature P95 5.279 ms，Control P95 0.823 ms，同帧合计 P95 6.050 ms |
+
+- Piano-DDSP 使用 MIDI 音高 60、力度 96 的单音，连续回灌模型状态，预热 30 帧后计时 1,000 帧。
+- MIDI-DDSP 使用相同的 30 音符 `ddsp-test.mid`、小提琴音色、48 kHz 与随机种子 `1201103`，各板各渲染一次，计时覆盖整曲渲染。两份 WAV 都有非零音频，波形哈希不同。
+- DDSP-VST 以 16 kHz 的 440 Hz 数字单音输入 Feature，将输出传给 Control，再回灌 Control 状态。预热 30 帧后计时 300 帧，两块板的基频中位数均为 440.702 Hz。同帧合计 P95 由每帧两个模型的总耗时直接计算，范围包括 PyACL 输入输出传输。
+
+原始报告分别保留在两块板的 `workspaces/case3/dual-board-20261211/final/`。20T 表列数据对应已验证的兼容调试版。模型包的确切来源为 [Hugging Face 运行包固定提交](https://huggingface.co/zhouxzh/piano-ddsp-ascend310/tree/bd04b503920860896fbbf504993046ea099b45f8/ascend310b4-runtime-v1.0.1)。
+
+### 两块开发板的首次启动检查
+
+下列两张表保留 8T 与 20T 开发板首次检查 WebUI 服务时的环境和结果。后续工程验证记录见 [`samples/case3/docs/09-webui-acceptance.md`](https://github.com/zhouxzh/Ascend310/blob/main/samples/case3/docs/09-webui-acceptance.md)。
+
+**8T与20T电子琴板的运行环境**
+
+| 项目 | 8T | 20T |
+| --- | --- | --- |
+| SoC | `Ascend310B4` | `Ascend310B1` |
+| CANN | 8.0.0 | 8.0.0 |
+| 驱动 | 25.2.0 | 25.2.0 |
+| Python | 3.9.2 | 3.9.2 |
+| Health | Alarm（已知状态，不作为失败判据） | Alarm（同上） |
+
+**8T与20T电子琴服务首次启动检查**
+
+| 项目 | 8T | 20T |
+| --- | --- | --- |
+| HTTP `/` | 200 | 200 |
+| NPU | `available=true`，310B4 Alarm | `available=true`，310B1 Alarm |
+| FastAPI/Uvicorn | 正常 | 正常 |
+| `acl` | 导入成功 | 导入成功 |
+| `mido` / `rtmidi` / `sounddevice` | 缺失 | 缺失 |
+| 当前乐器 | `FILM-FDN 钢琴` | 空 |
+| 音频输出 | 无可用设备 | 无可用设备 |
+
+首次启动检查确认两块板都能加载网页并返回状态接口响应。表中的依赖与音频设备状态均为首次启动检查的现场记录。
+
+![8T 版 MIDI-DDSP Studio 前端页面](../../../src/experiment/img3/case3-board-8t-ui.png)
+
+*8T 版 MIDI-DDSP Studio 前端页面*
+
+![20T 版 MIDI-DDSP Studio 前端页面](../../../src/experiment/img3/case3-board-20t-ui.png)
+
+*20T 版 MIDI-DDSP Studio 前端页面*

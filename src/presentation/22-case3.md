@@ -35,12 +35,12 @@ footer: "案例 3：智能电子琴"
 - 核对三套模型与转换路径
 - 按四层证据验收界面、模型与音频
 
-> 本讲主线：时间尺度 → 模型合同 → 音频证据
+> 本讲步骤：区分时间尺度 → 检查模型输入输出 → 检查音频
 
 <div class="source">教材：<a href="https://310b.cn/experiment/case3.html"><code>src/experiment/case3.md</code></a></div>
 
 <!--
-先给出本讲路线图；后续每一段都对应这里的一行，最后回到路线收束。
+
 -->
 ---
 
@@ -99,7 +99,7 @@ footer: "案例 3：智能电子琴"
 | 上下文 | 当前与历史状态 | 整曲双向上下文 | 滑动窗口与GRU状态 |
 | DSP | CPU谐波噪声与混响 | CPU合成与stem混音 | CPU合成、增益与混响 |
 
-模型名称相近，不表示输入、状态或输出合同可以互相替代。
+模型名称相近，不表示输入、状态或输出格式可以互相替代。
 
 <div class="source">教材：<a href="https://310b.cn/experiment/case3.html#src-experiment-case3-model-comparison"><code>src/experiment/case3.md</code>「三套网络对比」</a></div>
 
@@ -180,9 +180,12 @@ MIDI-DDSP和DDSP-VST经历TFLite→ONNX→OM；Piano-DDSP是PyTorch→ONNX→OM�
 
 ![8T当前运行中的智能电子琴实时演奏页面](screenshots/cases/case3-performance-main-1920x1080.png)
 
-<div class="source">manifest id：<code>case3-performance-main</code>；8T / <code>Ascend310B4</code>；1920×1080；94106 bytes；SHA-256：<code>dc85e13522a2cff521d15ffb6c201efc189171d3050551429735d4fd274a945f</code></div>
+在实时演奏工作区选择输入方式和音色，开始演奏后可在卷帘上查看音符。
 
 <!--
+截图登记 ID 为 case3-performance-main，板型为 Ascend310B4 / 8T，尺寸为 1920×1080，文件大小为 94106 字节。
+SHA-256 为 dc85e13522a2cff521d15ffb6c201efc189171d3050551429735d4fd274a945f。
+
 截图来自8T当前运行的服务，系统状态条在截图时隐藏。页面能加载不等于音频设备、Piano OM、MIDI输入或端到端时延已通过；空卷帘只说明当前没有音符事件。
 -->
 
@@ -190,13 +193,15 @@ MIDI-DDSP和DDSP-VST经历TFLite→ONNX→OM；Piano-DDSP是PyTorch→ONNX→OM�
 
 <!-- _class: visual -->
 
-## 历史派生图：触摸屏模式
+## 实时演奏：触摸屏模式
 
 <img src="screenshots/cases/historical/case3-touch-performance-redacted.png" alt="既有UI验收截图：实时演奏触摸屏模式" style="max-height:430px">
 
-<div class="source">既有UI验收派生图：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/cases/historical/case3-touch-performance-redacted.png"><code>case3-touch-performance-redacted.png</code></a>；本页引用物理脱敏派生图</div>
+点按屏幕琴键，实时卷帘显示演奏音符。
 
 <!--
+历史 UI 验收截图 case3-touch-performance-redacted.png（https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/cases/historical/case3-touch-performance-redacted.png）。裁去含设备信息的页眉和页脚。
+
 页面主体展示实时卷帘、13/25键选择和触控钢琴。截图不证明按键延迟、音频设备实际出声或Piano OM推理性能。
 -->
 
@@ -208,9 +213,11 @@ MIDI-DDSP和DDSP-VST经历TFLite→ONNX→OM；Piano-DDSP是PyTorch→ONNX→OM�
 
 <img src="screenshots/cases/historical/case3-midi-keyboard-redacted.png" alt="既有UI验收截图：实时演奏实体MIDI模式" style="max-height:430px">
 
-<div class="source">既有UI验收派生图：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/cases/historical/case3-midi-keyboard-redacted.png"><code>case3-midi-keyboard-redacted.png</code></a>；本页引用物理脱敏派生图</div>
+选择实体 MIDI 输入端口，查看实时演奏卷帘。
 
 <!--
+历史 UI 验收截图 case3-midi-keyboard-redacted.png（https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/cases/historical/case3-midi-keyboard-redacted.png）。裁去含设备信息的页眉和页脚。
+
 该模式与触摸屏共享Piano-DDSP会话，但键数和输入来源不同。截图只证明界面状态，不证明实体MIDI端口当前仍连接或音符已被听到。
 -->
 
@@ -222,9 +229,11 @@ MIDI-DDSP和DDSP-VST经历TFLite→ONNX→OM；Piano-DDSP是PyTorch→ONNX→OM�
 
 <img src="screenshots/cases/historical/case3-midi-ddsp-library-redacted.png" alt="既有UI验收截图：MIDI-DDSP音频库" style="max-height:430px">
 
-<div class="source">既有UI验收派生图：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/cases/historical/case3-midi-ddsp-library-redacted.png"><code>case3-midi-ddsp-library-redacted.png</code></a>；本页引用物理脱敏派生图</div>
+选中曲目和渲染版本，再选择播放位置。
 
 <!--
+历史 UI 验收截图 case3-midi-ddsp-library-redacted.png（https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/cases/historical/case3-midi-ddsp-library-redacted.png）。裁去页眉和页脚，并遮盖设备信息区域。
+
 音频库按MIDI源组织多个渲染版本，卷帘与播放目标必须同步切换。截图不证明WAV已完成、可播放或音质合格。
 -->
 
@@ -236,9 +245,11 @@ MIDI-DDSP和DDSP-VST经历TFLite→ONNX→OM；Piano-DDSP是PyTorch→ONNX→OM�
 
 <img src="screenshots/cases/historical/case3-midi-ddsp-render-redacted.png" alt="既有UI验收截图：MIDI-DDSP新建渲染" style="max-height:430px">
 
-<div class="source">既有UI验收派生图：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/cases/historical/case3-midi-ddsp-render-redacted.png"><code>case3-midi-ddsp-render-redacted.png</code></a>；本页引用物理脱敏派生图</div>
+选择 MIDI 文件，为各声部分配乐器后开始渲染。
 
 <!--
+历史 UI 验收截图 case3-midi-ddsp-render-redacted.png（https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/cases/historical/case3-midi-ddsp-render-redacted.png）。裁去含设备信息的页眉和页脚。
+
 页面展示声部分离、乐器分配和文件卷帘。渲染任务完成图不等于模型数值一致性或输出音频已在实体设备验收。
 -->
 
@@ -250,9 +261,11 @@ MIDI-DDSP和DDSP-VST经历TFLite→ONNX→OM；Piano-DDSP是PyTorch→ONNX→OM�
 
 <img src="screenshots/cases/historical/case3-vst-tone-redacted.png" alt="既有UI验收截图：DDSP-VST音色控制" style="max-height:430px">
 
-<div class="source">既有UI验收派生图：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/cases/historical/case3-vst-tone-redacted.png"><code>case3-vst-tone-redacted.png</code></a>；本页引用物理脱敏派生图</div>
+选择麦克风和目标音色，观察音高与响度。
 
 <!--
+历史 UI 验收截图 case3-vst-tone-redacted.png（https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/cases/historical/case3-vst-tone-redacted.png）。裁去页眉和页脚，并遮盖设备信息区域。
+
 页面展示音高、响度和音色控制区域。截图中实体输入未形成可听内容，不能证明Feature/Control OM、麦克风或音箱路径已验收。
 -->
 
@@ -264,9 +277,11 @@ MIDI-DDSP和DDSP-VST经历TFLite→ONNX→OM；Piano-DDSP是PyTorch→ONNX→OM�
 
 <img src="screenshots/cases/historical/case3-vst-gate-redacted.png" alt="既有UI验收截图：DDSP-VST输入门" style="max-height:430px">
 
-<div class="source">既有UI验收派生图：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/cases/historical/case3-vst-gate-redacted.png"><code>case3-vst-gate-redacted.png</code></a>；本页引用物理脱敏派生图</div>
+校准环境底噪，查看和调整输入门限。
 
 <!--
+历史 UI 验收截图 case3-vst-gate-redacted.png（https://github.com/zhouxzh/Ascend310/blob/main/src/presentation/screenshots/cases/historical/case3-vst-gate-redacted.png）。裁去页眉和页脚，并遮盖设备信息区域。
+
 输入门负责底噪校准、开启阈值、迟滞、保持与开闭时间。截图只证明控件和默认状态，不代表麦克风采到真实声音或安全静音已实测。
 -->
 
@@ -355,7 +370,7 @@ MIDI-DDSP和DDSP-VST经历TFLite→ONNX→OM；Piano-DDSP是PyTorch→ONNX→OM�
 | 证据层 | 需要证明 |
 |---|---|
 | 前端 | 布局、控件状态、卷帘与错误提示 |
-| API/WebSocket | 请求合同、事件顺序和资源锁 |
+| API/WebSocket | 请求要求、事件顺序和资源锁 |
 | 模型 | 连续状态数值、OM加载与输入输出 |
 | 音频 | 非静音PCM、设备路由、欠载、削波和听感 |
 
@@ -377,7 +392,7 @@ MIDI-DDSP和DDSP-VST经历TFLite→ONNX→OM；Piano-DDSP是PyTorch→ONNX→OM�
 - 不展示真实麦克风波形、录音、说话内容或环境音。
 - MIDI曲目只使用公开或确定性测试素材。
 - 日志不保留用户音频、模型路径和完整环境变量。
-- 发布截图时同时记录页面、视口和证据边界。
+- 发布截图时同时记录页面、视口和结论范围。
 
 <div class="source">AGENTS约束：<a href="https://github.com/zhouxzh/Ascend310/blob/main/AGENTS.md#documentation-workflow"><code>AGENTS.md</code>「Documentation workflow」</a>；教材：<a href="https://310b.cn/experiment/case3.html#src-experiment-case3-ui-guide"><code>src/experiment/case3.md</code> §9</a></div>
 
@@ -395,8 +410,8 @@ MIDI-DDSP和DDSP-VST经历TFLite→ONNX→OM；Piano-DDSP是PyTorch→ONNX→OM�
 |---|---|
 | 工作流卡 | 输入、模型、状态、输出与时间尺度 |
 | 资源卡 | 共享锁、冲突拒绝、停止与释放 |
-| 界面卡 | 截图来源、视口、已有证据边界 |
-| 模型卡 | ONNX/OM合同、连续状态对齐 |
+| 界面卡 | 截图来源、视口、已有结论范围 |
+| 模型卡 | ONNX/OM要求、连续状态对齐 |
 | 音频卡 | 设备路由、PCM非零、欠载与削波 |
 
 完成标准是能说明每条证据只证明了哪一层，不能把既有UI验收图扩展成当前8T音频或时延结论。

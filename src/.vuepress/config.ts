@@ -57,6 +57,17 @@ export default defineUserConfig({
   ],
   extendsMarkdown: (md) => {
     md.use(markdownItAttrs);
+    md.core.ruler.before("inline", "case3_pdf_page_breaks", (state) => {
+      const file = (state.env.filePathRelative ?? "").replaceAll("\\", "/");
+      if (file !== "experiment/case3.md") return;
+
+      // Pandoc reads the original Markdown. VuePress skips its PDF-only page breaks.
+      state.tokens = state.tokens.filter((token) => !(
+        token.type === "fence"
+        && token.info.trim() === "{=latex}"
+        && /^\\Needspace\{[^{}]+\}$/u.test(token.content.trim())
+      ));
+    });
     md.core.ruler.push("numbered_tables", (state) => {
       const file = state.env.filePathRelative ?? "";
       if (!/^(?:(?:book\/chapter|experiment\/case|appendix\/appendix)\d+|(?:book|experiment|appendix|presentation)\/README)\.md$/u.test(file.replaceAll("\\", "/"))) return;
@@ -86,6 +97,27 @@ export default defineUserConfig({
         const caption = new state.Token("inline", "", 0);
         caption.children = [label, ...captionContent];
         state.tokens.splice(index + 1, 0, captionOpen, caption, new state.Token("caption_close", "caption", -1));
+        if (file.replaceAll("\\", "/") === "experiment/case3.md"
+          && captionContent[0]?.content === "8T 与 20T 原生 OM 实测对照") {
+          state.tokens[index].attrJoin("class", "case3-native-benchmark");
+          let groupCell: typeof captionOpen | undefined;
+          let groupSize = 0;
+          for (let row = index + 4; state.tokens[row].type !== "table_close"; row++) {
+            const rowToken = state.tokens[row];
+            const [cell, content, end] = state.tokens.slice(row + 1, row + 4);
+            if (rowToken.type !== "tr_open" || cell?.type !== "td_open") continue;
+
+            if (!content.content.trim() && end?.type === "td_close" && groupCell) {
+              groupCell.attrSet("rowspan", String(++groupSize));
+              state.tokens.splice(row + 1, 3);
+            } else {
+              if (groupCell) rowToken.attrJoin("class", "case3-benchmark-group-start");
+              cell.attrJoin("class", "case3-benchmark-chain");
+              groupCell = cell;
+              groupSize = 1;
+            }
+          }
+        }
         index += 3;
       }
     });

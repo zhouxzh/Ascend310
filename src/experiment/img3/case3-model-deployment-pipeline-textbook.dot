@@ -1,40 +1,33 @@
 digraph Case3modeldeploymentpipeline {
-    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
-    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
-    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
-    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+    // 固定主线和失败分支的坐标，使用 neato -n2 渲染。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.08, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style="rounded,filled", fixedsize=true, width=3.55, height=0.40, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", color="#35516A", fillcolor="#E5EFFA"];
+    edge [color="#41536A", arrowsize=0.65];
 
-    source [pos="49,249!", label="固定模型来源\n锁定 revision", width=1.19, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
-    download [pos="152,249!", label="断点下载\n校验 SHA-256", width=1.22, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
-    onnx [pos="255,249!", label="ONNX checker\n核对规格和数值", width=1.22, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
-    check [pos="358,249!", label="检查通过？", width=1.28, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
-    staging [pos="461,249!", label="上传到 staging", width=1.22, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
-    r1 [pos="524,249!", label="A", width=0.28, height=0.28, shape=circle, fillcolor="#EEF2F6", color="#54697C"];
-    fail1 [pos="358,191!", label="报告校验失败\n停止发布", width=1.22, height=0.5, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
-    r2 [pos="-14,104!", label="A", width=0.28, height=0.28, shape=circle, fillcolor="#EEF2F6", color="#54697C"];
-    atc [pos="49,104!", label="板端 ATC 转换\n保留原始日志", width=1.22, height=0.5, shape=box, fillcolor="#E5EFFA", color="#35516A"];
-    pyacl [pos="152,104!", label="PyACL 验证\n精度、状态与耗时", width=1.26, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
-    pass [pos="255,104!", label="板端验证通过？", width=1.36, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
-    bundle [pos="358,104!", label="写清单与哈希\n封存 OM bundle", width=1.29, height=0.5, shape=box, fillcolor="#DFF3EA", color="#40745F"];
-    swap [pos="461,104!", label="原子切换 active\n保留旧包供回滚", width=1.28, height=0.5, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
-    reject [pos="255,45!", label="报告转换或验证失败\n保留现有包", width=1.46, height=0.57, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
-    t1 [pos="252,282!", label="（a）开发电脑：校验模型并上传", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
-    t2 [pos="251,142!", label="（b）Ascend 310B：转换、验证与发布", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
-    yes1 [pos="408,261!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
-    no1 [pos="371,219!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
-    yes2 [pos="306,116!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
-    no2 [pos="268,72!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    phase0 [pos="45,235!", label="开发电脑", shape=plaintext, style="", fixedsize=false, width=1.19, fontsize=11.5, fontcolor="#35516A"];
+    phase1 [pos="45,103!", label="Ascend 310B\n开发板", shape=plaintext, style="", fixedsize=false, width=1.19, fontsize=11.5, fontcolor="#35516A"];
+    divider [pos="252,169!", shape=box, style=filled, label="", width=6.85, height=0.01, penwidth=0, fillcolor="#DCE4EC"];
 
-    source -> download [pos="e,108,249 92,249 92,249 101.6,249 101.6,249"];
-    download -> onnx [pos="e,211,249 196,249 196,249 204.6,249 204.6,249"];
-    onnx -> check [pos="e,312,249 299,249 299,249 305.6,249 305.6,249"];
-    check -> staging [pos="e,417,249 404,249 404,249 410.6,249 410.6,249"];
-    staging -> r1 [pos="e,514,249 505,249 505,249 508.33,249 508.33,249"];
-    check -> fail1 [pos="e,358,209 358,228.5 358,228.5 358,215.4 358,215.4"];
-    r2 -> atc [pos="e,5,104 -4,104 -4,104 -0.67,104 -0.67,104"];
-    atc -> pyacl [pos="e,106.5,104 93,104 93,104 100.1,104 100.1,104"];
-    pyacl -> pass [pos="e,206,104 197.5,104 197.5,104 200.65,104 200.65,104"];
-    pass -> bundle [pos="e,311.5,104 304,104 304,104 306.77,104 306.77,104"];
-    bundle -> swap [pos="e,415,104 404.5,104 404.5,104 408.6,104 408.6,104"];
-    pass -> reject [pos="e,255,65.5 255,83.5 255,83.5 255,71.9 255,71.9"];
+    source [pos="230,278!", label="锁定模型 revision，下载并校验 SHA-256"];
+    validate [pos="230,235!", label="ONNX 结构与数值检查通过？", shape=diamond, style=filled, width=3.78, height=0.62, fillcolor="#FFF0CC", color="#92713A"];
+    staging [pos="230,193!", label="上传到 staging"];
+    atc [pos="230,145!", label="板端 ATC 转换，保留原始日志"];
+    verify [pos="230,103!", label="PyACL 精度、状态与耗时验证通过？", shape=diamond, style=filled, width=3.78, height=0.62, fillcolor="#FFF0CC", color="#92713A"];
+    publish [pos="230,61!", label="生成清单和哈希，封存 OM bundle", fillcolor="#DFF3EA", color="#40745F"];
+    switch [pos="230,22!", label="原子切换 active，保留旧包供回滚", fillcolor="#DFF3EA", color="#40745F"];
+    validate_fail [pos="448,235!", label="报告校验失败\n停止发布", width=1.45, height=0.5, fillcolor="#FBE7E4", color="#9A514C"];
+    validate_yes [pos="243,210!", label="是", shape=plaintext, style="", fixedsize=false, width=0.2, height=0.15, fontsize=9];
+    validate_no [pos="376,245!", label="否", shape=plaintext, style="", fixedsize=false, width=0.2, height=0.15, fontsize=9];
+    verify_fail [pos="448,103!", label="报告转换或验证失败\n保留现有包", width=1.45, height=0.5, fillcolor="#FBE7E4", color="#9A514C"];
+    verify_yes [pos="243,78!", label="是", shape=plaintext, style="", fixedsize=false, width=0.2, height=0.15, fontsize=9];
+    verify_no [pos="376,113!", label="否", shape=plaintext, style="", fixedsize=false, width=0.2, height=0.15, fontsize=9];
+
+    source -> validate [pos="e,230,257.32 230,263.6 230,263.6 230,263.71999999999997 230,263.71999999999997"];
+    validate -> staging [pos="e,230,207.4 230,212.68 230,212.68 230,213.8 230,213.8"];
+    staging -> atc [pos="e,230,159.4 230,178.6 230,178.6 230,165.8 230,165.8"];
+    atc -> verify [pos="e,230,125.32 230,130.6 230,130.6 230,131.72 230,131.72"];
+    verify -> publish [pos="e,230,75.4 230,80.68 230,80.68 230,81.80000000000001 230,81.80000000000001"];
+    publish -> switch [pos="e,230,36.4 230,46.6 230,46.6 230,42.8 230,42.8"];
+    validate -> validate_fail [pos="e,395.8,235 366.08,235 373,235 382,235 389.4,235"];
+    verify -> verify_fail [pos="e,395.8,103 366.08,103 373,103 382,103 389.4,103"];
 }

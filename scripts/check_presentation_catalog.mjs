@@ -281,12 +281,29 @@ if (fs.existsSync(historicalManifestPath)) {
       ["output", asset.output],
     ]) {
       if (!file) continue;
-      const absolute = path.join(repoRoot, file);
-      if (!fs.existsSync(absolute)) {
-        fail(`历史截图派生 ${asset.id} 的 ${kind} 不存在：${file}`);
-        continue;
+      let bytes;
+      if (kind === "source" && asset.sourceRevision !== undefined) {
+        if (!/^[0-9a-f]{40}$/u.test(asset.sourceRevision)) {
+          fail(`历史截图派生 ${asset.id} 的 sourceRevision 必须是完整 Git 提交号`);
+          continue;
+        }
+        const result = spawnSync("git", ["cat-file", "blob", `${asset.sourceRevision}:${file}`], {
+          cwd: repoRoot,
+          maxBuffer: 16 * 1024 * 1024,
+        });
+        if (result.status !== 0) {
+          fail(`历史截图派生 ${asset.id} 无法读取固定源图：${asset.sourceRevision}:${file}`);
+          continue;
+        }
+        bytes = result.stdout;
+      } else {
+        const absolute = path.join(repoRoot, file);
+        if (!fs.existsSync(absolute)) {
+          fail(`历史截图派生 ${asset.id} 的 ${kind} 不存在：${file}`);
+          continue;
+        }
+        bytes = fs.readFileSync(absolute);
       }
-      const bytes = fs.readFileSync(absolute);
       const expectedHash = kind === "source" ? asset.sourceSha256 : asset.outputSha256;
       if (expectedHash !== createHash("sha256").update(bytes).digest("hex")) {
         fail(`历史截图派生 ${asset.id} 的 ${kind} SHA-256 不一致`);

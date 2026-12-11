@@ -75,6 +75,27 @@ CANN `set_env.sh` 和 Conda `base` 重新执行自身；FastAPI 启动的 Piano 
 `active-bundle.json` 指向的完整、已验证 bundle 读取 OM，当前指针对应
 `model-suite-v1.0.1-gru-unrolled-fp32-origin`。
 
+## ONNX 张量合同
+
+以下为 GRU 与学习型冲激响应结构的固定批量、单控制帧接口。FiLM 与反馈延迟网络沿用输入和循环状态语义，输出维度按其谐波、噪声和混响结构设置。
+
+| 方向 | 张量 | 形状 | 含义 |
+| :--- | :--- | :--- | :--- |
+| 输入 | `conditioning` | `[1,1,16,2]` | 16 声部的音高与力度条件 |
+| 输入 | `pedal` | `[1,1,4]` | 踏板与连续控制状态 |
+| 输入 | `piano_model` | `[1]` | MAESTRO 钢琴年份索引 |
+| 输入 | `extended_pitch` | `[1,1,16,1]` | 扩展音高条件 |
+| 输入 | `context_state` | `[1,1,64]` | 全局循环状态 |
+| 输入 | `monophonic_state` | `[1,16,192]` | 每声部循环状态 |
+| 输出 | `amplitudes` | `[1,1,16,1]` | 声部总幅度 |
+| 输出 | `harmonic_distribution` | `[1,1,16,96]` | 96 个谐波比例 |
+| 输出 | `inharmonicity`、`f0_hz` | `[1,1,16,1]` | 非谐性和基频 |
+| 输出 | `noise_magnitudes` | `[1,1,16,64]` | 64 个噪声频带 |
+| 输出 | `reverb_ir` | `[1,24000]` | 学习到的混响冲激响应 |
+| 输出 | `next_context_state` | `[1,1,64]` | 下一帧全局状态 |
+| 输出 | `next_monophonic_state` | `[1,16,192]` | 下一帧声部状态 |
+
+
 ## 实时语义
 
 - 固定 16 槽和 MIDI 21-108；依次选择最低空闲槽、最老释放槽、最老活动槽。

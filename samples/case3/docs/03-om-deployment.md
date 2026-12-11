@@ -62,6 +62,126 @@ GitHub Actions run `39926902169` 从官方 Hugging Face 全新下载该 tag，16
 checksum 与三套 canonical runtime 路径全部验证通过。部署时把该目录下的
 `models/` 覆盖到匹配版本的 case3 checkout，不删除用户 MIDI、WAV、报告或测试资产。
 
+## 工作台版本化部署
+
+### 8T 版本化部署与启动
+
+课堂使用已准备的版本化发行目录。部署新版本时，先从公开仓库取得课程指定的固定提交，在开发电脑构建`webui/dist`。板端发行目录采用以下结构，`<板型>`填写`8t`或`20t`，`<发行ID>`由教师提供。
+
+```text
+/home/HwHiAiUser/Documents/Ascend310/deployments/case3/<板型>/<发行ID>/
+```
+
+在开发板终端设置课程提供的40位Git提交和版本化发行目录。以下以8T为例，目录必须是尚未使用的新版本。
+
+```bash
+SOURCE_COMMIT='<课程提供的40位Git提交>'
+RELEASE_ROOT='/home/HwHiAiUser/Documents/Ascend310/deployments/case3/8t/<发行ID>'
+(
+  set -e
+  [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+  [[ "$RELEASE_ROOT" =~ ^/home/HwHiAiUser/Documents/Ascend310/deployments/case3/(8t|20t)/[[:alnum:]][[:alnum:]._-]*$ ]]
+  test "$(realpath -m "$RELEASE_ROOT")" = "$RELEASE_ROOT"
+  mkdir -p "$(dirname "$RELEASE_ROOT")"
+  mkdir "$RELEASE_ROOT"
+  git -C "$RELEASE_ROOT" init
+  git -C "$RELEASE_ROOT" remote add origin https://github.com/zhouxzh/Ascend310.git
+  git -C "$RELEASE_ROOT" sparse-checkout set samples/case3
+  git -C "$RELEASE_ROOT" fetch --depth=1 --filter=blob:none origin "$SOURCE_COMMIT"
+  git -C "$RELEASE_ROOT" checkout --detach FETCH_HEAD
+  test "$(git -C "$RELEASE_ROOT" rev-parse HEAD)" = "$SOURCE_COMMIT"
+)
+```
+
+在开发电脑用同一提交生成`webui/dist`，把整个`dist`复制到板端发行目录下的`samples/case3/webui/`，检查`dist/index.html`存在。模型从固定的Hugging Face revision获取。310B4使用`case3-runtime-v1.0.1`资产包内的`ascend310b4-runtime-v1.0.1`目录，在该目录运行`sha256sum -c SHA256SUMS`。全部通过后，将其中的`models/`叠加到发行目录下的`samples/case3/models/`。20T 板请使用下面的原生包部署步骤。
+
+当前`tools/deploy_midi_ddsp_webui.ps1`仅接受旧的`Documents/case3`路径，并从本地工作区同步模型。使用下列版本化目录流程时，无需调用该脚本。
+
+在开发板上进入包含`scripts/run_webui.py`的实际工作台目录。若发行目录保留了仓库结构，则工作台目录为该发行目录下的`samples/case3`。在同一个终端执行：
+
+```bash
+cd "$RELEASE_ROOT/samples/case3"
+source /usr/local/miniconda3/etc/profile.d/conda.sh
+conda activate ascend
+export PYTHONNOUSERSITE=1
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+python -m pip install -r requirements.txt
+python -m pytest -q
+python scripts/check_webui_env.py
+python scripts/run_webui.py
+```
+
+服务启动后检查本机页面和状态接口：
+
+```bash
+curl -fsS http://127.0.0.1:8765/
+curl -fsS http://127.0.0.1:8765/api/v1/status
+```
+
+保留启动终端。在电脑浏览器打开启动日志中的局域网地址，端口为`8765`。看到四个工作区后，先完成「电脑键盘」的单音试奏。服务仅在受信局域网内使用。
+
+### 20T 原生包下载、校验与部署
+
+20T包的标签为`case3-runtime-ascend310b1-v1.0.0`，下载命令锁定到提交`1b9f99f5c307f873096aa5560dd349f565a08d59`。包内有24个310B1原生OM、模型清单、校验报告、运行时代码覆盖文件以及实测所用的`webui/dist`。可直接查看[固定版本模型包](https://huggingface.co/zhouxzh/piano-ddsp-ascend310/tree/1b9f99f5c307f873096aa5560dd349f565a08d59/ascend310b1-runtime-v1.0.0)。
+
+在20T终端激活`ascend`，将模型包下载到独立暂存目录。先验证校验清单的固定摘要，再用清单逐个验证文件。若板端无法联网，可在开发电脑用同一提交和路径下载，然后将整个`ascend310b1-runtime-v1.0.0`目录传到板端暂存目录并执行相同校验。
+
+```bash
+set -e
+PROJECT_ROOT=/home/HwHiAiUser/Documents/Ascend310
+PACKAGE=ascend310b1-runtime-v1.0.0
+MODEL_STAGE="$PROJECT_ROOT/workspaces/case3/hf-310b1-v1.0.0"
+HF_REVISION=1b9f99f5c307f873096aa5560dd349f565a08d59
+MANIFEST_SHA256=2945eee6d89f4bb5a971e22e58fb0003c1388e47b94ec82baaadf61c1def29f0
+test "$(realpath -m "$MODEL_STAGE")" = "$MODEL_STAGE"
+mkdir -p "$MODEL_STAGE"
+source /usr/local/miniconda3/etc/profile.d/conda.sh
+conda activate ascend
+HF_ENDPOINT=https://hf-mirror.com hf download zhouxzh/piano-ddsp-ascend310 \
+  --revision "$HF_REVISION" --include "$PACKAGE/*" --local-dir "$MODEL_STAGE"
+(
+  cd "$MODEL_STAGE/$PACKAGE"
+  printf '%s  SHA256SUMS\n' "$MANIFEST_SHA256" | sha256sum -c -
+  sha256sum -c SHA256SUMS
+)
+```
+
+在同一个终端，从公开仓库获取固定提交并将验证过的覆盖文件复制到新发行目录。下面的`RELEASE_ROOT`必须尚未使用。确认旧服务的演奏或渲染任务已结束，再通过旧服务终端停止进程并启动新版本。
+
+```bash
+SOURCE_COMMIT=84d121d678ee45cf8450603679ccc98ccba925e7
+RELEASE_ROOT="$PROJECT_ROOT/deployments/case3/20t/84d121d-hf-310b1-v1.0.0"
+test "$(realpath -m "$RELEASE_ROOT")" = "$RELEASE_ROOT"
+mkdir -p "$(dirname "$RELEASE_ROOT")"
+mkdir "$RELEASE_ROOT"
+git -C "$RELEASE_ROOT" init
+git -C "$RELEASE_ROOT" sparse-checkout set samples/case3
+git -C "$RELEASE_ROOT" fetch --depth=1 --filter=blob:none \
+  https://github.com/zhouxzh/Ascend310.git "$SOURCE_COMMIT"
+git -C "$RELEASE_ROOT" checkout --detach FETCH_HEAD
+test "$(git -C "$RELEASE_ROOT" rev-parse HEAD)" = "$SOURCE_COMMIT"
+CASE_DIR="$RELEASE_ROOT/samples/case3"
+PKG_DIR="$MODEL_STAGE/$PACKAGE"
+cp -a "$PKG_DIR"/{models,midi_ddsp_webui,piano_ddsp_runtime,webui} "$CASE_DIR/"
+test -s "$CASE_DIR/webui/dist/index.html"
+cd "$CASE_DIR"
+export PYTHONNOUSERSITE=1 CASE3_MODEL_SOC=Ascend310B1
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+python -m pip install -r requirements.txt
+python -c 'import acl; print(acl.__file__)'
+python tools/create_test_midi.py --output midi/ddsp-test.mid
+python scripts/run_webui.py
+```
+
+另开终端，检查模型目录和运行状态。Piano-DDSP 目录应显示原生模型包，DDSP-VST 目录应显示 Feature 可用及11种 Control 音色。
+
+```bash
+curl -fsS http://127.0.0.1:8765/api/v1/status
+curl -fsS http://127.0.0.1:8765/api/v1/realtime/catalog
+curl -fsS http://127.0.0.1:8765/api/v1/catalog
+curl -fsS http://127.0.0.1:8765/api/v1/ddsp-vst-effect/catalog
+```
+
 ## DDSP-VST Effect Feature OM
 
 Effect 使用独立的音频特征模型，运行时路径为
@@ -97,6 +217,14 @@ TFLite 到静态 ONNX 的一次性转换在开发电脑的个人
 ```text
 soc_version=Ascend310B1
 ```
+
+### 20T 原生 OM 转换超时复查
+
+首次对 `Ascend310B1` 转换时，DDSP-VST Feature 的 ATC 进程在 120 秒被外层时限终止。复查使用同一份校验通过的 Feature ONNX、CANN 8.0.0 和 `mixed_float16`，放宽运行时限后，ATC 在 4 分 19 秒正常结束，退出码为 0。该原生 OM 能通过 PyACL 运行，输入 440 Hz 数字单音得到约 440.714 Hz 的基频估计。这项记录覆盖 Feature 单模型转换与推理初检。日志和初检输出保留在 20T 板的 `workspaces/case3/dual-board-20261211/native-310b1/`。
+
+20T 在 CANN 8.0.0 下以 `Ascend310B1` 为 ATC 目标，生成 24 个原生 OM。Piano-DDSP 的 4 个 FP32 模型各通过 10,000 帧数值对照；MIDI-DDSP 的 8 个静态单声部组件完成整曲渲染；DDSP-VST 的 1 个 Feature 和 11 个混合精度 Control 完成板端推理检查。耗时最长的 MIDI 基频解码组件在 15 分 4 秒生成 OM。校验通过后，20T 服务从 `84d121d-310b1-native-debug` 启动。
+
+8T 原始报告保存在板端 `workspaces/case3/dual-board-20261211/native-comparison-8t/`。20T 部署后的原始报告保存在该版本的 `samples/case3/reports/native/`。
 
 ## 转换小提琴模型
 
@@ -146,6 +274,38 @@ ERROR_LINES=none
 使用相同脚本复测时，默认 FP16 和 `mixed_float16` 都在 TBE/CannKB 初始化阶段
 失败，没有生成新 OM；旧的原生 B1 FP16 OM 仍可由 ACL 加载推理。两轮时间线、
 错误阶段和日志位置见 [测试故障排查记录](11-troubleshooting.md#20t-本机-atc-转换失败)。
+
+## MIDI-DDSP stateful v2 组件
+
+八个组件可独立转换，覆盖表情预测和帧级合成。
+
+| 组件 | 关键输入输出 |
+| :--- | :--- |
+| `expression_context_forward` | 前向 token 上下文与状态 |
+| `expression_context_backward` | 反向 token 上下文与状态 |
+| `expression_decode` | 上下文、上一控制与下一自回归状态 |
+| `synthesis_precondition` | 帧级音高、表情和乐器条件 |
+| `synthesis_context_forward` | 前向帧上下文与状态 |
+| `synthesis_context_backward` | 反向帧上下文与状态 |
+| `synthesis_f0_decode` | 基频控制与解码状态 |
+| `synthesis_timbre` | `amplitude[1]`、`harmonics[60]`、`noise_amps[65]` |
+
+
+## 模型链路对照
+
+Piano-DDSP 的 NPU 输出维度以 GRU 与学习型冲激响应结构为例。
+
+| 特性 | Piano-DDSP | MIDI-DDSP | DDSP-VST Effect |
+| :--- | :--- | :--- | :--- |
+| 输入 | MIDI 帧、踏板、钢琴索引 | 完整 MIDI 文件与乐器分配 | 实体麦克风音频 |
+| 主要用途 | 实时复音钢琴 | 离线高质量 MIDI 渲染 | 实时单音音色转换 |
+| 复音能力 | 固定 16 声部 | 分离后逐单音声部渲染并混音 | 单音输入 |
+| 控制率 | 250 Hz | 250 Hz | 50 Hz |
+| 时序状态 | 显式全局与逐声部状态 | 八组件双向和自回归状态 | 512 维 Control GRU 状态 |
+| 前后文 | 只依赖过去和当前帧 | 使用完整乐曲的双向上下文 | 滑动音频窗口与过去状态 |
+| NPU 输出 | 96 谐波、64 噪声等控制 | 60 谐波、65 噪声等控制 | Feature 特征和 60/65 控制 |
+| DSP 边界 | CPU 合成、重采样和 IR/FDN | CPU 合成、混响、stem 混音和 WAV | CPU 合成、重采样、增益和 FreeVerb |
+
 
 ## 转换其他模型
 

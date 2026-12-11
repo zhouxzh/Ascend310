@@ -12,6 +12,27 @@
   text-align: center;
 }
 
+.vp-page table.case3-native-benchmark {
+  th:nth-last-child(-n + 2),
+  td:nth-last-child(-n + 2) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  tbody td:nth-last-child(-n + 2) {
+    white-space: nowrap;
+  }
+
+  .case3-benchmark-chain {
+    vertical-align: middle;
+    font-weight: 600;
+  }
+
+  .case3-benchmark-group-start > td {
+    border-top: 2px solid var(--vp-c-border);
+  }
+}
+
 @media (max-width: 719px) {
   .vp-page table {
     table-layout: fixed;

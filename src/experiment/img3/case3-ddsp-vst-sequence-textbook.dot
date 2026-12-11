@@ -1,41 +1,33 @@
 digraph Case3ddspvstsequence {
-    // 使用 neato -n2 固定节点和直角连线，坐标单位为 pt。
-    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.06, bgcolor=white, fontname="Microsoft YaHei"];
-    node [shape=box, style=filled, fixedsize=true, margin=0, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", penwidth=0.85];
-    edge [color="#41536A", penwidth=0.9, arrowsize=0.65];
+    // 固定主线和失败分支的坐标，使用 neato -n2 渲染。
+    graph [layout=neato, size="7.2,4.2", dpi=180, pad=0.08, bgcolor=white, fontname="Microsoft YaHei"];
+    node [shape=box, style="rounded,filled", fixedsize=true, width=3.55, height=0.40, fontname="Microsoft YaHei", fontsize=10.5, fontcolor="#172B3D", color="#35516A", fillcolor="#E5EFFA"];
+    edge [color="#41536A", arrowsize=0.65];
 
-    read [pos="51,261!", label="浏览器查询\n模型与设备目录", width=1.22, height=0.5, shape=box, fillcolor="#EEF2F6", color="#54697C"];
-    post [pos="153,261!", label="POST start\n提交模型及设备 ID", width=1.31, height=0.58, shape=box, fillcolor="#E5EFFA", color="#35516A"];
-    check [pos="255,261!", label="解析目录 ID\n校验哈希及张量", width=1.26, height=0.58, shape=box, fillcolor="#E5EFFA", color="#35516A"];
-    lock [pos="357,261!", label="获得独占资源？", width=1.36, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
-    setup [pos="459,261!", label="加载两级 OM\n打开指定输入和输出\n启动双工音频线程", width=1.38, height=0.68, shape=box, fillcolor="#DFF3EA", color="#40745F"];
-    fail [pos="357,190!", label="报告失败或 409\n释放已取得的资源", width=1.39, height=0.61, shape=box, fillcolor="#FBE7E4", color="#9A514C"];
-    ready [pos="459,190!", label="启动成功？", width=1.31, height=0.57, shape=diamond, fillcolor="#FFF0CC", color="#92713A"];
-    running [pos="459,144!", label="A", width=0.28, height=0.28, shape=circle, fillcolor="#EEF2F6", color="#54697C"];
-    entry [pos="-12,93!", label="A", width=0.28, height=0.28, shape=circle, fillcolor="#EEF2F6", color="#54697C"];
-    update [pos="51,93!", label="WebSocket 指标\nPATCH 更新参数", width=1.24, height=0.58, shape=box, fillcolor="#EAE5F8", color="#665A8C"];
-    stop [pos="153,93!", label="浏览器 POST stop", width=1.28, height=0.58, shape=box, fillcolor="#E5EFFA", color="#35516A"];
-    audio [pos="255,93!", label="停止采集与播放\n结束音频线程", width=1.28, height=0.58, shape=box, fillcolor="#E5EFFA", color="#35516A"];
-    unload [pos="357,93!", label="卸载 OM\n释放 NPU 与音频锁", width=1.31, height=0.58, shape=box, fillcolor="#E5EFFA", color="#35516A"];
-    finish [pos="459,93!", label="报告 stopped\n更新页面状态", width=1.31, height=0.58, shape=box, fillcolor="#DFF3EA", color="#40745F"];
-    head1 [pos="240,301!", label="（a）检查模型和设备，启动音色转换", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
-    head2 [pos="230,133!", label="（b）更新参数并有序停止", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=13];
-    yes1 [pos="407,273!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
-    no1 [pos="371,226!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
-    yes2 [pos="472,166!", label="是", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
-    no2 [pos="409,203!", label="否", shape=plaintext, style="", fixedsize=false, width=0, height=0, margin=0, fontsize=10];
+    phase0 [pos="45,235!", label="检查并启动", shape=plaintext, style="", fixedsize=false, width=1.19, fontsize=11.5, fontcolor="#35516A"];
+    phase1 [pos="45,62!", label="运行与停止", shape=plaintext, style="", fixedsize=false, width=1.19, fontsize=11.5, fontcolor="#35516A"];
+    divider [pos="252,127!", shape=box, style=filled, label="", width=6.85, height=0.01, penwidth=0, fillcolor="#DCE4EC"];
 
-    read -> post [pos="e,106,261 95,261 95,261 99.6,261 99.6,261"];
-    post -> check [pos="e,209.5,261 200,261 200,261 203.51,261 203.51,261"];
-    check -> lock [pos="e,308,261 300.5,261 300.5,261 303.27,261 303.27,261"];
-    lock -> setup [pos="e,409.5,261 406,261 406,261 407.3,261 407.3,261"];
-    setup -> ready [pos="e,459,210.5 459,236.5 459,236.5 459,216.9 459,216.9"];
-    ready -> running [pos="e,459,154 459,169.5 459,169.5 459,160.4 459,160.4"];
-    lock -> fail [pos="e,357,212 357,240.5 357,240.5 357,218.4 357,218.4"];
-    ready -> fail [pos="e,407,190 412,190 412,190 410.15,190 410.15,190"];
-    entry -> update [pos="e,6.5,93 -2,93 -2,93 1.14,93 1.14,93"];
-    update -> stop [pos="e,107,93 95.5,93 95.5,93 100.6,93 100.6,93"];
-    stop -> audio [pos="e,209,93 199,93 199,93 202.7,93 202.7,93"];
-    audio -> unload [pos="e,310,93 301,93 301,93 304.33,93 304.33,93"];
-    unload -> finish [pos="e,412,93 404,93 404,93 406.96,93 406.96,93"];
+    request [pos="230,278!", label="浏览器查询目录，POST start 提交模型和设备 ID"];
+    lock [pos="230,235!", label="校验哈希与张量，获得独占资源？", shape=diamond, style=filled, width=3.78, height=0.62, fillcolor="#FFF0CC", color="#92713A"];
+    setup [pos="230,193!", label="加载两级 OM，打开音频输入输出并启动线程"];
+    ready [pos="230,150!", label="启动成功？", shape=diamond, style=filled, width=3.78, height=0.62, fillcolor="#FFF0CC", color="#92713A"];
+    update [pos="230,104!", label="查看 WebSocket 指标，PATCH 更新参数"];
+    stop [pos="230,62!", label="POST stop，停止采集播放和音频线程", fillcolor="#DFF3EA", color="#40745F"];
+    finish [pos="230,22!", label="卸载 OM、释放资源锁并更新 stopped 状态", fillcolor="#DFF3EA", color="#40745F"];
+    lock_fail [pos="448,235!", label="报告失败或 409\n释放已取得的资源", width=1.45, height=0.5, fillcolor="#FBE7E4", color="#9A514C"];
+    lock_yes [pos="243,210!", label="是", shape=plaintext, style="", fixedsize=false, width=0.2, height=0.15, fontsize=9];
+    lock_no [pos="376,245!", label="否", shape=plaintext, style="", fixedsize=false, width=0.2, height=0.15, fontsize=9];
+    ready_fail [pos="448,150!", label="报告失败\n释放已取得的资源", width=1.45, height=0.5, fillcolor="#FBE7E4", color="#9A514C"];
+    ready_yes [pos="243,125!", label="是", shape=plaintext, style="", fixedsize=false, width=0.2, height=0.15, fontsize=9];
+    ready_no [pos="376,160!", label="否", shape=plaintext, style="", fixedsize=false, width=0.2, height=0.15, fontsize=9];
+
+    request -> lock [pos="e,230,257.32 230,263.6 230,263.6 230,263.71999999999997 230,263.71999999999997"];
+    lock -> setup [pos="e,230,207.4 230,212.68 230,212.68 230,213.8 230,213.8"];
+    setup -> ready [pos="e,230,172.32 230,178.6 230,178.6 230,178.72 230,178.72"];
+    ready -> update [pos="e,230,118.4 230,127.68 230,127.68 230,124.80000000000001 230,124.80000000000001"];
+    update -> stop [pos="e,230,76.4 230,89.6 230,89.6 230,82.80000000000001 230,82.80000000000001"];
+    stop -> finish [pos="e,230,36.4 230,47.6 230,47.6 230,42.8 230,42.8"];
+    lock -> lock_fail [pos="e,395.8,235 366.08,235 373,235 382,235 389.4,235"];
+    ready -> ready_fail [pos="e,395.8,150 366.08,150 373,150 382,150 389.4,150"];
 }
