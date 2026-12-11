@@ -16,10 +16,16 @@ REPO = FIGURES.parents[2]
 OM_DIR = REPO / "samples/case4/models/om"
 INVENTORY = OM_DIR / "ace1_nanodet_dual_board_manifest.json"
 ACL_INVENTORY = OM_DIR / "case4_dualboard_minimal_cann8_inventory.json"
-BLUE = "#275789"
-ORANGE = "#A34A20"
+BLUE, ORANGE = sns.color_palette("colorblind", 2)
 INK = "#192D42"
-GRID = "#D9E2EC"
+WHITEGRID = {
+    "font.family": ["Microsoft YaHei"],
+    "axes.edgecolor": "#8B929A",
+    "axes.spines.left": True,
+    "axes.spines.right": True,
+    "axes.spines.bottom": True,
+    "axes.spines.top": True,
+}
 
 # Historical measurements transcribed from samples/case4/docs/08-validation-and-results.md.
 P50 = (
@@ -99,10 +105,7 @@ NANODET_LABELS = (
 
 def format_axis(ax, label):
     ax.set_xlabel(label, loc="right", color=INK, labelpad=7)
-    ax.grid(axis="x", color=GRID, linewidth=0.8)
     ax.set_axisbelow(True)
-    ax.spines[["left", "top", "right"]].set_visible(False)
-    ax.spines["bottom"].set_color("#A2AEBA")
     ax.tick_params(axis="both", length=0, pad=7, colors=INK)
     ax.invert_yaxis()
 
@@ -135,15 +138,6 @@ def plot_latency(rows, title, subtitle, metric, extent, decimals, name):
     save(fig, name)
 
 
-def format_nanodet_axis(ax, label):
-    ax.set_xlabel(label, labelpad=9)
-    ax.set_axisbelow(True)
-    ax.tick_params(axis="both", length=0, pad=6)
-    ax.set_ylim(ax.get_ylim()[::-1])
-    sns.despine(ax=ax, left=True)
-
-
-@sns.axes_style("whitegrid", {"font.family": ["Microsoft YaHei"]})
 def plot_conversion_errors():
     labels = NANODET_LABELS
     artifacts = json.loads(INVENTORY.read_text(encoding="utf-8"))["artifacts"]
@@ -152,14 +146,13 @@ def plot_conversion_errors():
     if len(model_ids) * 2 != len(artifacts) or len(set(model_ids)) != len(model_ids):
         raise ValueError("The NanoDet table does not cover the inventory exactly")
 
-    blue, orange = sns.color_palette("colorblind", 2)
     fig, ax = plt.subplots(figsize=(7.0, 5.55))
     fig.subplots_adjust(left=0.35, right=0.96, bottom=0.13, top=0.79)
     fig.text(0.035, 0.94, "NanoDet转换后的输出误差", fontsize=16, color=INK)
     fig.text(0.035, 0.885, "同一输入下比较ONNX与OM · 两块板均有16个模型超出容差", fontsize=10, color=INK)
     for tier, marker, color, offset in (
-        ("8t", "o", blue, -0.18),
-        ("20t", "D", orange, 0.18),
+        ("8t", "o", BLUE, -0.18),
+        ("20t", "D", ORANGE, 0.18),
     ):
         series = [by_model_and_board[model_id, tier] for model_id in model_ids]
         if any(item["acl_status"] != "observed_fail_numerical" for item in series):
@@ -184,7 +177,7 @@ def plot_conversion_errors():
     for tick in ax.get_yticklabels():
         if tick.get_text() in {"Legacy G-416", "Plus ConvNeXt-Nano-640"}:
             tick.set_fontweight("bold")
-    format_nanodet_axis(ax, "相对 ONNX 输出的最大绝对误差")
+    format_axis(ax, "相对 ONNX 输出的最大绝对误差")
     fig.text(0.035, 0.018, "Legacy G-416未出框；Plus ConvNeXt-Nano-640误差最大。", fontsize=9.5, color=INK)
     save(fig, "palmprint-nanodet-conversion-error")
 
@@ -217,15 +210,13 @@ def plot_metrics(rows, panels, title, subtitle, name, left=0.30, failed=()):
     save(fig, name)
 
 
-@sns.axes_style("whitegrid", {"font.family": ["Microsoft YaHei"]})
 def plot_nanodet_ap():
-    blue, orange = sns.color_palette("colorblind", 2)
     fig, ax = plt.subplots(figsize=(7, 2.8))
     fig.subplots_adjust(left=0.29, right=0.96, bottom=0.22, top=0.68)
     fig.text(0.035, 0.90, "NanoDet转换前后的双类别检测AP", fontsize=16, color=INK)
     fig.text(0.035, 0.79, "历史双类别测试 · 8T和20T的OM AP分别保留", fontsize=10, color=INK)
     ax.scatter([0.681661], [0], marker="s", s=40, color=INK, label="ONNX", zorder=3)
-    for offset, color, marker, label in ((-0.13, blue, "o", "8T OM"), (0.13, orange, "D", "20T OM")):
+    for offset, color, marker, label in ((-0.13, BLUE, "o", "8T OM"), (0.13, ORANGE, "D", "20T OM")):
         ax.scatter([0.582934, 0.340921], [offset, 1 + offset],
                    marker=marker, s=36, color=color, label=label, zorder=3)
     for row, value in ((0, 0.582934), (1, 0.340921)):
@@ -238,7 +229,7 @@ def plot_nanodet_ap():
     ax.set_xlim(0, 0.83)
     ax.set_ylim(-0.55, 1.55)
     ax.legend(loc="lower right", bbox_to_anchor=(1, 1.01), ncols=3, frameon=False)
-    format_nanodet_axis(ax, "COCO 边框 AP")
+    format_axis(ax, "COCO 边框 AP")
     save(fig, "palmprint-nanodet-ap")
 
 
@@ -248,7 +239,7 @@ def main():
     models = (("PicoDet-M416", "picodet-letterbox-picodet-m-416"),
               ("EfficientNet-B0", "palm-reject-efficientnet-b0"), ("CCNet", "ccnet"))
     acl_rows = [(label, acl[model, "8t"], acl[model, "20t"]) for label, model in models]
-    with plt.rc_context({"font.family": "Microsoft YaHei", "font.size": 10, "pdf.fonttype": 42}):
+    with sns.axes_style("whitegrid", WHITEGRID), plt.rc_context({"font.size": 10, "pdf.fonttype": 42}):
         plot_latency(P50, "同一模型在8T与20T上的检测耗时", "历史双类别检测记录 · 同一模型板间配对",
                      "P50（毫秒）", 30, 3, "palmprint-detector-board-latency")
         plot_latency(acl_rows, "课堂模型的双板单次试运行", "CANN 8.0.0 · ACL执行、同步和输出回传",
