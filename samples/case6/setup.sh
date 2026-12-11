@@ -30,7 +30,7 @@ echo "[1/2] Installing Python packages into ascend ..."
 python -m pip install -r requirements.txt
 
 echo "[2/2] Preparing ResNet18 scene classifier (ONNX + ATC where available) ..."
-python prepare_models.py
+python prepare_models.py "$@"
 
 echo ""
 echo "=== setup complete ==="

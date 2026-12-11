@@ -35,7 +35,11 @@ case6/
 ### 环境安装
 
 ```bash
-bash setup.sh
+# 8T
+bash setup.sh --soc-version Ascend310B4
+
+# 20T
+bash setup.sh --soc-version Ascend310B1
 ```
 
 `setup.sh` 只使用已有的 conda `ascend` Python 3.9 环境，并设置
@@ -51,7 +55,7 @@ setup.sh 已自动执行此步骤。如需手动重做：
 python3 prepare_models.py --onnx-only
 
 # ONNX → OM 转换 (需在昇腾设备上运行)
-python3 prepare_models.py
+python3 prepare_models.py --soc-version Ascend310B1  # 20T；8T 使用 Ascend310B4
 ```
 
 脚本在 8T 上默认设置 `TE_PARALLEL_COMPILER=1`，避免 ATC 并行编译子进程
@@ -60,10 +64,14 @@ python3 prepare_models.py
 ### 启动服务
 
 ```bash
-python3 app.py
+source /usr/local/miniconda3/etc/profile.d/conda.sh
+conda activate ascend
+export PYTHONNOUSERSITE=1
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+python app.py
 ```
 
-打开 http://127.0.0.1:7860，上传道路图像查看车道线和场景分类结果。
+从开发电脑访问 `http://<开发板IP>:7860`，上传道路图像查看车道线和场景分类结果。在开发板本机可用 `http://127.0.0.1:7860`。
 
 ### 命令行选项
 

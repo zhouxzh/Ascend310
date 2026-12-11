@@ -8,11 +8,12 @@ optionally converts to OM via ATC.
 Usage:
     python3 prepare_models.py              # Full pipeline: ONNX + ATC
     python3 prepare_models.py --onnx-only  # ONNX only (no CANN needed)
-    python3 prepare_models.py --force      # Overwrite existing files
+    python3 prepare_models.py --force      # Rebuild ONNX/OM, keeping PTH
 """
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 
@@ -31,19 +32,17 @@ from config import (
 
 
 def get_soc_version():
-    """Detect Ascend chip version via npu-smi, fall back to Ascend310B4."""
+    """Resolve an explicit SoC name reported by npu-smi."""
     try:
         out = subprocess.check_output(
             ["npu-smi", "info"], stderr=subprocess.STDOUT, timeout=10
         )
-        for line in out.decode().splitlines():
-            if "310B" in line:
-                return "Ascend310B4"
-            if "910" in line:
-                return "Ascend910"
-    except Exception:
-        pass
-    return "Ascend310B4"
+    except (OSError, subprocess.SubprocessError):
+        return None
+    chips = set(re.findall(r"\b(?:Ascend)?(310B[14]|910)\b", out.decode(errors="replace")))
+    if len(chips) == 1:
+        return f"Ascend{chips.pop()}"
+    return None
 
 
 def save_pretrained_resnet18(pth_path):
@@ -110,9 +109,8 @@ def export_onnx(onnx_path, opset=11):
           f"{[d.dim_value for d in onnx_model.graph.output[0].type.tensor_type.shape.dim]}")  # noqa: E501
 
 
-def convert_om(onnx_path, om_path):
+def convert_om(onnx_path, om_path, soc):
     """ATC: convert ONNX to Ascend offline model."""
-    soc = get_soc_version()
     print(f"[ATC] Converting {onnx_path} → {om_path}")
     print(f"[ATC] SOC version: {soc}")
 
@@ -143,7 +141,10 @@ def main():
     parser.add_argument("--onnx-only", action="store_true",
                         help="Export ONNX only, skip ATC conversion")
     parser.add_argument("--force", action="store_true",
-                        help="Overwrite existing files")
+                        help="Rebuild ONNX/OM without replacing PTH")
+    parser.add_argument("--soc-version",
+                        choices=("Ascend310B4", "Ascend310B1", "Ascend910"),
+                        help="Explicit ATC target for the confirmed board")
     args = parser.parse_args()
 
     os.makedirs(MODEL_DIR, exist_ok=True)
@@ -160,7 +161,7 @@ def main():
     print("-" * 50)
 
     # --- .pth baseline ---
-    if not os.path.exists(PTH_MODEL_PATH) or args.force:
+    if not os.path.exists(PTH_MODEL_PATH):
         save_pretrained_resnet18(PTH_MODEL_PATH)
 
     # --- ONNX export ---
@@ -184,15 +185,15 @@ def main():
     if os.path.exists(OM_MODEL_PATH) and not args.force:
         print("[SKIP] OM already exists (use --force to overwrite)")
     else:
+        soc = args.soc_version or get_soc_version()
+        if soc is None:
+            parser.exit(1, "Unable to identify the SoC. Confirm the board and pass --soc-version.\n")
         try:
-            convert_om(ONNX_MODEL_PATH, OM_MODEL_PATH)
+            convert_om(ONNX_MODEL_PATH, OM_MODEL_PATH, soc)
         except FileNotFoundError:
-            print("[INFO] atc not found — this is expected on non-Ascend "
-                  "machines.")
-            print("  ONNX model is ready. Run this script on the 310B "
-                  "device for OM conversion.")
-        except Exception as exc:
-            print(f"[ERROR] ATC conversion failed: {exc}")
+            parser.exit(1, "ATC was not found. Load CANN or use --onnx-only.\n")
+        except subprocess.CalledProcessError as exc:
+            parser.exit(1, f"ATC conversion failed: {exc}\n")
 
     print("\nDone.")
 
