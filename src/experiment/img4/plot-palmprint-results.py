@@ -8,6 +8,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt
+import seaborn as sns
 
 
 FIGURES = Path(__file__).resolve().parent
@@ -134,6 +135,15 @@ def plot_latency(rows, title, subtitle, metric, extent, decimals, name):
     save(fig, name)
 
 
+def format_nanodet_axis(ax, label):
+    ax.set_xlabel(label, labelpad=9)
+    ax.set_axisbelow(True)
+    ax.tick_params(axis="both", length=0, pad=6)
+    ax.set_ylim(ax.get_ylim()[::-1])
+    sns.despine(ax=ax, left=True)
+
+
+@sns.axes_style("whitegrid", {"font.family": ["Microsoft YaHei"]})
 def plot_conversion_errors():
     labels = NANODET_LABELS
     artifacts = json.loads(INVENTORY.read_text(encoding="utf-8"))["artifacts"]
@@ -142,13 +152,14 @@ def plot_conversion_errors():
     if len(model_ids) * 2 != len(artifacts) or len(set(model_ids)) != len(model_ids):
         raise ValueError("The NanoDet table does not cover the inventory exactly")
 
+    blue, orange = sns.color_palette("colorblind", 2)
     fig, ax = plt.subplots(figsize=(7.0, 5.55))
-    fig.subplots_adjust(left=0.41, right=0.96, bottom=0.13, top=0.79)
+    fig.subplots_adjust(left=0.35, right=0.96, bottom=0.13, top=0.79)
     fig.text(0.035, 0.94, "NanoDet转换后的输出误差", fontsize=16, color=INK)
     fig.text(0.035, 0.885, "同一输入下比较ONNX与OM · 两块板均有16个模型超出容差", fontsize=10, color=INK)
     for tier, marker, color, offset in (
-        ("8t", "o", BLUE, -0.18),
-        ("20t", "D", ORANGE, 0.18),
+        ("8t", "o", blue, -0.18),
+        ("20t", "D", orange, 0.18),
     ):
         series = [by_model_and_board[model_id, tier] for model_id in model_ids]
         if any(item["acl_status"] != "observed_fail_numerical" for item in series):
@@ -173,7 +184,7 @@ def plot_conversion_errors():
     for tick in ax.get_yticklabels():
         if tick.get_text() in {"Legacy G-416", "Plus ConvNeXt-Nano-640"}:
             tick.set_fontweight("bold")
-    format_axis(ax, "相对ONNX输出的最大绝对误差")
+    format_nanodet_axis(ax, "相对 ONNX 输出的最大绝对误差")
     fig.text(0.035, 0.018, "Legacy G-416未出框；Plus ConvNeXt-Nano-640误差最大。", fontsize=9.5, color=INK)
     save(fig, "palmprint-nanodet-conversion-error")
 
@@ -206,13 +217,15 @@ def plot_metrics(rows, panels, title, subtitle, name, left=0.30, failed=()):
     save(fig, name)
 
 
+@sns.axes_style("whitegrid", {"font.family": ["Microsoft YaHei"]})
 def plot_nanodet_ap():
+    blue, orange = sns.color_palette("colorblind", 2)
     fig, ax = plt.subplots(figsize=(7, 2.8))
     fig.subplots_adjust(left=0.29, right=0.96, bottom=0.22, top=0.68)
     fig.text(0.035, 0.90, "NanoDet转换前后的双类别检测AP", fontsize=16, color=INK)
     fig.text(0.035, 0.79, "历史双类别测试 · 8T和20T的OM AP分别保留", fontsize=10, color=INK)
     ax.scatter([0.681661], [0], marker="s", s=40, color=INK, label="ONNX", zorder=3)
-    for offset, color, marker, label in ((-0.13, BLUE, "o", "8T OM"), (0.13, ORANGE, "D", "20T OM")):
+    for offset, color, marker, label in ((-0.13, blue, "o", "8T OM"), (0.13, orange, "D", "20T OM")):
         ax.scatter([0.582934, 0.340921], [offset, 1 + offset],
                    marker=marker, s=36, color=color, label=label, zorder=3)
     for row, value in ((0, 0.582934), (1, 0.340921)):
@@ -225,7 +238,7 @@ def plot_nanodet_ap():
     ax.set_xlim(0, 0.83)
     ax.set_ylim(-0.55, 1.55)
     ax.legend(loc="lower right", bbox_to_anchor=(1, 1.01), ncols=3, frameon=False)
-    format_axis(ax, "COCO边框AP")
+    format_nanodet_axis(ax, "COCO 边框 AP")
     save(fig, "palmprint-nanodet-ap")
 
 
