@@ -15,231 +15,275 @@ footer: "案例 6：智能小车"
 
 <div class="byline">周贤中 · zhouxzh@gdut.edu.cn</div>
 
-## 从底盘控制到传感器闭环
+## 从一张道路图像到车道线和场景分类
 
-
-对应教材：`src/experiment/case6.md`
-
-配套样例：`samples/case6`
+<div class="source"><a href="https://310b.cn/experiment/case6.html">案例教程</a> · <a href="https://github.com/zhouxzh/Ascend310/tree/main/samples/case6">配套样例</a></div>
 
 <!--
-授课提示：用一句话说明本讲要解决的工程问题，再核对教材和样例路径。
+本讲用开发板、浏览器和静态图像做道路视觉感知实验。
 -->
 
 ---
 
 <!-- _class: center -->
 
-## 本讲目标与路线
+## 用同一张图检查两条处理路径
 
-- 说明智能小车的硬件与软件边界
-- 走通车道线检测与场景分类两条模型链
-- 完成 ONNX 到 OM 的部署与 Web 控制界面
-- 用板端记录验证系统是否工作
-
-> 本讲主线：硬件 → 模型 → 部署 → 界面 → 验证
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case6.html"><code>src/experiment/case6.md</code></a></div>
+1. 解释 CPU 如何找车道线，ResNet18 如何给场景打分。
+2. 启动板端服务，上传课堂测试图并查看结果。
+3. 确认本次推理后端，读懂双板启动和 NPU 分类记录。
 
 <!--
-先给学生路线图；后续每页都对应这里的一项，最后回到小结。
+请学生最后用输入图、叠加图和感知报告说明自己完成了哪一步。
 -->
+
 ---
 
 <!-- _class: section -->
 
 # 01
 
-## 系统与模型
----
-
-<!-- _class: center -->
-
-## 项目简介
-
-- 本项目基于昇腾 310B 平台，构建一个智能小车的视觉感知系统。系统结合
-- 经典计算机视觉和深度学习两种方法：使用 OpenCV 的 Canny 边缘
-- 检测 + Hough 变换进行车道线检测，使用 ResNet18 卷积神经网络在 NPU 上
-
-> 本页结论要能回到教材原文、命令输出或板端记录。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case6.html"><code>src/experiment/case6.md</code></a> · 1. 项目简介</div>
+## 道路感知原理
 
 <!--
-授课提示：按本页要点带读；关键数字和通过结论以教材正文与板端记录为准。
+先看两条处理路径的输入和输出，再讲首次实验。
 -->
+
 ---
 
-<!-- _class: center -->
+<!-- _class: visual -->
 
-## 硬件准备
+## 同一张道路图像有两类输出
 
-- 昇腾 310B 开发者套件：核心计算单元，运行场景分类模型
-- USB 摄像头（可选）：用于实时画面采集，也可以用测试图片
-- 显示屏（可选）：用于浏览器访问 Gradio 界面
-
-> 本页结论要能回到教材原文、命令输出或板端记录。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case6.html"><code>src/experiment/case6.md</code></a> · 2.1. 硬件准备</div>
+<figure><img src="../experiment/img6/case6-perception-architecture.png" alt="道路图像分别进入 OpenCV 车道线检测和 ResNet18 场景分类" style="width:100%;max-height:470px"></figure>
 
 <!--
-授课提示：按本页要点带读；关键数字和通过结论以教材正文与板端记录为准。
+左侧从图像几何结构找标线，右侧从图像特征生成场景分数。现场用静态图像演示。教材见 https://310b.cn/experiment/case6.html#src-experiment-case6-h1 。
 -->
+
 ---
 
-<!-- _class: center -->
+<!-- _class: visual -->
 
-## 软件环境
+## OpenCV 从画面底部的边缘拟合车道线
 
-- 操作系统：Ubuntu，按教材要求准备板端环境。
-- CANN：Ascend Toolkit，版本必须与驱动、固件配套。
-- Python 与模型转换工具：按样例依赖安装并固定版本。
-- 依赖完成后先在统一 shell 中确认 Python、CANN 与转换工具可用。
-
-> 本页结论要能回到教材原文、命令输出或板端记录。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case6.html"><code>src/experiment/case6.md</code></a> · 2.2. 软件环境</div>
+<figure><img src="../experiment/img6/case6-lane-detection.png" alt="从灰度图、Canny 边缘、底部矩形区域到车道线叠加" style="width:100%;max-height:470px"></figure>
 
 <!--
-授课提示：按本页要点带读；关键数字和通过结论以教材正文与板端记录为准。
+ROI 是感兴趣区域，默认取画面底部 40% 的全宽矩形。概率 Hough 找线段，再按斜率分左右、加权拟合。播放时可让学生先指出阴影和弯道会在哪一步造成干扰。教材见 https://310b.cn/experiment/case6.html#src-experiment-case6-h11 。
 -->
+
 ---
 
-<!-- _class: center -->
+<!-- _class: visual -->
 
-## 车道线检测原理
+## ResNet18 为五类道路场景打分
 
-- 车道线检测是一个经典的计算机视觉问题。车道线本质上是图像中的直线
-- 或平滑曲线，具有明显的边缘特征和固定的几何约束（位于画面下半部
-- 分，大致呈八字形）。这些特征使得经典 CV 方法——Canny 边缘检测 +
+<figure><img src="../experiment/img6/case6-scene-classification.png" alt="ResNet18 图像预处理、CPU 或 NPU 推理及五类场景输出" style="width:100%;max-height:430px"></figure>
 
-> 本页结论要能回到教材原文、命令输出或板端记录。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case6.html"><code>src/experiment/case6.md</code></a> · 2.3. 车道线检测原理</div>
+课堂基线的五类分类头随机初始化，分数用于检查输出。
 
 <!--
-授课提示：按本页要点带读；关键数字和通过结论以教材正文与板端记录为准。
+输入形状为 1×3×224×224。五类依次是高速公路、城市道路、交叉路口、停车场和隧道。要评价准确率，需要训练和独立标注的验证集。教材见 https://310b.cn/experiment/case6.html#src-experiment-case6-h12 。
 -->
----
 
-<!-- _class: center -->
-
-## 驾驶场景分类
-
-- 车道线检测告诉小车"路在哪里"，但还需要知道"是什么路"——高速公路还是
-- 城市街道？前方是否有交叉口？这需要语义层面的理解。
-- 本项目使用 ResNet18 对 5 种典型驾驶场景进行分类：
-
-> 本页结论要能回到教材原文、命令输出或板端记录。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case6.html"><code>src/experiment/case6.md</code></a> · 2.4. 驾驶场景分类</div>
-
-<!--
-授课提示：按本页要点带读；关键数字和通过结论以教材正文与板端记录为准。
--->
 ---
 
 <!-- _class: section -->
 
 # 02
 
-## 部署、界面与验证
+## 第一次道路感知
+
+<!--
+用合成图完成一遍上传、观察和后端核对，再换自己的图。
+-->
+
+---
+
+## 在同一个板端终端准备并启动
+
+进入课程提供的 Case6 发布目录。
+
+```bash
+source /usr/local/miniconda3/etc/profile.d/conda.sh
+conda activate ascend
+export PYTHONNOUSERSITE=1
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+python --version
+command -v atc
+python -c "import acl; print(acl.__file__)"
+```
+
+<div class="source"><a href="https://310b.cn/experiment/case6.html#src-experiment-case6-h7">教材中的板端环境检查</a></div>
+
+<!--
+课程环境应显示 Python 3.9.25。用 npu-smi info 辅助核对板卡型号。后面的安装和启动继续使用这个终端。
+-->
+
+---
+
+## 按板卡型号准备 OM，再启动页面
+
+```bash
+# 在这两条准备命令中选择一条
+bash setup.sh --soc-version Ascend310B4  # 8T
+bash setup.sh --soc-version Ascend310B1  # 20T
+
+test -s models/resnet18_scene.om && python app.py
+```
+
+从开发电脑打开 `http://<开发板IP>:7860`。
+
+<div class="source"><a href="https://310b.cn/experiment/case6.html#src-experiment-case6-h22">教材中的首次实验</a></div>
+
+<!--
+检查 ATC 输出的目标 SoC。脚本如果复用已有 OM，先确认它属于本板的发布目录。只有在开发板本机浏览时才使用 127.0.0.1。
+-->
+
+---
+
+<!-- _class: visual -->
+
+## 用两条清晰标线检查车道线输出
+
+<figure><img src="../.vuepress/public/experiment/img6/case6-lane-demo-input.png" alt="课堂合成测试图，深色背景上有两条白色斜线" style="width:100%;max-height:390px"></figure>
+
+在「道路感知」的「输入道路图像」上传[课堂测试图](https://310b.cn/experiment/img6/case6-lane-demo-input.png)。上传会自动处理，重跑点「开始感知」。
+
+<!--
+这是教材同一张合成图。预期可观察左右标线和中间的绿色填充。合成图没有真实道路类别。
+-->
+
+---
+
+<!-- _class: visual -->
+
+## 从叠加图和感知报告读取结果
+
+<figure><img src="../experiment/img6/case6-board-8t-ui.png" alt="Gradio 道路感知工作台，显示输入区、感知报告和车道线检测结果区" style="width:100%;max-height:435px"></figure>
+
+在「车道线检测结果」看叠加图，在「感知结果」读车道状态与场景分数。
+
+<!--
+这是教材图 4 的页面布局示意。原先标为 8T 和 20T 的两张图字节相同，课件使用其中一张。该轮截图时未上传道路图像。
+-->
+
 ---
 
 <!-- _class: center -->
 
-## 模型转换与昇腾部署
+## 在系统信息和本次报告中核对后端
 
-- #### 步骤 1：导出 ONNX
-- 这一步构建 ResNet18 模型，将原本 1000 类的 ImageNet 分类头替换为 5 类
-- 驾驶场景分类头，然后用固定输入形状 (1, 3, 224, 224) 导出 ONNX。
+1. 切换到「系统信息」，点「刷新」。
+2. 确认系统信息显示 `NPU (Ascend 310B)`。
+3. 回到本次成功返回的「感知结果」，确认「推理后端」显示 `NPU`。
 
-> 本页结论要能回到教材原文、命令输出或板端记录。
+显示 `CPU (PyTorch)` 时，查看启动终端的 ACL 或 OM 初始化日志。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case6.html"><code>src/experiment/case6.md</code></a> · 2.5. 模型转换与昇腾部署</div>
+<div class="source"><a href="https://310b.cn/experiment/case6.html#src-experiment-case6-h24">教材中的上传与后端确认步骤</a></div>
 
 <!--
-授课提示：按本页要点带读；关键数字和通过结论以教材正文与板端记录为准。
+系统信息显示初始化选中的后端。用同一次上传的成功报告确认推理路径。实验结束后按 Ctrl+C 停止服务。
 -->
+
+---
+
+<!-- _class: section -->
+
+# 03
+
+## 板端记录与进阶操作
+
+<!--
+先看现有记录覆盖了什么，再演示 20T 手动转换与训练权重重建。
+-->
+
 ---
 
 <!-- _class: center -->
 
-## Web 界面
+## 双板启动检查均返回 HTTP 200
 
-- 道路感知：上传道路图像（或使用示例图片），系统同时执行车道线检测
-- 和场景分类。左侧显示输入图像，右侧显示感知报告（车道检测状态、场景
-- 标签、置信度进度条、Top-3 预测、驾驶建议），下方显示车道线叠加效果图。
+| 启动检查项 | 8T | 20T |
+| --- | --- | --- |
+| SoC | Ascend310B4 | Ascend310B1 |
+| CANN / 驱动 / Python | 8.0.0 / 25.2.0 / 3.9.2 | 8.0.0 / 25.2.0 / 3.9.2 |
+| Gradio 启动与首页 HTTP | 成功，200 | 成功，200 |
+| 启动时下载 ResNet18 CPU 权重 | 成功 | 成功 |
 
-> 本页结论要能回到教材原文、命令输出或板端记录。
+这次检查覆盖服务启动和首页访问，记录中没有道路图像上传。
 
-<div class="source">教材：<a href="https://310b.cn/experiment/case6.html"><code>src/experiment/case6.md</code></a> · 2.6. Web 界面</div>
-
-<!--
-授课提示：按本页要点带读；关键数字和通过结论以教材正文与板端记录为准。
--->
----
-
-<!-- _class: screenshot -->
-
-## 8T 与 20T 界面证据
-
-<div class="screenshot-grid"><figure><img src="../experiment/img6/case6-board-8t-ui.png" alt="8T 版智能小车 Gradio 页面"><figcaption>8T 板端界面：只证明静态页面与板端服务路径。</figcaption></figure><figure><img src="../experiment/img6/case6-board-20t-ui.png" alt="20T 版智能小车 Gradio 页面"><figcaption>20T 板端界面：与 8T 分栏保存，不合并为同一结论。</figcaption></figure></div>
-
-<div class="source">图片：<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/experiment/img6/case6-board-8t-ui.png"><code>src/experiment/img6/case6-board-8t-ui.png</code></a>、<a href="https://github.com/zhouxzh/Ascend310/blob/main/src/experiment/img6/case6-board-20t-ui.png"><code>src/experiment/img6/case6-board-20t-ui.png</code></a>；说明：<a href="https://310b.cn/experiment/case6.html#src-experiment-case6-board-evidence"><code>src/experiment/case6.md</code>「板端实测记录」</a></div>
+<div class="source"><a href="https://310b.cn/experiment/case6.html#src-experiment-case6-board-evidence">教材中的双板启动记录</a></div>
 
 <!--
-界面截图只证明页面加载与板端服务路径，不证明车道线准确率、驾驶控制闭环或长期稳定性。8T 与 20T 的证据不能合并排队。
+表中 Python 是当次实际记录的版本。两块板当时均显示 Health: Alarm。
 -->
 
----
-
-## 板端实测记录
-
-- 本节记录 8T 与 20T 两块开发板上的启动与页面结果。完整验收说明见 [samples/case6/docs/05-validation-and-limitations.md](https://github.com/zhouxzh/Ascend310/blob/main/samples/case6/docs/05-validation-and-limitations.md)。
-- 证据等级：Gradio 启动链路与页面渲染为 observed-pass。
-- 本轮未验证：未上传道路图像，车道线检测与场景分类推理均为 untested。
-
-> 本页结论要能回到教材原文、命令输出或板端记录。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case6.html"><code>src/experiment/case6.md</code></a> · 板端实测记录</div>
-
-<!--
-授课提示：按本页要点带读；关键数字和通过结论以教材正文与板端记录为准。
--->
 ---
 
 <!-- _class: center -->
 
-## 如何验证系统正常工作
+## 历史 NPU 记录覆盖场景分类链路
 
-- 在样例目录运行`python3 app.py`，打开服务的7860端口。
-- 在「道路感知」上传含清晰车道线的图像。检查叠加图的绿色车道线标记，并记录感知报告中的场景标签与置信度。
-- 切换到「系统信息」，记录实际后端。验证NPU场景分类时，应看到`NPU (Ascend 310B)`。
-- 如果使用未训练的分类头，场景置信度只用于检查输出格式。
+- 环境矩阵记录 CANN 7 与 CANN 8 组完成 ONNX 导出、ATC 转换、OM 加载和 NPU 分类。
+- 8T 的 CANN 8 组合标为待复测。
+- 当前记录缺少可比较的双板同条件时延和场景准确率。
 
-> 本页结论要能回到教材原文、命令输出或板端记录。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case6.html#src-experiment-case6-h34">如何验证系统正常工作</a></div>
+<div class="source"><a href="https://310b.cn/experiment/case6.html#src-experiment-case6-board-evidence">教材中的 NPU 分类记录</a></div>
 
 <!--
-把输入图、叠加图、场景报告和后端状态对应起来。正文的双板启动记录没有执行上传，这一页列的是课堂预期。
+此页引用仓库环境矩阵的历史记录，与上一页的双板启动检查分开讲。来源 https://github.com/zhouxzh/Ascend310/blob/main/docs/release/environment-matrix.md 。
 -->
+
+---
+
+## 手动转换时为 20T 指定 Ascend310B1
+
+```bash
+python prepare_models.py --onnx-only
+
+# 在开发板执行。8T 使用 Ascend310B4
+python prepare_models.py --soc-version Ascend310B1
+```
+
+确认 `models/resnet18_scene.om` 后，再上传测试图并核对后端。
+
+<div class="source"><a href="https://310b.cn/experiment/case6.html#src-experiment-case6-h17">教材中的手动转换</a></div>
+
+<!--
+ONNX 可在具备依赖的开发机导出。ATC 在已激活 CANN 的开发板上执行。脚本默认复用已有模型文件。
+-->
+
+---
+
+## 保留训练权重，只重建 ONNX 和 OM
+
+```bash
+test -s models/resnet18_scene.pth &&
+python prepare_models.py --force --soc-version Ascend310B1
+```
+
+训练类别顺序须与程序一致。重启后用独立验证集检查分类质量。
+
+<div class="source"><a href="https://310b.cn/experiment/case6.html#src-experiment-case6-h27">教材中的训练权重重建</a></div>
+
+<!--
+命令以 20T 为例。8T 改用 Ascend310B4。确认采用新版脚本，旧版本的 --force 会重写已有的 PTH。
+-->
+
 ---
 
 <!-- _class: center -->
 
-## 本章小结
+## 用直道和弯道图解释一次检测差异
 
-- 硬件、模型和界面分属不同证据层
-- 车道线检测与场景分类不能互相替代
-- 部署成功不等于驾驶功能已经验收
-- 未验证项必须标为 untested 或 blocked。
+1. 对同一台板分别上传课堂测试图与弯道或阴影图。
+2. 记录两侧标线、叠加位置和本次推理后端。
+3. 找出一个漏检或误检的可能原因，只改一项车道线参数后用原图复查。
 
-> 下一讲：用同一方法补齐案例 7 的局域网协同链路。
-
-<div class="source">教材：<a href="https://310b.cn/experiment/case6.html"><code>src/experiment/case6.md</code></a></div>
+<div class="source"><a href="https://310b.cn/experiment/case6.html#src-experiment-case6-h34">教材中的对比练习</a></div>
 
 <!--
-用三句话收束；提醒学生把未验证项写成 untested 或 blocked。
+请学生区分 NPU 后端确认和车道线效果。阈值调整主要影响 CPU 上的边缘与线段筛选。
 -->
