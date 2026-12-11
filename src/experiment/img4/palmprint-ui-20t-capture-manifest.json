@@ -67,11 +67,16 @@
     {
       "file": "palmprint-ui-live-20t.png",
       "page": "实时识别",
-      "state": "camera session ready with synthetic preview",
-      "bytes": 155747,
+      "state": "synthetic preview with simulated hand box, palm-gate pass, and below-threshold match",
+      "recaptured_on": "2026-12-11",
+      "capture_browser": "Microsoft Edge headless via Playwright",
+      "capture_viewport": [1414, 1000],
+      "board_address_at_recapture": "192.168.9.128",
+      "camera_list_and_analysis": "intercepted in the browser; all visual input and classification/recognition results are synthetic",
+      "bytes": 137625,
       "width": 1414,
       "height": 1000,
-      "sha256": "c02d55e4896a4f9874293e1cff91572ab9c00f535a23f1c89e88afe94816c927"
+      "sha256": "8e61af91a3c026cd1f3dd7bd62413e49055c263eb0b34fa75d21b08a7fa6086b"
     },
     {
       "file": "palmprint-ui-enrollment-20t.png",
@@ -85,11 +90,15 @@
     {
       "file": "palmprint-ui-evaluation-20t.png",
       "page": "模型测试",
-      "state": "runtime model comparison and complete inventory",
-      "bytes": 192448,
+      "state": "runtime model comparison with dataset, identity limit, and full start button visible",
+      "recaptured_on": "2026-12-11",
+      "capture_browser": "Microsoft Edge headless via Playwright",
+      "capture_viewport": [1414, 1000],
+      "board_address_at_recapture": "192.168.9.128",
+      "bytes": 178208,
       "width": 1414,
       "height": 1000,
-      "sha256": "f4e1aeb229e6e2d38aea1ca451bb321d18dacf331ac9240923c925a0eff3b147"
+      "sha256": "3c913a15a17c9cbe140741844642488b8d8f37bce13278f3d84ac5063f873d43"
     },
     {
       "file": "palmprint-ui-system-20t.png",
